@@ -1,6 +1,6 @@
 # Đồng bộ giao diện theo Figma
 
-**Trạng thái**: đã có đầy đủ 5 trang (Vòng 1, Vòng 2, Vòng 3) trong file Figma [`TravelGo`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo).
+**Trạng thái**: đã gắn file Figma [`TravelGo`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo) (đủ 5 trang cho cả 3 vòng). Cột "Ngày duyệt" và "Ghi chú lệch" được cập nhật khi từng màn được triển khai và đối chiếu với code Compose.
 
 Nguồn chuẩn đối chiếu:
 - [`DESIGN-BRIEF.md`](./DESIGN-BRIEF.md) — ràng buộc Material 3 + dynamic color, danh sách màn, dữ liệu mẫu.
@@ -11,21 +11,21 @@ Nguồn chuẩn đối chiếu:
 
 ## Bảng ánh xạ Frame Figma ↔ Compose
 
-| Frame / Section Figma | Màn hình Compose | Task | Ngày cập nhật | Ghi chú lệch |
+| Frame / Section Figma | Màn hình Compose | Task | Ngày duyệt | Ghi chú lệch |
 | --- | --- | --- | --- | --- |
 | [`Home-Shell`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10219) · [`03-Screens/Home-Shell`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10257) | `MainScaffold` | `TASK-01` | 2026-11-25 | Component gốc `12:10219` dùng đúng token M3 động; các bản thể ở `03-Screens` (`12:10257`) tô cứng gradient `#104b68→#0f7393` và pill `#ff7a00` — code Compose giữ vai trò màu động M3 theo `ADR-0005` / `PRD #18 (FR-72)`, không hardcode hex |
-| [`HomeScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10410) | `HomeScreen` | `TASK-03` | 2026-11-25 | Bản đồ thu nhỏ 200 dp vẽ thật bằng MapLibre/osmdroid (không dùng ảnh tĩnh); không áp màu thương hiệu cố định lên `NavigationBar` |
-| [`MapScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10639) | `MapScreen` | `TASK-03`, `TASK-05` | 2026-11-25 | Bản đồ toàn màn hình dùng tile OpenStreetMap qua MapLibre/osmdroid |
-| [`RoutesScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15337) | `RoutesScreen` | `TASK-04` | 2026-11-25 | |
-| [`RouteDetailScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15490) | `RouteDetailScreen` | `TASK-04` | 2026-11-25 | Hình dạng tuyến vẽ bằng `TravelGoMap` từ `directions.json` |
-| [`StationDetailScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15661) | `StationDetailScreen` | `TASK-05` | 2026-11-25 | |
-| [`RouteSearchScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15719) | `RouteSearchScreen` | `TASK-10` | 2026-11-25 | |
-| [`RouteResultsScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15796) | `RouteResultsScreen` | `TASK-09`, `TASK-10` | 2026-11-25 | |
-| [`PlanDetailSheet`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20779) | `PlanDetailSheet` | `TASK-09`, `TASK-10` | 2026-11-25 | |
-| [`FavoritesScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20820) | `FavoritesScreen` | `TASK-06` | 2026-11-25 | |
-| [`PlaceSearchSheet`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20881) | `PlaceSearchSheet` | `TASK-11` | 2026-11-25 | |
-| [`MoreScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20932) | `MoreScreen` | `TASK-02`, `TASK-12` | 2026-11-25 | |
-| [`04-Dialogs`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-5827) (`Permission`, `MoveLabel`, `DeletePlace`, `UpdateFailed`) | `AlertDialog` M3 | `TASK-03`, `TASK-06`, `TASK-12` | 2026-11-25 | |
+| [`HomeScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10410) | `HomeScreen` | `TASK-03` | | |
+| [`MapScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-10639) | `MapScreen` | `TASK-03`, `TASK-05` | | |
+| [`RoutesScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15337) | `RoutesScreen` | `TASK-04` | | |
+| [`RouteDetailScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15490) | `RouteDetailScreen` | `TASK-04` | | |
+| [`StationDetailScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15661) | `StationDetailScreen` | `TASK-05` | | |
+| [`RouteSearchScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15719) | `RouteSearchScreen` | `TASK-10` | | |
+| [`RouteResultsScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-15796) | `RouteResultsScreen` | `TASK-09`, `TASK-10` | | |
+| [`PlanDetailSheet`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20779) | `PlanDetailSheet` | `TASK-09`, `TASK-10` | | |
+| [`FavoritesScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20820) | `FavoritesScreen` | `TASK-06` | | |
+| [`PlaceSearchSheet`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20881) | `PlaceSearchSheet` | `TASK-11` | | |
+| [`MoreScreen`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-20932) | `MoreScreen` | `TASK-02`, `TASK-12` | | |
+| [`04-Dialogs`](https://www.figma.com/design/Iuw6UEDJEkj708uMToYbf4/TravelGo?node-id=12-5827) (`Permission`, `MoveLabel`, `DeletePlace`, `UpdateFailed`) | `AlertDialog` M3 | `TASK-03`, `TASK-06`, `TASK-12` | | |
 
 Cột "Ghi chú lệch" ghi những chỗ **code không làm giống Figma** và lý do (thường là do component M3 không hỗ trợ, do ràng buộc `ADR-0005` màu động bắt buộc, hoặc do ràng buộc hiệu năng).
 

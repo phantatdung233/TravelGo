@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /**
@@ -26,14 +25,12 @@ fun PlaceholderScreen(
     val notes = listOf(
         "360 × 720 dp",
         "Cuộn dọc hoặc bản đồ",
-        "NavigationBar cố định bên dưới",
+        "Thanh điều hướng 4 tab cố định bên dưới",
         "4 tab · mỗi tab 90 × 80 dp"
     )
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("placeholder_list_$title"),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -41,8 +38,7 @@ fun PlaceholderScreen(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("screen_heading")
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(

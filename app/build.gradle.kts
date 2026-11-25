@@ -56,18 +56,28 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
         if (!dirFile.exists()) {
             throw GradleException("Missing domain package directory: ${dirFile.path}")
         }
-        val forbiddenAndroidRef = Regex("""^\s*import\s+android\.|\bandroid\.[A-Za-z_]\w*\.""")
+        val blockComment = Regex("""/\*[\s\S]*?\*/""")
+        val lineComment = Regex("""//.*$""", RegexOption.MULTILINE)
+        val stringLiteral = Regex(""""(?:\\.|[^"\\])*"""")
+        val forbiddenAndroidRef = Regex("""^\s*import\s+android\.|\bandroid\.[A-Za-z_]\w*""", RegexOption.MULTILINE)
         val violations = mutableListOf<String>()
 
         dirFile.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
             .forEach { file ->
-                file.readLines().forEachIndexed { index, line ->
-                    val codePart = line.substringBefore("//")
-                    if (forbiddenAndroidRef.containsMatchIn(codePart)) {
+                val raw = file.readText()
+                // Thay nội dung comment và chuỗi bằng khoảng trắng nhưng giữ nguyên dấu xuống dòng để báo đúng số dòng
+                val stripped = raw
+                    .replace(blockComment) { m -> m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("") }
+                    .replace(lineComment) { "" }
+                    .replace(stringLiteral) { m -> "\"${" ".repeat((m.value.length - 2).coerceAtLeast(0))}\"" }
+
+                val rawLines = raw.lines()
+                stripped.lines().forEachIndexed { index, cleanLine ->
+                    if (forbiddenAndroidRef.containsMatchIn(cleanLine)) {
                         val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
-                        violations += "$rel:${index + 1}: ${line.trim()}"
+                        violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
                     }
                 }
             }
@@ -121,8 +131,6 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    testImplementation(libs.androidx.room.testing)
-    testImplementation(libs.okhttp.mockwebserver)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

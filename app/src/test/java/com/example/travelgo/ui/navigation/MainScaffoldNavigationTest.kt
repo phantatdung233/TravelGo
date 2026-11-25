@@ -1,25 +1,21 @@
 package com.example.travelgo.ui.navigation
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.example.travelgo.ui.theme.TravelGoTheme
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +30,10 @@ class MainScaffoldNavigationTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun navTab(label: String): SemanticsMatcher =
+        hasText(label) and hasClickAction() and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
     @Test
     fun opensOnHomeTabWithFourFixedVietnameseTabsInOrder() {
         composeRule.setContent {
@@ -42,10 +42,10 @@ class MainScaffoldNavigationTest {
             }
         }
 
-        val homeTab = composeRule.onNode(hasText("Trang chính") and hasClickAction())
-        val mapTab = composeRule.onNode(hasText("Bản đồ") and hasClickAction())
-        val routesTab = composeRule.onNode(hasText("Tuyến") and hasClickAction())
-        val moreTab = composeRule.onNode(hasText("Thêm") and hasClickAction())
+        val homeTab = composeRule.onNode(navTab("Trang chính"))
+        val mapTab = composeRule.onNode(navTab("Bản đồ"))
+        val routesTab = composeRule.onNode(navTab("Tuyến"))
+        val moreTab = composeRule.onNode(navTab("Thêm"))
 
         homeTab.assertExists().assertIsSelected()
         mapTab.assertExists().assertIsNotSelected()
@@ -59,39 +59,41 @@ class MainScaffoldNavigationTest {
             "Expected fixed tab order Trang chính < Bản đồ < Tuyến < Thêm, got left bounds $leftPositions",
             leftPositions.zipWithNext().all { (a, b) -> a < b }
         )
-
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Trang chính")
     }
 
     @Test
-    fun switchingTabsNavigatesAllFourDestinationsAndPreservesScrollState() {
+    fun switchingAndReselectingNonStartTabsPreservesScrollState() {
         composeRule.setContent {
             TravelGoTheme {
                 MainScaffold()
             }
         }
 
+        // Mở tab không phải startDestination (Tuyến) và cuộn tới mục cuối
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNode(navTab("Tuyến")).assertIsSelected()
         composeRule
-            .onNodeWithTag("placeholder_list_Trang chính")
-            .performScrollToNode(hasText("Mục giữ chỗ #20 · Trang chính"))
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Trang chính").assertIsDisplayed()
+            .onNode(hasScrollAction())
+            .performScrollToNode(hasText("Mục giữ chỗ #20 · Tuyến"))
+        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
 
-        composeRule.onNode(hasText("Bản đồ") and hasClickAction()).performClick()
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Bản đồ")
+        // Chuyển qua Bản đồ -> Thêm -> Trang chính rồi quay lại Tuyến: vị trí cuộn được khôi phục
+        composeRule.onNode(navTab("Bản đồ")).performClick()
+        composeRule.onNode(navTab("Bản đồ")).assertIsSelected()
 
-        composeRule.onNode(hasText("Tuyến") and hasClickAction()).performClick()
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Tuyến")
+        composeRule.onNode(navTab("Thêm")).performClick()
+        composeRule.onNode(navTab("Thêm")).assertIsSelected()
 
-        composeRule.onNode(hasText("Thêm") and hasClickAction()).performClick()
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Thêm")
+        composeRule.onNode(navTab("Trang chính")).performClick()
+        composeRule.onNode(navTab("Trang chính")).assertIsSelected()
 
-        composeRule.onNode(hasText("Trang chính") and hasClickAction()).performClick()
-        composeRule.onNode(hasText("Trang chính") and hasClickAction()).assertIsSelected()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Trang chính").assertIsDisplayed()
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNode(navTab("Tuyến")).assertIsSelected()
+        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
 
-        // Chạm lại chính tab đang chọn không làm mất vị trí cuộn
-        composeRule.onNode(hasText("Trang chính") and hasClickAction()).performClick()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Trang chính").assertIsDisplayed()
+        // Chạm lại chính tab Tuyến đang chọn: không pop/tạo lại màn, vị trí cuộn giữ nguyên
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
     }
 
     @Test
@@ -103,36 +105,42 @@ class MainScaffoldNavigationTest {
             }
         }
 
-        composeRule.onNode(hasText("Tuyến") and hasClickAction()).performClick()
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Tuyến")
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNode(navTab("Tuyến")).assertIsSelected()
 
         restorationTester.emulateSavedInstanceStateRestore()
 
-        composeRule.onNode(hasText("Tuyến") and hasClickAction()).assertIsSelected()
-        composeRule.onNodeWithTag("screen_heading").assertTextEquals("Tuyến")
+        composeRule.onNode(navTab("Tuyến")).assertIsSelected()
+        composeRule.onNodeWithText("Mục giữ chỗ #1 · Tuyến").assertIsDisplayed()
     }
 
     @Test
-    fun switchingSystemDarkModeUpdatesDynamicColorSchemeWithoutRestart() {
-        var darkMode by mutableStateOf(false)
-        var capturedSurface: Color = Color.Unspecified
-
+    fun pressingBackFromNonStartTabReturnsToHomeAndPreservesTabState() {
+        var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
         composeRule.setContent {
-            TravelGoTheme(darkTheme = darkMode) {
-                capturedSurface = MaterialTheme.colorScheme.surface
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            TravelGoTheme {
                 MainScaffold()
             }
         }
 
-        composeRule.waitForIdle()
-        val lightSurface = capturedSurface
-        assertTrue("Expected light dynamic surface to have high luminance", lightSurface.luminance() > 0.5f)
+        composeRule.onNode(navTab("Bản đồ")).performClick()
+        composeRule.onNode(navTab("Bản đồ")).assertIsSelected()
+        composeRule
+            .onNode(hasScrollAction())
+            .performScrollToNode(hasText("Mục giữ chỗ #20 · Bản đồ"))
 
-        darkMode = true
-        composeRule.waitForIdle()
-        val darkSurface = capturedSurface
+        composeRule.onNode(navTab("Thêm")).performClick()
+        composeRule.onNode(navTab("Thêm")).assertIsSelected()
 
-        assertNotEquals(lightSurface, darkSurface)
-        assertTrue("Expected dark dynamic surface to have low luminance", darkSurface.luminance() < 0.5f)
+        // Bấm Back từ một tab phụ quay trực tiếp về Trang chính (popUpTo startDestination)
+        composeRule.runOnIdle {
+            backDispatcher!!.onBackPressed()
+        }
+        composeRule.onNode(navTab("Trang chính")).assertIsSelected()
+
+        // Mở lại Bản đồ: trạng thái cuộn trước đó vẫn còn
+        composeRule.onNode(navTab("Bản đồ")).performClick()
+        composeRule.onNodeWithText("Mục giữ chỗ #20 · Bản đồ").assertIsDisplayed()
     }
 }

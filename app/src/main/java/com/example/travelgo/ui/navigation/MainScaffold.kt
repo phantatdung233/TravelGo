@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -20,10 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.travelgo.ui.home.HomeRoutePlaceholder
-import com.example.travelgo.ui.map.MapRoutePlaceholder
-import com.example.travelgo.ui.more.MoreRoutePlaceholder
-import com.example.travelgo.ui.routes.RoutesRoutePlaceholder
+import com.example.travelgo.ui.components.PlaceholderScreen
 import com.example.travelgo.ui.theme.TravelGoTheme
 
 /**
@@ -54,12 +53,14 @@ fun MainScaffold(
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                            if (!selected) {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
                         },
                         icon = {
@@ -73,10 +74,7 @@ fun MainScaffold(
                             )
                         },
                         label = {
-                            Text(
-                                text = destination.label,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Text(text = destination.label)
                         },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -92,7 +90,7 @@ fun MainScaffold(
     ) { innerPadding ->
         TravelGoNavHost(
             navController = navController,
-            startDestination = initialDestination.route,
+            startDestination = initialDestination,
             modifier = Modifier.padding(innerPadding)
         )
     }
@@ -102,56 +100,31 @@ fun MainScaffold(
 fun TravelGoNavHost(
     navController: NavHostController,
     modifier: Modifier = Modifier,
-    startDestination: String = TopLevelDestination.HOME.route
+    startDestination: TopLevelDestination = TopLevelDestination.HOME
 ) {
     NavHost(
         navController = navController,
-        startDestination = startDestination,
+        startDestination = startDestination.route,
         modifier = modifier.fillMaxSize()
     ) {
-        composable(TopLevelDestination.HOME.route) {
-            HomeRoutePlaceholder()
-        }
-        composable(TopLevelDestination.MAP.route) {
-            MapRoutePlaceholder()
-        }
-        composable(TopLevelDestination.ROUTES.route) {
-            RoutesRoutePlaceholder()
-        }
-        composable(TopLevelDestination.MORE.route) {
-            MoreRoutePlaceholder()
+        TopLevelDestination.entries.forEach { destination ->
+            composable(destination.route) {
+                PlaceholderScreen(title = destination.label)
+            }
         }
     }
 }
 
-@Preview(name = "Home-Shell/Home", widthDp = 360, heightDp = 800, showBackground = true)
-@Composable
-private fun HomeShellHomePreview() {
-    TravelGoTheme {
-        MainScaffold(initialDestination = TopLevelDestination.HOME)
-    }
+private class TopLevelDestinationProvider : PreviewParameterProvider<TopLevelDestination> {
+    override val values: Sequence<TopLevelDestination> = TopLevelDestination.entries.asSequence()
 }
 
-@Preview(name = "Home-Shell/Map", widthDp = 360, heightDp = 800, showBackground = true)
+@Preview(name = "Home-Shell", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
-private fun HomeShellMapPreview() {
+private fun HomeShellPreview(
+    @PreviewParameter(TopLevelDestinationProvider::class) destination: TopLevelDestination
+) {
     TravelGoTheme {
-        MainScaffold(initialDestination = TopLevelDestination.MAP)
-    }
-}
-
-@Preview(name = "Home-Shell/Routes", widthDp = 360, heightDp = 800, showBackground = true)
-@Composable
-private fun HomeShellRoutesPreview() {
-    TravelGoTheme {
-        MainScaffold(initialDestination = TopLevelDestination.ROUTES)
-    }
-}
-
-@Preview(name = "Home-Shell/More", widthDp = 360, heightDp = 800, showBackground = true)
-@Composable
-private fun HomeShellMorePreview() {
-    TravelGoTheme {
-        MainScaffold(initialDestination = TopLevelDestination.MORE)
+        MainScaffold(initialDestination = destination)
     }
 }

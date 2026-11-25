@@ -1,6 +1,6 @@
-package com.example.travelgo.data
+@file:Suppress("EmptyFile")
 
 /**
  * Tầng dữ liệu (asset chuẩn hoá, Room, DataStore, mạng) — các adapter sẽ được bổ sung từ TASK-02 trở đi.
  */
-internal object DataLayerContract
+package com.example.travelgo.data
