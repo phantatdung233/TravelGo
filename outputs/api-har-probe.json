@@ -1,0 +1,635 @@
+{
+  "tested": [
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/region/get",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/ads/get",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/list",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/public/busmap/data_version",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/list_allow_buy_ticket_online",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/advertisement",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/ads_item/get",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v1/app/version",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 404
+        },
+        {
+          "mode": "captured-auth",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/public/news/list",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/ads/list",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/public/ad_store/list",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/ads/system/get_stores",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam.json",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 200,
+          "bytes": 13865,
+          "seconds": 1.75,
+          "content_type": "application/json; charset=utf-8",
+          "shape": "keys:tiles,name,format,basename,id,attribution,bounds,center,description,maxzoom,minzoom,pixel_scale,type,version,vector_layers,tilejson"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/14/8192/8191.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.56,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/13/4096/4095.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.23,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/12/2048/2047.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.23,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/11/1024/1023.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.14,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/10/512/511.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.13,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/9/256/255.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.05,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/8/128/127.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.13,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/7/64/63.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.11,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/6/32/31.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.13,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/5/16/15.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.19,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/4/8/7.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.19,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/3/4/3.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.26,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "map-service-1.golabs.vn/data/vietnam/2/2/1.mvt",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 204,
+          "bytes": 0,
+          "seconds": 0.22,
+          "content_type": "",
+          "shape": "non-JSON"
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/public/station/message",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/public/busmap/estimate_bus_to_station",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/timeline",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/info",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 429
+        },
+        {
+          "mode": "captured-auth",
+          "status": 429
+        }
+      ]
+    },
+    {
+      "endpoint": "files.busmap.vn/routes.xyz",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 200,
+          "bytes": 123190,
+          "seconds": 0.8,
+          "content_type": "application/octet-stream",
+          "shape": "list:129"
+        }
+      ]
+    },
+    {
+      "endpoint": "files.busmap.vn/routeinfo.xyz",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "status": 200,
+          "bytes": 150806,
+          "seconds": 0.8,
+          "content_type": "application/octet-stream",
+          "shape": "list:129"
+        }
+      ]
+    },
+    {
+      "endpoint": "files.golabs.vn/stations.xyz",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "error_type": "HTTPError",
+          "status": 403
+        }
+      ]
+    },
+    {
+      "endpoint": "files.golabs.vn/edges.json",
+      "attempts": [
+        {
+          "mode": "anonymous",
+          "error_type": "HTTPError",
+          "status": 403
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    {
+      "method": "CONNECT",
+      "endpoint": "amp-api-edge.apps.apple.com"
+    },
+    {
+      "method": "CONNECT",
+      "endpoint": "amp-api-search-edge.apps.apple.com"
+    },
+    {
+      "method": "GET",
+      "endpoint": "api-microservice.golabs.vn/client/chat_member/profile"
+    },
+    {
+      "method": "GET",
+      "endpoint": "api-payment.golabs.vn/client/sacombank/account/information_card"
+    },
+    {
+      "method": "GET",
+      "endpoint": "api.revenuecat.com/v1/subscribers/$RCAnonymousID%3A3e655cf245814700bab6f9b0dc26349f/offerings"
+    },
+    {
+      "method": "GET",
+      "endpoint": "centralized.zaloapp.com/sdk/mobile/setting"
+    },
+    {
+      "method": "GET",
+      "endpoint": "chatgpt.com/backend-api/wham/usage"
+    },
+    {
+      "method": "GET",
+      "endpoint": "googleads.g.doubleclick.net/getconfig/pubsetting"
+    },
+    {
+      "method": "GET",
+      "endpoint": "graph.facebook.com/v12.0/871621153202874"
+    },
+    {
+      "method": "GET",
+      "endpoint": "graph.facebook.com/v12.0/871621153202874/aem_conversion_configs"
+    },
+    {
+      "method": "GET",
+      "endpoint": "graph.facebook.com/v12.0/871621153202874/ios_skadnetwork_conversion_config"
+    },
+    {
+      "method": "GET",
+      "endpoint": "graph.facebook.com/v12.0/871621153202874/mobile_sdk_gk"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocI7YMpl9bhKV7FPGz_SnhR84JX5gENknP3NUs3oQ6uUuTcvvQAf=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocILI_39mrwOHO-yOzag0usRge2sVVfyyPaHgfBcgIC4u7lVEJTg=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocIN3hXOI_-c_VpATbuIK_t-d8fpb8gtgTwW_sjqRIDwUL_DkQ=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocIjUCVPUWIBOTxtshjaQy1C8LtYiGsEGxCkV2lqsSjKGHJW2g=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocIxvvwmzpxNBev89-754cjHZT10dB02jJngPS7PWIkLDsKxGvRv=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJA3m60JAFIruC4XZJB-2PrPsezL6HsZyJiGYINLZ_AVjVPY8Vl=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJFQcY1lqzj80v7RBaNWmJG5M3d2COLd6nGzbH6OyD4dgrBXw=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJINjft04G6ubeX5uloN5yTnMHWOZo7wA6IbPbVjl38mjIDeg4=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJ_ImcH5U4bqN5WRqMETCBUwwkBBSHfjjXK_GR6jiOpYLJC3g=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJgPuVrXZciHJoH0OLjzPjVpt9-uxrhbUZo7HMpwv14vmFWh4E=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocJppE8u9wzEoQTh-hERjQa9fKA6oInY3Rj5_PFa1gwshwsXIQ=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocKFDYMM6VMritCjyASMvieVQ044rZdkaAhRRJT9tJp7EtM2_wJCEA=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocK_xiDer1eBSR6sMm009E_4c2LiMp07Y-gIwmx5B3E9bx5Y3glP=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocKeaGcMgCfQ7urmtaWt8mTEdar1K97HEnX6RBqRE61ZWK8aTX84=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocLLcb-VyQOCtvMR82n4U8ZaoC4MjRD7LIAochO4aZge4ssHeu8=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "lh3.googleusercontent.com/a/ACg8ocLTKGj11owny1IAtMKY2tnUHlI_RrA6hk2R4Idte6-rQIF4XA=s96-c"
+    },
+    {
+      "method": "GET",
+      "endpoint": "multipass-api.golabs.vn/v2/route/public/ratelist"
+    },
+    {
+      "method": "GET",
+      "endpoint": "multipass-api.golabs.vn/v2/user/check_last_device"
+    },
+    {
+      "method": "GET",
+      "endpoint": "multipass-api.golabs.vn/v2/user/get"
+    },
+    {
+      "method": "GET",
+      "endpoint": "portal.golabs.vn/system/bus_map_media/279/media/tngo_small.20260331023028892835.png"
+    },
+    {
+      "method": "GET",
+      "endpoint": "portal.golabs.vn/system/system_ad_stores/104/logo/suoitienlogo.20200918034041544112.png"
+    },
+    {
+      "method": "GET",
+      "endpoint": "qhlfy08c6u.cloudflare-gateway.com/dns-query"
+    },
+    {
+      "method": "GET",
+      "endpoint": "storage.golabs.vn/afc/system/banner/2024/07/29/banner%20default%20region_1722245220673.png"
+    },
+    {
+      "method": "GET",
+      "endpoint": "storage.golabs.vn/afc/system/logo/2024/04/04/image%20(1)_1712216438933.png"
+    },
+    {
+      "method": "POST",
+      "endpoint": "app-analytics-services.com/a"
+    },
+    {
+      "method": "POST",
+      "endpoint": "chat.openai.com/ces/v1/telemetry/intake"
+    },
+    {
+      "method": "POST",
+      "endpoint": "cve93q-inapps.appsflyersdk.com/api/v6.12/iosevent"
+    },
+    {
+      "method": "POST",
+      "endpoint": "cve93q-launches.appsflyersdk.com/api/v6.12/iosevent"
+    },
+    {
+      "method": "POST",
+      "endpoint": "fcmtoken.googleapis.com/register"
+    },
+    {
+      "method": "POST",
+      "endpoint": "firebaselogging-pa.googleapis.com/v1/firelog/legacy/batchlog"
+    },
+    {
+      "method": "POST",
+      "endpoint": "firebaseremoteconfig.googleapis.com/v1/projects/multigo-hcm/namespaces/firebase:fetch"
+    },
+    {
+      "method": "POST",
+      "endpoint": "graph.facebook.com/v12.0/871621153202874/activities"
+    },
+    {
+      "method": "POST",
+      "endpoint": "multipass-api.golabs.vn/v2/public/log/event_lookup"
+    },
+    {
+      "method": "POST",
+      "endpoint": "multipass-api.golabs.vn/v2/public/notification/update_token"
+    },
+    {
+      "method": "POST",
+      "endpoint": "multipass-api.golabs.vn/v2/user/update_info"
+    }
+  ],
+  "notes": [
+    "GET only; no cookies replayed; captured authorization used only on same captured host if anonymous failed.",
+    "No personal account, payment, telemetry, device mutations or rating-profile endpoints replayed.",
+    "No response bodies or credentials saved. A 200 response does not establish licensing or production availability."
+  ]
+}
