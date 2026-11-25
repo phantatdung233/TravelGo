@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/**
+ * Đồng bộ `docs/tasks/TASK-01.md` … `TASK-13.md` lên GitHub Issues tương ứng,
+ * bao gồm title, body, labels và quan hệ phụ thuộc native (`blocked_by`).
+ *
+ * Chạy:
+ *   node .github/scripts/sync-issues.js [--dry-run]
+ */
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+
+const REPO = "phantatdung233/TravelGo";
+const ROOT_DIR = path.resolve(__dirname, "..", "..");
+const TASKS_DIR = path.join(ROOT_DIR, "docs", "tasks");
+const DRY_RUN = process.argv.includes("--dry-run");
+
+function gh(args, input) {
+  return execFileSync("gh", args, {
+    cwd: ROOT_DIR,
+    input,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  }).trim();
+}
+
+function stripTicks(s) {
+  return s.replace(/^`+|`+$/g, "").trim();
+}
+
+function parseField(header, label) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`^\\*\\*${escaped}\\*\\*:\\s*(.+)$`, "m");
+  const m = header.match(re);
+  if (!m) {
+    throw new Error(`Thiếu trường "**${label}**:"`);
+  }
+  return m[1].trim();
+}
+
+function parseTaskFile(filePath) {
+  const relPath = path.relative(ROOT_DIR, filePath).split(path.sep).join("/");
+  const raw = fs.readFileSync(filePath, "utf8");
+
+  const titleMatch = raw.match(/^#\s+(.+)$/m);
+  if (!titleMatch) {
+    throw new Error(`${relPath}: thiếu dòng tiêu đề # [TASK-XX]`);
+  }
+  const title = titleMatch[1].trim();
+
+  const firstSep = raw.indexOf("\n---\n");
+  if (firstSep === -1) {
+    throw new Error(`${relPath}: thiếu dấu phân cách --- sau phần header`);
+  }
+  const header = raw.slice(0, firstSep);
+  const rest = raw.slice(firstSep + "\n---\n".length);
+
+  const lastSep = rest.lastIndexOf("\n---\n");
+  if (lastSep === -1) {
+    throw new Error(`${relPath}: thiếu dấu phân cách --- trước dòng nguồn chuẩn`);
+  }
+  const sectionsBody = rest.slice(0, lastSep).trim();
+
+  const specRaw = parseField(header, "Part of Spec");
+  const specMatch = specRaw.match(/#(\d+)/);
+  const specNumber = specMatch ? Number(specMatch[1]) : 17;
+
+  const taskCode = stripTicks(parseField(header, "Mã Task"));
+  const issueRaw = parseField(header, "GitHub Issue");
+  const issueMatch = issueRaw.match(/#(\d+)/);
+  if (!issueMatch) {
+    throw new Error(`${relPath}: không đọc được số GitHub Issue từ "${issueRaw}"`);
+  }
+  const issueNumber = Number(issueMatch[1]);
+
+  const assignee = parseField(header, "Thành viên đảm nhiệm");
+  const priority = stripTicks(parseField(header, "Mức độ ưu tiên"));
+  const branch = stripTicks(parseField(header, "Nhánh làm việc"));
+  const milestone = parseField(header, "Milestone");
+  const timeframe = parseField(header, "Khung thời gian dự kiến");
+  const labelsRaw = parseField(header, "Labels");
+  const labels = [...labelsRaw.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const blockedByRaw = parseField(header, "Blocked by");
+  const blockedByNumbers = [...blockedByRaw.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+
+  const fileName = path.basename(filePath);
+  const issueBody = [
+    `> Part of SPEC #${specNumber} · Nguồn chuẩn: \`${relPath}\` · Spec: [Issue #${specNumber}](https://github.com/${REPO}/issues/${specNumber})`,
+    "",
+    `# ${title}`,
+    "",
+    "## Thông tin Task",
+    "",
+    "| Trường | Giá trị |",
+    "|---|---|",
+    `| Mã Task | \`${taskCode}\` |`,
+    `| Thành viên | ${assignee} |`,
+    `| Ưu tiên | ${priority} |`,
+    `| Branch | \`${branch}\` |`,
+    `| Milestone | ${milestone} |`,
+    `| Khung thời gian | ${timeframe} |`,
+    `| Blocked by | ${blockedByRaw} |`,
+    `| Labels | ${labelsRaw} |`,
+    "",
+    "---",
+    "",
+    sectionsBody,
+    "",
+    "---",
+    "",
+    "---",
+    "",
+    "## Tham khảo",
+    "",
+    `- SPEC tổng: #${specNumber} — TravelGo MVP (Android, Kotlin + Compose, bộ dữ liệu nền 129 tuyến)`,
+    `- Tài liệu gốc: [\`${relPath}\`](https://github.com/${REPO}/blob/main/${relPath})`,
+    `- Glossary thuật ngữ: [\`GLOSSARY.md\`](https://github.com/${REPO}/blob/main/GLOSSARY.md)`,
+    `- Quyết định kiến trúc: [\`docs/adr/\`](https://github.com/${REPO}/tree/main/docs/adr)`,
+    "",
+    `*Đồng bộ từ \`${fileName}\` — mọi chỉnh sửa thực hiện trong file đó rồi chạy \`.github/scripts/sync-issues.js\`.*`,
+    "",
+  ].join("\n");
+
+  return {
+    relPath,
+    taskCode,
+    title,
+    issueNumber,
+    labels,
+    blockedByRaw,
+    blockedByNumbers,
+    issueBody,
+  };
+}
+
+function main() {
+  const files = fs
+    .readdirSync(TASKS_DIR)
+    .filter((f) => /^TASK-\d+\.md$/.test(f))
+    .sort()
+    .map((f) => path.join(TASKS_DIR, f));
+
+  const tasks = files.map(parseTaskFile);
+  console.log(`Đã đọc ${tasks.length} task từ docs/tasks/ (${DRY_RUN ? "DRY RUN" : "LIVE"}):`);
+
+  const dbIdByIssueNumber = new Map();
+  for (const t of tasks) {
+    const info = JSON.parse(gh(["api", `repos/${REPO}/issues/${t.issueNumber}`]));
+    dbIdByIssueNumber.set(t.issueNumber, info.id);
+  }
+
+  for (const t of tasks) {
+    console.log(`- ${t.taskCode} -> #${t.issueNumber} | Blocked by: ${t.blockedByRaw}`);
+    if (DRY_RUN) continue;
+
+    const editArgs = [
+      "issue",
+      "edit",
+      String(t.issueNumber),
+      "--title",
+      t.title,
+      "--body-file",
+      "-",
+    ];
+    for (const label of t.labels) {
+      editArgs.push("--add-label", label);
+    }
+    gh(editArgs, t.issueBody);
+
+    // Đồng bộ native GitHub issue dependencies (blocked_by)
+    const existingBlockers = JSON.parse(
+      gh(["api", `repos/${REPO}/issues/${t.issueNumber}/dependencies/blocked_by`])
+    );
+    const existingIds = new Set(existingBlockers.map((b) => b.id));
+    const desiredIds = new Set(
+      t.blockedByNumbers.map((num) => {
+        const id = dbIdByIssueNumber.get(num);
+        if (!id) {
+          throw new Error(`${t.taskCode}: không tìm thấy database id cho blocker #${num}`);
+        }
+        return id;
+      })
+    );
+
+    for (const id of desiredIds) {
+      if (!existingIds.has(id)) {
+        gh([
+          "api",
+          "--method",
+          "POST",
+          `repos/${REPO}/issues/${t.issueNumber}/dependencies/blocked_by`,
+          "-F",
+          `issue_id=${id}`,
+        ]);
+      }
+    }
+
+    for (const id of existingIds) {
+      if (!desiredIds.has(id)) {
+        gh([
+          "api",
+          "--method",
+          "DELETE",
+          `repos/${REPO}/issues/${t.issueNumber}/dependencies/blocked_by/${id}`,
+        ]);
+      }
+    }
+  }
+
+  console.log(DRY_RUN ? "Dry-run hoàn tất." : "Đồng bộ hoàn tất cả 13 GitHub Issues & dependencies.");
+}
+
+main();

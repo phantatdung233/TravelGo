@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-02`  
-**GitHub Issue**: [#19](https://github.com/phantatdung233/TravelGo/issues/19)  
+**GitHub Issue**: [#40](https://github.com/phantatdung233/TravelGo/issues/40)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/baseline-data-asset`  
 **Milestone**: Mốc 1: Dữ Liệu Nền, Khung Ứng Dụng & Bản Đồ (24/11 – 07/12)  
 **Khung thời gian dự kiến**: `24/11/2026 – 30/11/2026` (chặn 6 task khác — làm trước)  
 **Labels**: `data`, `database`, `business-logic`, `m1`, `ready-for-agent`  
-**Blocked by**: #18 (TASK-01)
+**Blocked by**: #39 (TASK-01)
 
 ---
 
@@ -75,4 +75,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-02.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #19.*
+*Nguồn chuẩn: `docs/tasks/TASK-02.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #40.*

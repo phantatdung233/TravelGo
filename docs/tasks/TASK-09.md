@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-09`  
-**GitHub Issue**: [#26](https://github.com/phantatdung233/TravelGo/issues/26)  
+**GitHub Issue**: [#42](https://github.com/phantatdung233/TravelGo/issues/42)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/journey-planner`  
 **Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
 **Khung thời gian dự kiến**: `15/12/2026 – 22/12/2026` *(thuật toán làm sớm sau `TASK-08`; UI ở `TASK-10`)*  
 **Labels**: `routing`, `business-logic`, `performance`, `m3`, `ready-for-agent`  
-**Blocked by**: #21 (TASK-04), #22 (TASK-05), #25 (TASK-08)
+**Blocked by**: #47 (TASK-04), #48 (TASK-05), #51 (TASK-08)
 
 ---
 
@@ -91,4 +91,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-09.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #26.*
+*Nguồn chuẩn: `docs/tasks/TASK-09.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #42.*

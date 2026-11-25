@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-12`  
-**GitHub Issue**: [#29](https://github.com/phantatdung233/TravelGo/issues/29)  
+**GitHub Issue**: [#45](https://github.com/phantatdung233/TravelGo/issues/45)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/firebase-data-update`  
 **Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
 **Khung thời gian dự kiến**: `15/12/2026 – 19/12/2026`  
 **Labels**: `firebase`, `data`, `network`, `m3`, `ready-for-agent`  
-**Blocked by**: #19 (TASK-02)
+**Blocked by**: #40 (TASK-02)
 
 ---
 
@@ -70,4 +70,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-12.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #29.*
+*Nguồn chuẩn: `docs/tasks/TASK-12.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #45.*

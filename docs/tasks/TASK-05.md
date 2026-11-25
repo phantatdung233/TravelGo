@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-05`  
-**GitHub Issue**: [#22](https://github.com/phantatdung233/TravelGo/issues/22)  
+**GitHub Issue**: [#48](https://github.com/phantatdung233/TravelGo/issues/48)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/station-lookup-nearby`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `08/12/2026 – 12/12/2026`  
 **Labels**: `station`, `search`, `map`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #19 (TASK-02), #20 (TASK-03)
+**Blocked by**: #40 (TASK-02), #41 (TASK-03)
 
 ---
 
@@ -62,4 +62,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-05.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #22.*
+*Nguồn chuẩn: `docs/tasks/TASK-05.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #48.*

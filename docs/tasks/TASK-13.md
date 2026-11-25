@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-13`  
-**GitHub Issue**: [#30](https://github.com/phantatdung233/TravelGo/issues/30)  
+**GitHub Issue**: [#46](https://github.com/phantatdung233/TravelGo/issues/46)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/acceptance-qa`  
 **Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
 **Khung thời gian dự kiến**: `29/12/2026 – 31/12/2026` *(chốt trước hạn nộp `31/12/2026`)*  
 **Labels**: `qa`, `docs`, `performance`, `m3`, `ready-for-agent`  
-**Blocked by**: #21 (TASK-04), #22 (TASK-05), #27 (TASK-10), #28 (TASK-11), #29 (TASK-12)
+**Blocked by**: #47 (TASK-04), #48 (TASK-05), #43 (TASK-10), #44 (TASK-11), #45 (TASK-12)
 
 ---
 
@@ -68,4 +68,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-13.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #30.*
+*Nguồn chuẩn: `docs/tasks/TASK-13.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #46.*

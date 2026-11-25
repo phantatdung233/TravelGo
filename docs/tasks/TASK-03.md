@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-03`  
-**GitHub Issue**: [#20](https://github.com/phantatdung233/TravelGo/issues/20)  
+**GitHub Issue**: [#41](https://github.com/phantatdung233/TravelGo/issues/41)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/map-home-shell`  
 **Milestone**: Mốc 1: Dữ Liệu Nền, Khung Ứng Dụng & Bản Đồ (24/11 – 07/12)  
 **Khung thời gian dự kiến**: `01/12/2026 – 07/12/2026` (chốt ADR-0008 trước khi bắt đầu `TASK-04`)  
 **Labels**: `map`, `ui`, `architecture`, `m1`, `ready-for-agent`  
-**Blocked by**: #19 (TASK-02)
+**Blocked by**: #40 (TASK-02)
 
 ---
 
@@ -67,4 +67,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-03.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #20.*
+*Nguồn chuẩn: `docs/tasks/TASK-03.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #41.*

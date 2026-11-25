@@ -2,7 +2,7 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-01`  
-**GitHub Issue**: [#18](https://github.com/phantatdung233/TravelGo/issues/18)  
+**GitHub Issue**: [#39](https://github.com/phantatdung233/TravelGo/issues/39)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/core-project-setup`  
@@ -65,4 +65,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-01.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #18.*
+*Nguồn chuẩn: `docs/tasks/TASK-01.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #39.*

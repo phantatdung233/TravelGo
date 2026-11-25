@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-08`  
-**GitHub Issue**: [#25](https://github.com/phantatdung233/TravelGo/issues/25)  
+**GitHub Issue**: [#51](https://github.com/phantatdung233/TravelGo/issues/51)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/walking-route-cache`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `08/12/2026 – 14/12/2026`  
 **Labels**: `walking`, `network`, `database`, `performance`, `m2`, `ready-for-agent`  
-**Blocked by**: #19 (TASK-02)
+**Blocked by**: #40 (TASK-02)
 
 ---
 
@@ -76,4 +76,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-08.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #25.*
+*Nguồn chuẩn: `docs/tasks/TASK-08.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #51.*

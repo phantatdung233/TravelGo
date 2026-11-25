@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-07`  
-**GitHub Issue**: [#24](https://github.com/phantatdung233/TravelGo/issues/24)  
+**GitHub Issue**: [#50](https://github.com/phantatdung233/TravelGo/issues/50)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/unified-search`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `13/12/2026 – 14/12/2026`  
 **Labels**: `search`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #21 (TASK-04), #22 (TASK-05), #23 (TASK-06)
+**Blocked by**: #47 (TASK-04), #48 (TASK-05), #49 (TASK-06)
 
 ---
 
@@ -63,4 +63,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-07.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #24.*
+*Nguồn chuẩn: `docs/tasks/TASK-07.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #50.*

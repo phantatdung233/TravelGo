@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-04`  
-**GitHub Issue**: [#21](https://github.com/phantatdung233/TravelGo/issues/21)  
+**GitHub Issue**: [#47](https://github.com/phantatdung233/TravelGo/issues/47)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/route-lookup`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `08/12/2026 – 12/12/2026`  
 **Labels**: `route`, `search`, `map`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #19 (TASK-02), #20 (TASK-03)
+**Blocked by**: #40 (TASK-02), #41 (TASK-03)
 
 ---
 
@@ -67,4 +67,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-04.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #21.*
+*Nguồn chuẩn: `docs/tasks/TASK-04.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #47.*

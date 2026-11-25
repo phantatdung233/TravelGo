@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-11`  
-**GitHub Issue**: [#28](https://github.com/phantatdung233/TravelGo/issues/28)  
+**GitHub Issue**: [#44](https://github.com/phantatdung233/TravelGo/issues/44)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/place-search-nominatim`  
 **Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
 **Khung thời gian dự kiến**: `29/12/2026 – 30/12/2026`  
 **Labels**: `search`, `network`, `m3`, `ready-for-agent`  
-**Blocked by**: #25 (TASK-08), #24 (TASK-07), #27 (TASK-10)
+**Blocked by**: #51 (TASK-08), #50 (TASK-07), #43 (TASK-10)
 
 ---
 
@@ -71,4 +71,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-11.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #28.*
+*Nguồn chuẩn: `docs/tasks/TASK-11.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #44.*

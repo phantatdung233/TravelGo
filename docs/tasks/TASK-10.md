@@ -2,14 +2,14 @@
 
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-10`  
-**GitHub Issue**: [#27](https://github.com/phantatdung233/TravelGo/issues/27)  
+**GitHub Issue**: [#43](https://github.com/phantatdung233/TravelGo/issues/43)  
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/route-search-ui`  
 **Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
 **Khung thời gian dự kiến**: `23/12/2026 – 28/12/2026`  
 **Labels**: `routing`, `ui`, `map`, `m3`, `ready-for-agent`  
-**Blocked by**: #26 (TASK-09), #20 (TASK-03)
+**Blocked by**: #42 (TASK-09), #41 (TASK-03)
 
 ---
 
@@ -80,4 +80,4 @@
 
 ---
 
-*Nguồn chuẩn: `docs/tasks/TASK-10.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #27.*
+*Nguồn chuẩn: `docs/tasks/TASK-10.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #43.*
