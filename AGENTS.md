@@ -11,7 +11,7 @@ Single-module Android app (Kotlin + Jetpack Compose Material 3 + Dynamic Color, 
 
 ## Two-phase execution workflow (mandatory for every ticket)
 
-Read the ticket's guide in `docs/tasks/TASK-01.md` … `TASK-13.md` in full before starting. Never edit GitHub Issue bodies directly; edit `docs/tasks/TASK-XX.md` and sync via `node .github/scripts/sync-issues.js`. Do **not** read raw UI designs from Figma MCP and do **not** use any `design-brief` branch.
+Read the ticket's guide in `docs/tasks/TASK-01.md` … `TASK-13B.md` in full before starting. Never edit GitHub Issue bodies directly; edit `docs/tasks/TASK-*.md` and sync via `node .github/scripts/sync-issues.js`. Do **not** read raw UI designs from Figma MCP and do **not** use any `design-brief` branch.
 
 Every ticket must execute strictly in two sequential phases:
 

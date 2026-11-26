@@ -8,7 +8,7 @@
 **Nhánh làm việc**: `feature/core-project-setup`  
 **Milestone**: Mốc 1: Dữ Liệu Nền, Khung Ứng Dụng & Bản Đồ (24/11 – 07/12)  
 **Khung thời gian dự kiến**: `24/11/2026 – 26/11/2026` (Sprint 0 — mở khoá toàn nhóm)  
-**Labels**: `core`, `architecture`, `theme`, `m1`, `ready-for-agent`  
+**Labels**: `enhancement`, `core`, `architecture`, `theme`, `m1`, `ready-for-agent`  
 **Blocked by**: None (Bắt đầu ngay)
 
 ---
@@ -21,7 +21,7 @@
   - Navigation-Compose — 4 đích Trang chính / Bản đồ / Tuyến / Thêm.
   - HTTP client + JSON (chọn một: Ktor client hoặc Retrofit + Moshi/kotlinx.serialization) — dùng cho `WalkRouteProvider` (`TASK-08`), Nominatim (`TASK-11`), Firebase download (`TASK-12`).
   - Firebase BoM + `firebase-storage` + `firebase-firestore` (chưa bật Auth, chưa dùng thật đến `TASK-12`).
-  - Thư viện bản đồ: khai báo cả MapLibre GL và osmdroid ở dạng `debugImplementation`/`implementation` tuỳ chọn — `TASK-03` chốt cái nào sau spike và ghi **ADR-0008**.
+  - Thư viện bản đồ: khai báo cả MapLibre GL và osmdroid ở dạng `debugImplementation`/`implementation` tuỳ chọn — `TASK-03A` chốt cái nào sau spike và ghi **ADR-0008**.
 - Tổ chức package dưới `com.example.travelgo`:
   - `domain/`: model và thuật toán **thuần Kotlin**, không import `android.*` (Dijkstra ở `TASK-09`, công thức **Thời gian ước tính**, chuẩn hoá tìm kiếm).
   - `data/`: nguồn dữ liệu (asset, Room, network), model DTO.
@@ -69,6 +69,12 @@
 - **Phạm vi màn hình**: Khung điều hướng gốc `MainScaffold` (4 tab cố định `Trang chính · Bản đồ · Tuyến · Thêm`) và `PlaceholderScreen` cho từng tab.
 - **Material 3 Primitives & CTA**: `Scaffold`, `NavigationBar`, `NavigationBarItem`, `LazyColumn`, `Text` (dùng đúng `TravelGoTheme` Dynamic Color, `Typography`, `Shapes`, `Spacing`). **Primary CTA**: Không có (`0` `Button` filled ở cấp khung).
 - **Trạng thái bắt buộc**: Là khung điều hướng không tải dữ liệu từ ngoài (stateless shell), đảm bảo khởi tạo mặc định ở `Trang chính`, giữ nguyên trạng thái cuộn/back stack khi chuyển qua lại hoặc xoay màn hình, và đạt kiểm tra `:app:verifyUiAntiSlop`.
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Chưa chuẩn hoá hay nạp dữ liệu tuyến/trạm (`TASK-02A`, `TASK-02B`).
+- Chưa khởi tạo bản đồ OSM thật (`TASK-03A`) hay bật plugin `google-services` (`TASK-12`).
 
 ---
 

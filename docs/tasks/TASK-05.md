@@ -6,10 +6,10 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/station-lookup-nearby`  
-**Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
-**Khung thời gian dự kiến**: `08/12/2026 – 12/12/2026`  
-**Labels**: `station`, `search`, `map`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #40 (TASK-02), #41 (TASK-03)
+**Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  
+**Khung thời gian dự kiến**: `10/12/2026 – 13/12/2026`  
+**Labels**: `enhancement`, `station`, `search`, `map`, `ui`, `m2`, `ready-for-agent`  
+**Blocked by**: #47 (TASK-04A), #41 (TASK-03A)
 
 ---
 
@@ -18,7 +18,7 @@
 - Chi tiết trạm: tên, địa chỉ (ẩn nếu rỗng), và các **Tuyến** + **Chiều tuyến** đi qua.
 - Ô tìm trạm khớp cả `StationName` và `Address`, không dấu, **gộp theo `StationId`**, từ 2 ký tự.
 - Bán kính đổi được và lưu bằng DataStore, còn sau khi tắt mở app.
-- Danh sách phải ghi rõ khoảng cách là chim bay, và nhắc rằng khi đưa trạm vào hành trình sẽ kiểm tra lại bằng **Đường đi bộ thực tế** (`TASK-09`/`TASK-10`).
+- Danh sách phải ghi rõ khoảng cách là chim bay, và nhắc rằng khi đưa trạm vào hành trình sẽ kiểm tra lại bằng **Đường đi bộ thực tế** (`TASK-09`/`TASK-10A`).
 - Hàm khoảng cách và lọc bán kính đặt trong `domain/` để `TASK-09` dùng lại.
 
 ---
@@ -30,8 +30,8 @@
   - Header sheet: tên bán kính đang dùng + nút đổi bán kính (100/300/500/1000 m).
   - Footer ghi chú: `"Khoảng cách là chim bay; khi đưa vào hành trình, app sẽ kiểm tra lại bằng đường đi bộ thực tế."`
 - **Marker**: cùng bộ trạm, cùng thứ tự ưu tiên; chạm marker → cuộn tới dòng tương ứng và ngược lại.
-- **Chi tiết trạm**: tên, địa chỉ (nếu rỗng thì bỏ hẳn dòng), danh sách tuyến đi qua nhóm theo **Tuyến**, mỗi tuyến liệt kê các **Chiều tuyến** có trạm này kèm vị trí (lượt trạm thứ mấy / tổng). Chạm tuyến → chi tiết tuyến ở `TASK-04`.
-- **Tìm trạm**: dùng lại chuẩn hoá của `TASK-04`; khớp tiền tố trên tên **hoặc** địa chỉ; gộp theo `StationId` để mỗi **Trạm** chỉ ra một kết quả.
+- **Chi tiết trạm**: tên, địa chỉ (nếu rỗng thì bỏ hẳn dòng), danh sách tuyến đi qua nhóm theo **Tuyến**, mỗi tuyến liệt kê các **Chiều tuyến** có trạm này kèm vị trí (lượt trạm thứ mấy / tổng). Chạm tuyến → chi tiết tuyến ở `TASK-04B`.
+- **Tìm trạm**: dùng lại chuẩn hoá của `TASK-04A`; khớp tiền tố trên tên **hoặc** địa chỉ; gộp theo `StationId` để mỗi **Trạm** chỉ ra một kết quả.
 - **DataStore**: khoá `searchRadiusMeters` (mặc định 500), đọc trước khi hiển thị danh sách, không nháy số liệu khi mở.
 
 ---
@@ -73,6 +73,12 @@
   - `Empty`: Có vị trí nhưng không có trạm trong bán kính đang chọn → `"Không có trạm nào trong bán kính {r} m quanh bạn."` kèm nút đổi nhanh lên mức bán kính lớn hơn.
   - `Error`: Chưa cấp quyền vị trí → danh sách trống + thông báo mời bật quyền + nút `Mở cài đặt` (tuyệt đối không lấy toạ độ mặc định để giả kết quả gần tôi).
   - `Success`: Danh sách trạm (đã gộp theo `StationId`) và marker bản đồ đồng bộ 1–1, cuộn mượt kể cả ở bán kính `1000 m` và `fontScale = 1.3f`.
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Không gọi dịch vụ **Đường đi bộ thực tế** ở danh sách trạm gần (chỉ tính **Khoảng cách chim bay** và ghi chú rõ; đường đi bộ thuộc `TASK-08` và `TASK-09`).
+- Chưa gộp vào ô tìm kiếm hợp nhất trên `HomeScreen` (thuộc `TASK-07`).
 
 ---
 

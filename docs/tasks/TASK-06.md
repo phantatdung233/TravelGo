@@ -6,10 +6,10 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/favorites-home-work`  
-**Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
+**Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `08/12/2026 – 12/12/2026`  
-**Labels**: `favorites`, `database`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #40 (TASK-02), #41 (TASK-03)
+**Labels**: `enhancement`, `favorites`, `database`, `ui`, `m2`, `ready-for-agent`  
+**Blocked by**: #53 (TASK-03B)
 
 ---
 
@@ -39,7 +39,7 @@
   - Cả hai nhãn đã gán: hiện 2 chip; chạm → `navController.navigate("routeSearch?from=<id>&to=<id>")`.
   - Thiếu 1 hoặc 2 nhãn: hiện dòng gợi ý `"Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc."` + nút mở màn yêu thích.
   - Chip **không** điền vào ô tìm kiếm.
-- **Picker địa điểm** (`PlacePicker`, dùng lại ở `TASK-10`): trả `PlacePoint(name, lat, lng, source)` cho một trong các nguồn: trạm, yêu thích, vị trí hiện tại, ghim bản đồ, địa chỉ (`TASK-11`).
+- **Picker địa điểm** (`PlacePicker`, dùng lại ở `TASK-10A`): trả `PlacePoint(name, lat, lng, source)` cho một trong các nguồn: trạm, yêu thích, vị trí hiện tại, ghim bản đồ, địa chỉ (`TASK-11`).
 
 ---
 
@@ -79,6 +79,12 @@
   - `Empty`: `"Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại."` trên `FavoritesScreen`; trên `HomeScreen` khi thiếu ≥ 1 nhãn dành riêng thì hiện `"Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc."` + `TextButton` mở `FavoritesScreen`.
   - `Error`: Xung đột **Nhãn dành riêng** (`Nhà` / `Nơi làm việc` đã gắn cho địa điểm khác) → bật `AlertDialog` xác nhận chuyển nhãn rõ ràng; nút xoá địa điểm dùng màu `error`.
   - `Success`: Danh sách nhóm đúng thứ tự (`Nhà`, `Nơi làm việc`, nhãn tuỳ chỉnh A→Z, `Khác`) và cập nhật tức thì trên `HomeScreen` khi thay đổi.
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Không đăng nhập và không đồng bộ địa điểm yêu thích giữa các thiết bị (`PRD #15`).
+- Khi chạm chip `Nhà ↔ Nơi làm việc`, chỉ điều hướng truyền cặp toạ độ sang route `routeSearch?from=&to=`; phần chạy thuật toán và hiển thị phương án thuộc `TASK-10A`.
 
 ---
 

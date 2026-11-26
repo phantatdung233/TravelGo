@@ -6,17 +6,17 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/unified-search`  
-**Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
-**Khung thời gian dự kiến**: `13/12/2026 – 14/12/2026`  
-**Labels**: `search`, `ui`, `m2`, `ready-for-agent`  
-**Blocked by**: #47 (TASK-04), #48 (TASK-05), #49 (TASK-06)
+**Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  
+**Khung thời gian dự kiến**: `13/12/2026 – 15/12/2026`  
+**Labels**: `enhancement`, `search`, `ui`, `m2`, `ready-for-agent`  
+**Blocked by**: #54 (TASK-04B), #48 (TASK-05), #49 (TASK-06)
 
 ---
 
 ## 1. Bối cảnh & Mục tiêu kỹ thuật (Architecture & Scope)
 - Một ô tìm duy nhất trên màn hình chính tìm trong **Tuyến**, **Trạm** và **Địa điểm yêu thích** ngay khi gõ (từ 2 ký tự), kết quả nhóm theo loại, chạm một kết quả mở đúng màn.
 - Hoàn toàn **trong bộ nhớ**, không gọi mạng. Mục "Tìm địa chỉ" là hành động riêng cuối danh sách; ở task này chỉ đăng ký hành động (chưa gọi), `TASK-11` nối thật.
-- Hàm tìm kiếm đặt trong `domain/` (`SearchIndex`) để test độc lập và để `TASK-10` tái sử dụng khi chọn điểm đi/đến.
+- Hàm tìm kiếm đặt trong `domain/` (`SearchIndex`) để test độc lập và để `TASK-10A` tái sử dụng khi chọn điểm đi/đến.
 
 ---
 
@@ -26,10 +26,10 @@
   search(normalizedQuery: String): List<SearchResult>
   // SearchResult = RouteResult(routeId) | StopResult(stationId) | FavoriteResult(placeId)
   ```
-- **Chuẩn hoá một lần** ở đầu vào bằng hàm của `TASK-04`; mỗi nguồn nhận truy vấn đã chuẩn hoá (không tự chuẩn hoá lại).
+- **Chuẩn hoá một lần** ở đầu vào bằng hàm của `TASK-04A`; mỗi nguồn nhận truy vấn đã chuẩn hoá (không tự chuẩn hoá lại).
 - **Thứ tự nhóm khi hiển thị**: Tuyến → Trạm → Địa điểm yêu thích → mục "Tìm địa chỉ". Nhóm rỗng không hiện tiêu đề.
 - **Hành động khi chạm**:
-  - Tuyến → chi tiết tuyến (`TASK-04`).
+  - Tuyến → chi tiết tuyến (`TASK-04B`).
   - Trạm → chi tiết trạm (`TASK-05`).
   - Địa điểm → bottom sheet "Dùng làm điểm đi / điểm đến" (dùng `PlacePicker` của `TASK-06`).
 - **Debounce**: 150–250 ms để tránh tính lại mỗi phím; kết quả cuối cùng ghi đè kết quả cũ (bỏ qua kết quả đến trễ).
@@ -58,13 +58,13 @@
 ---
 
 ## 4. Chiến lược kiểm thử (Testing Strategy)
-- Tự động (`TDD` seam `domain/SearchIndex`): bảng ca truy vấn → kết quả mong đợi (dùng asset thật của `TASK-02`), kiểm cả thứ tự nhóm và việc không có nhóm rỗng.
+- Tự động (`TDD` seam `domain/SearchIndex`): bảng ca truy vấn → kết quả mong đợi (dùng asset thật của `TASK-02A`/`TASK-02B`), kiểm cả thứ tự nhóm và việc không có nhóm rỗng.
 - Trực quan: gõ lần lượt `"b"`, `"be"`, `"ben thanh"`, `"60"`, `"nha"` (địa điểm đã lưu) và kiểm nhóm + hành động; xác nhận network inspector không có request.
 
 ---
 
 ## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
-- **Phạm vi màn hình**: Ô tìm kiếm hợp nhất và danh sách kết quả phân nhóm trên `HomeScreen` (tái sử dụng cho chọn điểm ở `TASK-10`).
+- **Phạm vi màn hình**: Ô tìm kiếm hợp nhất và danh sách kết quả phân nhóm trên `HomeScreen` (tái sử dụng cho chọn điểm ở `TASK-10A`).
 - **Dữ liệu hiển thị**: Kết quả chia theo đúng thứ tự nhóm **Tuyến** → **Trạm** → **Địa điểm yêu thích** (ẩn tiêu đề của nhóm không có kết quả), kết thúc bằng dòng hành động cố định `"Tìm địa chỉ"`.
 - **Material 3 Primitives & CTA**: `SearchBar` hoặc `OutlinedTextField` (kèm `IconButton` xoá chữ), `LazyColumn`, `ListItem`, `HorizontalDivider`, `ModalBottomSheet` (chọn `"Dùng làm điểm đi / điểm đến"` khi chạm địa điểm yêu thích). **Primary CTA**: Không có (`0` `Button` filled).
 - **4 Trạng thái bắt buộc**:
@@ -72,6 +72,12 @@
   - `Empty`: (a) Chuỗi `< 2` ký tự hoặc toàn khoảng trắng → giữ nguyên nội dung màn chính / hiện sẵn dòng `"Tìm địa chỉ"`; (b) Chuỗi `≥ 2` ký tự không khớp mục cục bộ nào → `"Không tìm thấy kết quả cho \"<từ khoá>\"."` và dòng `"Tìm địa chỉ"` vẫn bấm được.
   - `Error`: Nếu nguồn dữ liệu cục bộ chưa sẵn sàng, hiển thị thông báo nhẹ và vẫn giữ lối sang `"Tìm địa chỉ"`.
   - `Success`: Hiển thị kết quả phân nhóm tiếng Việt rõ ràng, chạm mở đúng màn đích, không tràn chữ ở `fontScale = 1.3f`.
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Không phát sinh bất kỳ cuộc gọi mạng nào khi gõ tìm kiếm.
+- Chưa nối adapter tìm địa chỉ Nominatim thật vào dòng hành động `"Tìm địa chỉ"` (thuộc `TASK-11`).
 
 ---
 

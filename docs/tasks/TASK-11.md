@@ -6,10 +6,10 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/place-search-nominatim`  
-**Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
-**Khung thời gian dự kiến**: `29/12/2026 – 30/12/2026`  
-**Labels**: `search`, `network`, `m3`, `ready-for-agent`  
-**Blocked by**: #51 (TASK-08), #50 (TASK-07), #43 (TASK-10)
+**Milestone**: Mốc 3: Tìm Đường A→B & Nghiệm Thu Tổng Thể (22/12 – 31/12)  
+**Khung thời gian dự kiến**: `26/12/2026 – 29/12/2026`  
+**Labels**: `enhancement`, `search`, `network`, `ui`, `m3`, `ready-for-agent`  
+**Blocked by**: #50 (TASK-07), #43 (TASK-10A)
 
 ---
 
@@ -18,7 +18,7 @@
 - **Không gọi khi gõ**: chỉ gọi khi người dùng bấm nút `Tìm` (không autocomplete).
 - Giới hạn **1 yêu cầu/giây cho cả app**, gửi định danh ứng dụng (`User-Agent`), lưu đệm kết quả, ghi công OpenStreetMap.
 - Mất mạng → thông báo rõ "cần mạng để tìm địa chỉ", không treo, không nhầm với "không có kết quả".
-- Nối vào mục "Tìm địa chỉ" đã đăng ký ở `TASK-07`, và trả kết quả về luồng chọn điểm của `TASK-10`.
+- Nối vào mục "Tìm địa chỉ" đã đăng ký ở `TASK-07`, và trả kết quả về luồng chọn điểm của `TASK-10A`.
 
 ---
 
@@ -41,7 +41,7 @@
   - danh sách kết quả `display_name` rút gọn + dòng phụ là phần còn lại,
   - `"Không tìm thấy địa chỉ phù hợp"` khi `Empty`, `"Tìm địa chỉ cần kết nối mạng"` khi `Network`,
   - ghi chú nguồn `"Địa chỉ từ OpenStreetMap"` cạnh danh sách.
-- **Chọn kết quả** → trả `PlacePoint(name, lat, lng, source = Address)` về màn đang chờ (tìm đường ở `TASK-10` hoặc màn chính).
+- **Chọn kết quả** → trả `PlacePoint(name, lat, lng, source = Address)` về màn đang chờ (tìm đường ở `TASK-10A` hoặc màn chính).
 
 ---
 
@@ -67,12 +67,12 @@
 
 ## 4. Chiến lược kiểm thử (Testing Strategy)
 - Tự động: `MockWebServer` cho 6 loại phản hồi; test limiter bằng clock giả; test cache hit/miss; test parser toạ độ và lọc bbox.
-- Trực quan: tìm "Chợ Bến Thành", "Đại học Bách Khoa" ở `TASK-10`, chọn làm điểm đến, đối chiếu kết quả tìm đường; tắt mạng thử nhánh `Network`.
+- Trực quan: tìm "Chợ Bến Thành", "Đại học Bách Khoa" ở `TASK-10A`, chọn làm điểm đến, đối chiếu kết quả tìm đường; tắt mạng thử nhánh `Network`.
 
 ---
 
 ## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
-- **Phạm vi màn hình**: `PlaceSearchSheet` (mở từ hành động `"Tìm địa chỉ"` của `TASK-07` và luồng chọn điểm `TASK-10`).
+- **Phạm vi màn hình**: `PlaceSearchSheet` (mở từ hành động `"Tìm địa chỉ"` của `TASK-07` và luồng chọn điểm `TASK-10A`).
 - **Dữ liệu hiển thị**: Ô nhập địa chỉ (tối thiểu 3 ký tự, không tự gọi mạng khi gõ), tối đa 5 kết quả Nominatim (tên rút gọn `titleMedium` + phần địa chỉ còn lại `bodyMedium`), nhãn cảnh báo `"Ngoài phạm vi dữ liệu tuyến"` nếu ngoài khu vực, dòng ghi công `"Địa chỉ từ OpenStreetMap"` (`labelSmall`).
 - **Material 3 Primitives & CTA**: `ModalBottomSheet` (`Shapes.extraLarge`), `OutlinedTextField`, `Button` (`"Tìm"` — **1 Primary CTA duy nhất**, disabled khi `< 3` ký tự), `LinearProgressIndicator`, `LazyColumn`, `ListItem`.
 - **4 Trạng thái bắt buộc**:
@@ -80,6 +80,12 @@
   - `Empty`: (a) Chưa bấm `Tìm` → dòng nhắc `"Nhập địa chỉ rồi bấm Tìm (không tự động tìm khi gõ)."`; (b) `GeocodeResult.Empty` → `"Không tìm thấy địa chỉ phù hợp"`.
   - `Error`: `Network` → `"Tìm địa chỉ cần kết nối mạng"`; `429` / `Server` → `"Dịch vụ tìm địa chỉ đang bận, thử lại sau ít giây"` kèm nút `"Thử lại"` (nếu đã có kết quả lưu cũ thì giữ danh sách kèm banner `"Đang dùng kết quả đã lưu"`).
   - `Success`: Hiển thị danh sách kết quả rõ ràng, chạm 1 mục trả `PlacePoint` về màn gọi ngay lập tức.
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Tuyệt đối không gợi ý tự động (autocomplete) khi người dùng đang gõ phím (`ADR-0006`).
+- Không gọi dịch vụ định tuyến đi bộ ở màn này (việc tính đường đi bộ tới trạm diễn ra khi chạy `JourneyPlanner`).
 
 ---
 

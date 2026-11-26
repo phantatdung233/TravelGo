@@ -6,10 +6,10 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/walking-route-cache`  
-**Milestone**: Mốc 2: Tra Cứu, Bản Đồ & Yêu Thích (08/12 – 21/12)  
+**Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  
 **Khung thời gian dự kiến**: `08/12/2026 – 14/12/2026`  
-**Labels**: `walking`, `network`, `database`, `performance`, `m2`, `ready-for-agent`  
-**Blocked by**: #40 (TASK-02)
+**Labels**: `enhancement`, `walking`, `network`, `database`, `performance`, `m2`, `ready-for-agent`  
+**Blocked by**: #41 (TASK-03A)
 
 ---
 
@@ -65,7 +65,7 @@
 - Hai toạ độ cách nhau < 1 m: trả kết quả 0 m/0 giây tại chỗ, không gọi dịch vụ (tiết kiệm quota).
 - Cùng trạm (khoảng cách 0) ở `TASK-09`: không được gọi `route()` — xử lý ở tầng cache `TASK-09`, task này chỉ đảm bảo hàm trả nhanh nếu bị gọi.
 - Phản hồi dịch vụ trả 0 điểm hình dạng → coi là lỗi `NoRoute`.
-- Hạn mức (429) từ demo server: trả `Error(Server)`, không retry vô hạn; ghi log để phát hiện sớm trước khi đo ở `TASK-13`.
+- Hạn mức (429) từ demo server: trả `Error(Server)`, không retry vô hạn; ghi log để phát hiện sớm trước khi đo ở `TASK-13B`.
 - Toạ độ trùng từng chữ số 4 nhưng thực tế cách > 8 m ở vùng cực (không có ở TP.HCM): chấp nhận sai số, ghi chú trong ADR.
 
 ---
@@ -81,6 +81,12 @@
 - **Dữ liệu hiển thị**: Toạ độ đi/đến, đường đi bộ vẽ trên `TravelGoMap` (màu `tertiary`), khoảng cách (m), thời gian (giây), nguồn (`Network` / `Cache`), độ trễ (ms) và kết quả `WarmReport`.
 - **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `OutlinedTextField`, `Card`, `Button` (`"Đo"` — **1 Primary CTA duy nhất**), `OutlinedButton` (`"Warm 10 cặp"`).
 - **4 Trạng thái bắt buộc**: `Loading` (`LinearProgressIndicator` khi đang gọi mạng/warm), `Empty` (chưa nhập đủ toạ độ → khoá nút `"Đo"`), `Error` (hiển thị rõ loại `Network | Server | NoRoute | Timeout`), `Success` (vẽ đường + thông số đo).
+
+---
+
+## 6. Ngoài phạm vi (Out of Scope)
+- Chưa tích hợp vào thuật toán Dijkstra `JourneyPlanner` (`TASK-09`) hay màn tìm đường người dùng cuối (`TASK-10A`).
+- Không dẫn đường đi bộ từng ngã rẽ theo thời gian thực.
 
 ---
 

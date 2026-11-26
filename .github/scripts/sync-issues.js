@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Đồng bộ `docs/tasks/TASK-01.md` … `TASK-13.md` lên GitHub Issues tương ứng,
- * bao gồm title, body, labels và quan hệ phụ thuộc native (`blocked_by`).
+ * Đồng bộ `docs/tasks/TASK-*.md` lên GitHub Issues tương ứng,
+ * bao gồm title, body, milestone, labels và quan hệ phụ thuộc native (`blocked_by`).
  *
  * Chạy:
  *   node .github/scripts/sync-issues.js [--dry-run]
@@ -128,6 +128,7 @@ function parseTaskFile(filePath) {
     taskCode,
     title,
     issueNumber,
+    milestone,
     labels,
     blockedByRaw,
     blockedByNumbers,
@@ -138,22 +139,30 @@ function parseTaskFile(filePath) {
 function main() {
   const files = fs
     .readdirSync(TASKS_DIR)
-    .filter((f) => /^TASK-\d+\.md$/.test(f))
+    .filter((f) => /^TASK-\d+[A-Z]?\.md$/.test(f))
     .sort()
     .map((f) => path.join(TASKS_DIR, f));
 
   const tasks = files.map(parseTaskFile);
   console.log(`Đã đọc ${tasks.length} task từ docs/tasks/ (${DRY_RUN ? "DRY RUN" : "LIVE"}):`);
 
-  const dbIdByIssueNumber = new Map();
+  const issueMetaByNumber = new Map();
   for (const t of tasks) {
     const info = JSON.parse(gh(["api", `repos/${REPO}/issues/${t.issueNumber}`]));
-    dbIdByIssueNumber.set(t.issueNumber, info.id);
+    issueMetaByNumber.set(t.issueNumber, {
+      id: info.id,
+      labels: (info.labels || []).map((l) => l.name),
+    });
   }
 
   for (const t of tasks) {
-    console.log(`- ${t.taskCode} -> #${t.issueNumber} | Blocked by: ${t.blockedByRaw}`);
+    console.log(
+      `- ${t.taskCode} -> #${t.issueNumber} | ${t.milestone.split(":")[0]} | Blocked by: ${t.blockedByRaw}`
+    );
     if (DRY_RUN) continue;
+
+    const currentLabels = new Set(issueMetaByNumber.get(t.issueNumber).labels);
+    const desiredLabels = new Set(t.labels);
 
     const editArgs = [
       "issue",
@@ -161,11 +170,20 @@ function main() {
       String(t.issueNumber),
       "--title",
       t.title,
+      "--milestone",
+      t.milestone,
       "--body-file",
       "-",
     ];
-    for (const label of t.labels) {
-      editArgs.push("--add-label", label);
+    for (const label of desiredLabels) {
+      if (!currentLabels.has(label)) {
+        editArgs.push("--add-label", label);
+      }
+    }
+    for (const label of currentLabels) {
+      if (!desiredLabels.has(label)) {
+        editArgs.push("--remove-label", label);
+      }
     }
     gh(editArgs, t.issueBody);
 
@@ -176,11 +194,11 @@ function main() {
     const existingIds = new Set(existingBlockers.map((b) => b.id));
     const desiredIds = new Set(
       t.blockedByNumbers.map((num) => {
-        const id = dbIdByIssueNumber.get(num);
-        if (!id) {
+        const meta = issueMetaByNumber.get(num);
+        if (!meta) {
           throw new Error(`${t.taskCode}: không tìm thấy database id cho blocker #${num}`);
         }
-        return id;
+        return meta.id;
       })
     );
 
@@ -209,7 +227,11 @@ function main() {
     }
   }
 
-  console.log(DRY_RUN ? "Dry-run hoàn tất." : "Đồng bộ hoàn tất cả 13 GitHub Issues & dependencies.");
+  console.log(
+    DRY_RUN
+      ? "Dry-run hoàn tất."
+      : `Đồng bộ hoàn tất cả ${tasks.length} GitHub Issues, Milestones & dependencies.`
+  );
 }
 
 main();

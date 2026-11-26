@@ -6,10 +6,10 @@
 **Thành viên đảm nhiệm**: Chưa phân công  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/journey-planner`  
-**Milestone**: Mốc 3: Tìm Đường & Nghiệm Thu (22/12 – 31/12)  
-**Khung thời gian dự kiến**: `15/12/2026 – 22/12/2026` *(thuật toán làm sớm sau `TASK-08`; UI ở `TASK-10`)*  
-**Labels**: `routing`, `business-logic`, `performance`, `m3`, `ready-for-agent`  
-**Blocked by**: #47 (TASK-04), #48 (TASK-05), #51 (TASK-08)
+**Milestone**: Mốc 3: Tìm Đường A→B & Nghiệm Thu Tổng Thể (22/12 – 31/12)  
+**Khung thời gian dự kiến**: `18/12/2026 – 23/12/2026` *(chạy ngay khi xong `TASK-08` và có bộ ca `TASK-13A`; UI ở `TASK-10A`/`10B`)*  
+**Labels**: `enhancement`, `routing`, `business-logic`, `performance`, `m3`, `ready-for-agent`  
+**Blocked by**: #51 (TASK-08), #55 (TASK-13A)
 
 ---
 
@@ -52,7 +52,7 @@
 - **Xếp hạng** (sắp trên kết quả đã dựng, không chạy lại Dijkstra):
   - `FEWEST_TRANSFERS`: ít **Lần chuyển tuyến** trước, rồi **Thời gian ước tính**.
   - `FASTEST` ("Ưu tiên nhanh"): chỉ theo **Thời gian ước tính**.
-- **Giá vé** gắn vào mỗi phương án từ dữ liệu `TASK-02` (kèm `fareConflict`/`fareMissing`) để UI hiển thị đúng.
+- **Giá vé** gắn vào mỗi phương án từ dữ liệu `TASK-02B` (kèm `fareConflict`/`fareMissing`) để UI hiển thị đúng.
 - **Kết quả `Plan`**: danh sách **Chặng** (`Walk(from, to, geometry, meters, seconds)` | `Ride(routeId, directionId, boardStationId, alightStationId, stopCount, geometry, estimated)`), `totalSeconds`, `transferCount`, `walkMeters`, `fare`.
 
 ---
@@ -86,8 +86,15 @@
 
 ## 4. Chiến lược kiểm thử (Testing Strategy)
 - Tự động (`TDD` seam `JourneyPlanner`, fake `WalkRouteProvider` trả theo bảng toạ độ→kết quả cố định): 12 ca đi thẳng, 6 ca chuyển tuyến, ca biên 199/201 m và 799/801 m, ca cùng trạm không gọi đi bộ, ca **Tuyến đặc biệt**, 3 nhánh lỗi, dedupe, đổi xếp hạng, và đo thời gian `plan()` < 3 giây.
-- Đo thời gian: `measureTimeMillis` quanh `plan()` trên 50 lần chạy liên tiếp, báo cáo p50/p95; ghi điều kiện máy (CPU, JVM) để so với `TASK-13`.
-- Trực quan: chạy tạm qua màn debug của `TASK-08` (in chuỗi phương án ra log) trước khi có UI ở `TASK-10`.
+- Đo thời gian: `measureTimeMillis` quanh `plan()` trên 50 lần chạy liên tiếp, báo cáo p50/p95; ghi điều kiện máy (CPU, JVM) để so với `TASK-13B`.
+- Trực quan: chạy tạm qua màn debug của `TASK-08` (in chuỗi phương án ra log) trước khi có UI ở `TASK-10A`.
+
+---
+
+## 5. Ngoài phạm vi (Out of Scope)
+- Thuần 100% tầng `domain/` (không có `ViewModel` Android, không có giao diện Compose — được kiểm tra bởi `:app:verifyDomainPurity`).
+- Giao diện chọn điểm/thẻ phương án thuộc `TASK-10A`; timeline chi tiết chặng & vẽ bản đồ thuộc `TASK-10B`.
+- Không hỗ trợ quá `1` **Lần chuyển tuyến** và không chọn giờ khởi hành.
 
 ---
 
