@@ -63,4 +63,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Ô tìm kiếm hợp nhất và danh sách kết quả phân nhóm trên `HomeScreen` (tái sử dụng cho chọn điểm ở `TASK-10`).
+- **Dữ liệu hiển thị**: Kết quả chia theo đúng thứ tự nhóm **Tuyến** → **Trạm** → **Địa điểm yêu thích** (ẩn tiêu đề của nhóm không có kết quả), kết thúc bằng dòng hành động cố định `"Tìm địa chỉ"`.
+- **Material 3 Primitives & CTA**: `SearchBar` hoặc `OutlinedTextField` (kèm `IconButton` xoá chữ), `LazyColumn`, `ListItem`, `HorizontalDivider`, `ModalBottomSheet` (chọn `"Dùng làm điểm đi / điểm đến"` khi chạm địa điểm yêu thích). **Primary CTA**: Không có (`0` `Button` filled).
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: Xử lý trong bộ nhớ kèm debounce `150–250 ms` (không nháy khung hình, bỏ kết quả cũ đến trễ).
+  - `Empty`: (a) Chuỗi `< 2` ký tự hoặc toàn khoảng trắng → giữ nguyên nội dung màn chính / hiện sẵn dòng `"Tìm địa chỉ"`; (b) Chuỗi `≥ 2` ký tự không khớp mục cục bộ nào → `"Không tìm thấy kết quả cho \"<từ khoá>\"."` và dòng `"Tìm địa chỉ"` vẫn bấm được.
+  - `Error`: Nếu nguồn dữ liệu cục bộ chưa sẵn sàng, hiển thị thông báo nhẹ và vẫn giữ lối sang `"Tìm địa chỉ"`.
+  - `Success`: Hiển thị kết quả phân nhóm tiếng Việt rõ ràng, chạm mở đúng màn đích, không tràn chữ ở `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-07.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #50.*

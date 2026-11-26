@@ -75,4 +75,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Mục `"Phiên bản dữ liệu"` trong tab `Thêm` (`MoreScreen`).
+- **Dữ liệu hiển thị**: `version` (semver), `releasedAt`, `sizeBytes`, và 4 con số đếm chuẩn (`129 Tuyến`, `256 Chiều tuyến`, `4.343 Trạm`, `10.462 Lượt trạm`), kèm ghi công `© OpenStreetMap contributors`.
+- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar` (màn con), `LazyColumn`, `Card` (`surfaceContainerLow`, `Shapes.large`), `ListItem`, `HorizontalDivider`. **Primary CTA**: Không có (`0` `Button` filled).
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` mỏng ở đầu màn trong lúc đọc manifest/asset lần đầu.
+  - `Empty`: Thông báo rõ nếu chưa có trường ngày thu thập nguồn (ẩn hoặc ghi `"Chưa rõ ngày thu thập gốc"`, không suy đoán).
+  - `Error`: Thông báo đọc dữ liệu nền thất bại (nếu asset bị hỏng trong quá trình phát triển) kèm chi tiết kiểm tra.
+  - `Success`: Hiển thị đầy đủ thông tin manifest và 4 con số đếm, không tràn chữ ở `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-02.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #40.*

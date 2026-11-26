@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Đúng 5 cấp chữ của Material 3 theo trang 01-Styles (node 12:6288) và DESIGN-BRIEF.md mục 2.5
+// Đúng 5 cấp chữ của Material 3 theo DESIGN.md
 val Typography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.Default,

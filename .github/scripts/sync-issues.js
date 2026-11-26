@@ -115,6 +115,7 @@ function parseTaskFile(filePath) {
     "",
     `- SPEC tổng: #${specNumber} — TravelGo MVP (Android, Kotlin + Compose, bộ dữ liệu nền 129 tuyến)`,
     `- Tài liệu gốc: [\`${relPath}\`](https://github.com/${REPO}/blob/main/${relPath})`,
+    `- Hệ thống thiết kế: [\`DESIGN.md\`](https://github.com/${REPO}/blob/main/DESIGN.md)`,
     `- Glossary thuật ngữ: [\`GLOSSARY.md\`](https://github.com/${REPO}/blob/main/GLOSSARY.md)`,
     `- Quyết định kiến trúc: [\`docs/adr/\`](https://github.com/${REPO}/tree/main/docs/adr)`,
     "",

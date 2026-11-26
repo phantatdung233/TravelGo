@@ -67,4 +67,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: `HomeScreen` (tab `Trang chính`), `MapScreen` (tab `Bản đồ`) và thành phần dùng chung `TravelGoMap(mode = Preview | Full)`.
+- **Dữ liệu hiển thị**: Ô tìm kiếm trên `HomeScreen`, khung bản đồ thu nhỏ `200.dp` (`Shapes.large`), hàng chip giữ chỗ (`Nhà → Nơi làm việc`, `Nơi làm việc → Nhà`, `Gần tôi`), chấm vị trí hiện tại, dòng ghi công `© OpenStreetMap contributors` bắt buộc ở cả 2 chế độ.
+- **Material 3 Primitives & CTA**: `LazyColumn`, `SearchBar` / `OutlinedTextField`, `AssistChip`, `Card`, `FloatingActionButton` (nút về vị trí hiện tại ở `MapScreen`), `FilledTonalButton` (`Mở cài đặt` trên banner quyền vị trí), `AlertDialog`. **Primary CTA**: Không đặt `Button` filled cạnh tranh trên 2 màn này ở `TASK-03`.
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` `4.dp` khi đang xin vị trí lần đầu hoặc đang tải lớp bản đồ, không treo spinner vô hạn.
+  - `Empty`: Khi `points` rỗng hoặc chưa có dữ liệu trạm gần ở sheet dưới `MapScreen`, giữ camera mặc định TP.HCM (`10.7769, 106.7009`, zoom `12`).
+  - `Error`: (a) Từ chối quyền vị trí → banner tiếng Việt + nút `Mở cài đặt`, vẫn cho thao tác bản đồ; (b) Mất mạng không tải được tile → nền `surfaceContainerHigh` + vẫn hiện ghi công & chấm vị trí, không crash.
+  - `Success`: Bản đồ hiển thị mượt, preview `200.dp` không nuốt thao tác cuộn dọc của `LazyColumn`, bố cục đạt ở cả `fontScale = 1.0f` và `1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-03.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #41.*

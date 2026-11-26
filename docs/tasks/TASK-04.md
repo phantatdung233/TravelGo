@@ -67,4 +67,18 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: `RoutesScreen` (tab `Tuyến`) và màn con `RouteDetailScreen`.
+- **Dữ liệu hiển thị**:
+  - `RoutesScreen`: `RouteNo` (`titleMedium`), tên tuyến (`bodyLarge`), dòng phụ điểm đầu → điểm cuối (`bodyMedium`), nhãn `Tuyến đặc biệt — không tham gia tìm đường` cho 5 tuyến đặc biệt.
+  - `RouteDetailScreen`: tên các **Chiều tuyến** dựng từ trạm đầu → trạm cuối thật (không dùng `"Chiều đi"` / `"Chiều về"`), giờ hoạt động, **Giãn cách**, giá vé 3 nhánh (`7.000đ` / `Chưa có dữ liệu giá vé` / giá gốc + cảnh báo `Dữ liệu giá vé chưa thống nhất`), bản đồ hình dạng tuyến + chú thích `Đoạn minh hoạ — chưa có hình dạng đường` + công tắc bật/tắt, danh sách trạm kèm nhãn `* Bổ sung từ chiều ngược`.
+- **Material 3 Primitives & CTA**: `OutlinedTextField` / `SearchBar`, `LazyColumn`, `ListItem`, `TopAppBar`, `TabRow` + `Tab` (1 tab duy nhất nếu tuyến một chiều), `Switch`, `Card`, `HorizontalDivider`. **Primary CTA**: Không có (`0` `Button` filled).
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` khi đang nạp danh sách hoặc chi tiết tuyến.
+  - `Empty`: Khi từ khoá ≥ 2 ký tự không khớp tuyến nào → hiển thị `"Không tìm thấy tuyến — thử số khác"` kèm nút xoá nhanh từ khoá.
+  - `Error`: Xử lý dữ liệu thiếu/mâu thuẫn ngay bằng huy hiệu ngữ nghĩa (`errorContainer` cho `fareConflict`, `outlineVariant` cho thiếu giãn cách / đoạn minh hoạ), không bao giờ hiển thị nhầm thành miễn phí hay ẩn tuyến.
+  - `Success`: 129 tuyến sắp đúng thứ tự tự nhiên, `RouteDetailScreen` vẽ đúng đường thật/nét đứt, không vỡ dòng ở `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-04.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #47.*

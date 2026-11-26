@@ -70,4 +70,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: `FavoritesScreen`, sheet `"Lưu địa điểm"`, khối chip **Lộ trình quen thuộc** trên `HomeScreen` (kèm mục cố định `"Địa điểm yêu thích"` trong `MoreScreen` và nút quản lý cạnh hàng chip để luôn vào sửa/xoá được ngay cả khi đã gán đủ hai nhãn dành riêng).
+- **Dữ liệu hiển thị**: Tên địa điểm (`titleMedium`), nhãn (`Nhà`, `Nơi làm việc`, hoặc nhãn tuỳ chỉnh), địa chỉ/toạ độ phụ (`bodyMedium`), 2 chip `Nhà → Nơi làm việc` và `Nơi làm việc → Nhà`.
+- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `LazyColumn`, `ListItem`, `AssistChip`, `FilterChip`, `ModalBottomSheet`, `OutlinedTextField`, `AlertDialog` (xác nhận chuyển nhãn dành riêng và xác nhận xoá). **Primary CTA**: Nút `Button` `"Lưu"` duy nhất trong sheet `"Lưu địa điểm"`; trên `FavoritesScreen` dùng hành động thêm trên `TopAppBar` hoặc `FilledTonalButton`.
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` khi đang đọc danh sách yêu thích từ Room.
+  - `Empty`: `"Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại."` trên `FavoritesScreen`; trên `HomeScreen` khi thiếu ≥ 1 nhãn dành riêng thì hiện `"Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc."` + `TextButton` mở `FavoritesScreen`.
+  - `Error`: Xung đột **Nhãn dành riêng** (`Nhà` / `Nơi làm việc` đã gắn cho địa điểm khác) → bật `AlertDialog` xác nhận chuyển nhãn rõ ràng; nút xoá địa điểm dùng màu `error`.
+  - `Success`: Danh sách nhóm đúng thứ tự (`Nhà`, `Nơi làm việc`, nhãn tuỳ chỉnh A→Z, `Khác`) và cập nhật tức thì trên `HomeScreen` khi thay đổi.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-06.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #49.*

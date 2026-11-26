@@ -26,7 +26,7 @@ import com.example.travelgo.ui.components.PlaceholderScreen
 import com.example.travelgo.ui.theme.TravelGoTheme
 
 /**
- * Khung chính 4 tab (`Home-Shell`, node 12:10219 trên Figma).
+ * Khung chính 4 tab cố định theo `DESIGN.md`.
  * Không có TopAppBar ở cấp khung; mỗi tab tự quản lý tiêu đề và vùng cuộn của mình.
  */
 @Composable

@@ -12,8 +12,8 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * Bốn đích điều hướng cấp cao cố định theo `Home-Shell` trên Figma (node 12:10219).
- * Thứ tự cố định: Trang chính · Bản đồ · Tuyến · Thêm.
+ * Bốn đích điều hướng cấp cao cố định theo `DESIGN.md`:
+ * Trang chính · Bản đồ · Tuyến · Thêm.
  */
 enum class TopLevelDestination(
     val route: String,

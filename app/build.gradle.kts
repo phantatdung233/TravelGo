@@ -91,8 +91,55 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
     }
 }
 
+val verifyUiAntiSlop = tasks.register("verifyUiAntiSlop") {
+    group = "verification"
+    description = "Fails if Compose UI code hardcodes hex colors or decorative gradients (DESIGN.md anti-slop)"
+
+    val uiDir = layout.projectDirectory.dir("src/main/java/com/example/travelgo/ui")
+    val moduleDir = layout.projectDirectory.asFile
+    inputs.dir(uiDir).optional(true)
+
+    doLast {
+        val dirFile = uiDir.asFile
+        if (!dirFile.exists()) return@doLast
+
+        val blockComment = Regex("""/\*[\s\S]*?\*/""")
+        val lineComment = Regex("""//.*$""", RegexOption.MULTILINE)
+        val forbiddenSlop = Regex(
+            """\bColor\s*\(\s*0x|\bparseColor\s*\(|\bBrush\s*\.\s*(linear|radial|sweep|horizontal|vertical)Gradient\b""",
+            RegexOption.MULTILINE
+        )
+        val violations = mutableListOf<String>()
+
+        dirFile.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val raw = file.readText()
+                val stripped = raw
+                    .replace(blockComment) { m -> m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("") }
+                    .replace(lineComment) { "" }
+
+                val rawLines = raw.lines()
+                stripped.lines().forEachIndexed { index, cleanLine ->
+                    if (forbiddenSlop.containsMatchIn(cleanLine)) {
+                        val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
+                        violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
+                    }
+                }
+            }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "UI anti-slop check failed (see DESIGN.md — use MaterialTheme.colorScheme tokens, no hex colors or gradients):\n" +
+                    violations.joinToString("\n") { "  - $it" }
+            )
+        }
+    }
+}
+
 tasks.named("check") {
-    dependsOn(verifyDomainPurity)
+    dependsOn(verifyDomainPurity, verifyUiAntiSlop)
 }
 
 dependencies {

@@ -62,4 +62,18 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Sheet danh sách trạm gần trong `MapScreen` và màn con `StationDetailScreen`.
+- **Dữ liệu hiển thị**:
+  - Sheet trạm gần: tên **Trạm** (`titleMedium`), số tuyến đi qua, `"Cách {m} m (chim bay)"` (`bodyMedium`), bộ chọn bán kính `100 / 300 / 500 / 1000 m`, ghi chú cuối danh sách phân biệt khoảng cách chim bay với đường đi bộ thực tế.
+  - `StationDetailScreen`: tên trạm, địa chỉ (ẩn hẳn dòng nếu rỗng), danh sách **Tuyến** và **Chiều tuyến** đi qua kèm thứ tự lượt trạm.
+- **Material 3 Primitives & CTA**: `BottomSheetScaffold` / `ModalBottomSheet`, `FilterChip` + `DropdownMenu` (chọn bán kính), `OutlinedTextField` (tìm trạm), `LazyColumn`, `ListItem`, `TopAppBar`. **Primary CTA**: Không có ở trạng thái thường; trong nhánh thiếu quyền chỉ hiển thị 1 nút hành động khôi phục (`FilledTonalButton` `"Mở cài đặt"`).
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` `4.dp` ở đầu sheet kèm dòng `"Đang xác định vị trí…"` khi chưa nhận được toạ độ.
+  - `Empty`: Có vị trí nhưng không có trạm trong bán kính đang chọn → `"Không có trạm nào trong bán kính {r} m quanh bạn."` kèm nút đổi nhanh lên mức bán kính lớn hơn.
+  - `Error`: Chưa cấp quyền vị trí → danh sách trống + thông báo mời bật quyền + nút `Mở cài đặt` (tuyệt đối không lấy toạ độ mặc định để giả kết quả gần tôi).
+  - `Success`: Danh sách trạm (đã gộp theo `StationId`) và marker bản đồ đồng bộ 1–1, cuộn mượt kể cả ở bán kính `1000 m` và `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-05.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #48.*

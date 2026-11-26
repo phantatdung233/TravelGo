@@ -65,4 +65,11 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Khung điều hướng gốc `MainScaffold` (4 tab cố định `Trang chính · Bản đồ · Tuyến · Thêm`) và `PlaceholderScreen` cho từng tab.
+- **Material 3 Primitives & CTA**: `Scaffold`, `NavigationBar`, `NavigationBarItem`, `LazyColumn`, `Text` (dùng đúng `TravelGoTheme` Dynamic Color, `Typography`, `Shapes`, `Spacing`). **Primary CTA**: Không có (`0` `Button` filled ở cấp khung).
+- **Trạng thái bắt buộc**: Là khung điều hướng không tải dữ liệu từ ngoài (stateless shell), đảm bảo khởi tạo mặc định ở `Trang chính`, giữ nguyên trạng thái cuộn/back stack khi chuyển qua lại hoặc xoay màn hình, và đạt kiểm tra `:app:verifyUiAntiSlop`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-01.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #39.*

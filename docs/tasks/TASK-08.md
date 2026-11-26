@@ -76,4 +76,12 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Màn kiểm thử nội bộ `/debug/walk` (chỉ hiển thị ở bản `debug`).
+- **Dữ liệu hiển thị**: Toạ độ đi/đến, đường đi bộ vẽ trên `TravelGoMap` (màu `tertiary`), khoảng cách (m), thời gian (giây), nguồn (`Network` / `Cache`), độ trễ (ms) và kết quả `WarmReport`.
+- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `OutlinedTextField`, `Card`, `Button` (`"Đo"` — **1 Primary CTA duy nhất**), `OutlinedButton` (`"Warm 10 cặp"`).
+- **4 Trạng thái bắt buộc**: `Loading` (`LinearProgressIndicator` khi đang gọi mạng/warm), `Empty` (chưa nhập đủ toạ độ → khoá nút `"Đo"`), `Error` (hiển thị rõ loại `Network | Server | NoRoute | Timeout`), `Success` (vẽ đường + thông số đo).
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-08.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #51.*

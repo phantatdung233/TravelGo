@@ -70,4 +70,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: Nâng cấp màn `"Phiên bản dữ liệu"` trong `MoreScreen` (từ `TASK-02`).
+- **Dữ liệu hiển thị**: `version`, `releasedAt`, `sizeBytes`, `sha256` rút gọn, 4 con số đếm, nguồn đang dùng (`"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`).
+- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `LazyColumn`, `Card`, `ListItem`, `Button` (`"Kiểm tra cập nhật"` — **1 Primary CTA duy nhất** trên màn này), `LinearProgressIndicator`, `SnackbarHost`.
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` không chặn giao diện khi đang kiểm tra/tải gói cập nhật thủ công; kiểm tra tự động lúc mở app chạy ngầm hoàn toàn.
+  - `Empty`: Khi phiên bản trên Firebase không mới hơn bản hiện hành → thông báo `"Đang dùng phiên bản dữ liệu mới nhất"` qua `Snackbar` / dòng trạng thái.
+  - `Error`: Mất mạng, sai `sha256`, hoặc lỗi giải nén/parse → giữ nguyên bản dữ liệu đang dùng, chỉ hiện thông báo nhẹ khi người dùng bấm kiểm tra thủ công (không bật hộp thoại chặn lúc mở app).
+  - `Success`: Cập nhật thành công nguồn dữ liệu và số phiên bản hiển thị, đạt kiểm tra bố cục ở `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-12.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #45.*

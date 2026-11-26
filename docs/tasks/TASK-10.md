@@ -80,4 +80,19 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: `RouteSearchScreen`, `PlanDetailSheet` và chế độ chọn điểm bằng ghim tâm bản đồ.
+- **Dữ liệu hiển thị**:
+  - Ô điểm đi & điểm đến (tên + icon nguồn), bộ xếp hạng **2 lựa chọn** (`"Ưu tiên ít chuyển tuyến"` / `"Ưu tiên nhanh"` — không bao giờ dùng từ `"nhanh nhất"`).
+  - Tối đa 3 thẻ **Phương án**: `"≈ {n} phút (ước tính)"`, số **Lần chuyển tuyến**, tổng mét đi bộ, giá vé 3 nhánh.
+  - `PlanDetailSheet` & Bản đồ: từng **Chặng** đi bộ (`"Đi bộ {m} m · ≈ {s} giây"`, nét đứt màu `tertiary`) và xe buýt (số tuyến, trạm lên/xuống, số trạm, tên chiều thật, nét liền màu `primary`; đoạn thiếu hình dạng vẽ **Đoạn minh hoạ** nét đứt `outlineVariant` + chú thích).
+- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `OutlinedTextField`, `IconButton` / `TextButton` (`Đảo điểm`, `Huỷ`), `Button` (`"Tìm"` — **1 Primary CTA duy nhất** trên màn tìm đường; ở chế độ ghim bản đồ là nút `"Xác nhận"`), `SingleChoiceSegmentedButtonRow` + `SegmentedButton`, `Card` (thẻ đang chọn dùng `secondaryContainer` + viền `primary` `2.dp` + dấu kiểm), `ModalBottomSheet` (`Shapes.extraLarge`).
+- **4 Trạng thái bắt buộc**:
+  - `Loading` (`Resolving`): `LinearProgressIndicator` + nút `TextButton` `"Huỷ"`, khoá gửi trùng yêu cầu `Tìm`.
+  - `Empty`: (a) `Idle` thiếu điểm → nút `"Tìm"` disabled; (b) `NoRoute` → `"Không tìm thấy lộ trình phù hợp trên mạng tuyến nền. Thử đổi điểm đi hoặc điểm đến."`
+  - `Error`: Tách riêng 4 nhánh có nút khôi phục tương ứng — `LocationPermissionDenied` (+ `"Mở cài đặt"`), `OriginTooFar` / `DestinationTooFar` (+ `"Chọn lại"`), `WalkUnavailable` (+ `"Thử lại"`). Không bao giờ báo `"không có tuyến"` khi lỗi do thiếu đường đi bộ.
+  - `Success` (`Ready(plans)`): Hiển thị tối đa 3 thẻ + vẽ phương án đang chọn lên bản đồ, đổi xếp hạng cập nhật tức thì không gọi lại planner, không cắt chữ ở `fontScale = 1.3f`.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-10.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #43.*

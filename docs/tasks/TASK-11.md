@@ -71,4 +71,16 @@
 
 ---
 
+## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
+- **Phạm vi màn hình**: `PlaceSearchSheet` (mở từ hành động `"Tìm địa chỉ"` của `TASK-07` và luồng chọn điểm `TASK-10`).
+- **Dữ liệu hiển thị**: Ô nhập địa chỉ (tối thiểu 3 ký tự, không tự gọi mạng khi gõ), tối đa 5 kết quả Nominatim (tên rút gọn `titleMedium` + phần địa chỉ còn lại `bodyMedium`), nhãn cảnh báo `"Ngoài phạm vi dữ liệu tuyến"` nếu ngoài khu vực, dòng ghi công `"Địa chỉ từ OpenStreetMap"` (`labelSmall`).
+- **Material 3 Primitives & CTA**: `ModalBottomSheet` (`Shapes.extraLarge`), `OutlinedTextField`, `Button` (`"Tìm"` — **1 Primary CTA duy nhất**, disabled khi `< 3` ký tự), `LinearProgressIndicator`, `LazyColumn`, `ListItem`.
+- **4 Trạng thái bắt buộc**:
+  - `Loading`: `LinearProgressIndicator` `4.dp` trong lúc chờ limiter `1 req/giây` và phản hồi Nominatim.
+  - `Empty`: (a) Chưa bấm `Tìm` → dòng nhắc `"Nhập địa chỉ rồi bấm Tìm (không tự động tìm khi gõ)."`; (b) `GeocodeResult.Empty` → `"Không tìm thấy địa chỉ phù hợp"`.
+  - `Error`: `Network` → `"Tìm địa chỉ cần kết nối mạng"`; `429` / `Server` → `"Dịch vụ tìm địa chỉ đang bận, thử lại sau ít giây"` kèm nút `"Thử lại"` (nếu đã có kết quả lưu cũ thì giữ danh sách kèm banner `"Đang dùng kết quả đã lưu"`).
+  - `Success`: Hiển thị danh sách kết quả rõ ràng, chạm 1 mục trả `PlacePoint` về màn gọi ngay lập tức.
+
+---
+
 *Nguồn chuẩn: `docs/tasks/TASK-11.md`. Mọi chỉnh sửa thực hiện trong file này rồi chạy `.github/scripts/sync-issues.js` để cập nhật Issue #44.*
