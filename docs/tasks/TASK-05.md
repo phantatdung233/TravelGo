@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-05`  
 **GitHub Issue**: [#48](https://github.com/phantatdung233/TravelGo/issues/48)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @mduc204  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/station-lookup-nearby`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  

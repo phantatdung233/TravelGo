@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-13B`  
 **GitHub Issue**: [#46](https://github.com/phantatdung233/TravelGo/issues/46)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @phantatdung233  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/acceptance-qa`  
 **Milestone**: Mốc 3: Tìm Đường A→B & Nghiệm Thu Tổng Thể (22/12 – 31/12)  

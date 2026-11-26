@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-04B`  
 **GitHub Issue**: [#54](https://github.com/phantatdung233/TravelGo/issues/54)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @mduc204  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/route-detail-screen`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  

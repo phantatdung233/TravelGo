@@ -75,6 +75,7 @@ function parseTaskFile(filePath) {
   const issueNumber = Number(issueMatch[1]);
 
   const assignee = parseField(header, "Thành viên đảm nhiệm");
+  const assignees = [...assignee.matchAll(/@([A-Za-z0-9-]+)/g)].map((m) => m[1]);
   const priority = stripTicks(parseField(header, "Mức độ ưu tiên"));
   const branch = stripTicks(parseField(header, "Nhánh làm việc"));
   const milestone = parseField(header, "Milestone");
@@ -128,6 +129,7 @@ function parseTaskFile(filePath) {
     taskCode,
     title,
     issueNumber,
+    assignees,
     milestone,
     labels,
     blockedByRaw,
@@ -152,17 +154,20 @@ function main() {
     issueMetaByNumber.set(t.issueNumber, {
       id: info.id,
       labels: (info.labels || []).map((l) => l.name),
+      assignees: (info.assignees || []).map((a) => a.login),
     });
   }
 
   for (const t of tasks) {
     console.log(
-      `- ${t.taskCode} -> #${t.issueNumber} | ${t.milestone.split(":")[0]} | Blocked by: ${t.blockedByRaw}`
+      `- ${t.taskCode} -> #${t.issueNumber} | ${t.assignees.map((a) => "@" + a).join(", ") || "Chưa gán"} | ${t.milestone.split(":")[0]} | Blocked by: ${t.blockedByRaw}`
     );
     if (DRY_RUN) continue;
 
     const currentLabels = new Set(issueMetaByNumber.get(t.issueNumber).labels);
     const desiredLabels = new Set(t.labels);
+    const currentAssignees = new Set(issueMetaByNumber.get(t.issueNumber).assignees);
+    const desiredAssignees = new Set(t.assignees);
 
     const editArgs = [
       "issue",
@@ -183,6 +188,16 @@ function main() {
     for (const label of currentLabels) {
       if (!desiredLabels.has(label)) {
         editArgs.push("--remove-label", label);
+      }
+    }
+    for (const login of desiredAssignees) {
+      if (!currentAssignees.has(login)) {
+        editArgs.push("--add-assignee", login);
+      }
+    }
+    for (const login of currentAssignees) {
+      if (!desiredAssignees.has(login)) {
+        editArgs.push("--remove-assignee", login);
       }
     }
     gh(editArgs, t.issueBody);

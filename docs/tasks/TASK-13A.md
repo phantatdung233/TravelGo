@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-13A`  
 **GitHub Issue**: [#55](https://github.com/phantatdung233/TravelGo/issues/55)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @phantatdung233  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/acceptance-oracle-cases`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  

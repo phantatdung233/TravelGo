@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-02A`  
 **GitHub Issue**: [#40](https://github.com/phantatdung233/TravelGo/issues/40)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @mduc204  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/baseline-data-pipeline`  
 **Milestone**: Mốc 1: Dữ Liệu Nền, Khung Ứng Dụng & Bản Đồ (24/11 – 07/12)  

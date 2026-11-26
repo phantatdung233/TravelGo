@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-06`  
 **GitHub Issue**: [#49](https://github.com/phantatdung233/TravelGo/issues/49)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @didatium  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/favorites-home-work`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  

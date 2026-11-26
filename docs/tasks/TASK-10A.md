@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-10A`  
 **GitHub Issue**: [#43](https://github.com/phantatdung233/TravelGo/issues/43)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @phantatdung233  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/route-search-screen`  
 **Milestone**: Mốc 3: Tìm Đường A→B & Nghiệm Thu Tổng Thể (22/12 – 31/12)  

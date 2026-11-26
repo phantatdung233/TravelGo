@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-12`  
 **GitHub Issue**: [#45](https://github.com/phantatdung233/TravelGo/issues/45)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @phantatdung233  
 **Mức độ ưu tiên**: `Medium`  
 **Nhánh làm việc**: `feature/firebase-data-update`  
 **Milestone**: Mốc 2: Tra Cứu, Bản Đồ, Yêu Thích & Dịch Vụ Nền (08/12 – 21/12)  

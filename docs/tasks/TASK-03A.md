@@ -3,7 +3,7 @@
 **Part of Spec**: [#17](https://github.com/phantatdung233/TravelGo/issues/17)  
 **Mã Task**: `TASK-03A`  
 **GitHub Issue**: [#41](https://github.com/phantatdung233/TravelGo/issues/41)  
-**Thành viên đảm nhiệm**: Chưa phân công  
+**Thành viên đảm nhiệm**: @mduc204  
 **Mức độ ưu tiên**: `High`  
 **Nhánh làm việc**: `feature/map-component-spike`  
 **Milestone**: Mốc 1: Dữ Liệu Nền, Khung Ứng Dụng & Bản Đồ (24/11 – 07/12)  

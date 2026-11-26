@@ -198,9 +198,9 @@ Backlog gồm 18 issues (`#39`–`#56`, con của [SPEC `#17`](https://github.co
 
 | Thành viên | Mảng phụ trách chính | Issues đảm nhận |
 | --- | --- | --- |
-| **Minh Đức** ([@mduc204](https://github.com/mduc204)) | Khung nền tảng M3, pipeline & repository dữ liệu nền 129 tuyến, bản đồ nền & màn chính, tra cứu tuyến & trạm gần | `#39`, `#40` *(+`#52`)*, `#41` *(+`#53`)*, `#47` *(+`#54`)*, `#48` |
+| **Minh Đức** ([@mduc204](https://github.com/mduc204)) | Khung nền tảng M3, pipeline & repository dữ liệu nền 129 tuyến, bản đồ nền & màn chính, tra cứu tuyến & trạm gần | `#39`, `#40`, `#52`, `#41`, `#53`, `#47`, `#54`, `#48` |
 | **LeeYooDak** ([@didatium](https://github.com/didatium)) | Địa điểm yêu thích & lộ trình quen thuộc, tìm kiếm hợp nhất một ô, dịch vụ & cache đường đi bộ thực tế, thuật toán Dijkstra A→B | `#49`, `#50`, `#51`, `#42` |
-| **Phan Tất Dũng** ([@phantatdung233](https://github.com/phantatdung233)) | Màn tìm đường A→B & vẽ phương án đa chặng, tìm địa chỉ Nominatim, cập nhật dữ liệu nền Firebase, bộ 20 ca chuẩn & nghiệm thu tổng thể | `#43` *(+`#56`)*, `#44`, `#45`, `#46` *(+`#55`)* |
+| **Phan Tất Dũng** ([@phantatdung233](https://github.com/phantatdung233)) | Màn tìm đường A→B & vẽ phương án đa chặng, tìm địa chỉ Nominatim, cập nhật dữ liệu nền Firebase, bộ 20 ca chuẩn & nghiệm thu tổng thể | `#43`, `#56`, `#44`, `#45`, `#55`, `#46` |
 
 ---
 
