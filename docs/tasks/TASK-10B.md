@@ -13,63 +13,53 @@
 
 ---
 
-## 1. Bối cảnh & Mục tiêu kỹ thuật (Architecture & Scope)
-- Hoàn thiện trải nghiệm xem kết quả tìm đường sau `TASK-10A`:
-  1. Vẽ trực quan **Phương án** đang được chọn lên `TravelGoMap` (phân biệt chặng đi bộ, chặng xe buýt, **Đoạn minh hoạ**, marker trạm lên / xuống / chuyển tuyến và tự căn khung nhìn `CameraBounds`).
-  2. Mở `PlanDetailSheet` (`ModalBottomSheet`) hiển thị timeline từng **Chặng** cho đủ 4 biến thể phương án (đi thẳng, chuyển tuyến tại cùng trạm, chuyển tuyến đi bộ sang trạm khác, có chặng ước tính thiếu hình dạng).
+## 1. Bối cảnh & mục tiêu kỹ thuật
+- Bổ sung phần hiển thị bản đồ và chi tiết chặng cho kết quả tìm đường từ `TASK-10A`:
+  1. Vẽ Phương án đang chọn lên `TravelGoMap` (tách biệt chặng đi bộ, chặng xe buýt, Đoạn minh hoạ, marker trạm lên/xuống/chuyển tuyến và căn khung nhìn bằng `computeCameraBounds`).
+  2. Mở `PlanDetailSheet` (`ModalBottomSheet`) liệt kê từng Chặng theo thứ tự thời gian cho cả 4 dạng phương án: đi thẳng, chuyển tuyến tại cùng trạm, chuyển tuyến đi bộ sang trạm khác và phương án có đoạn thiếu hình dạng.
 
----
-
-## 2. Hướng dẫn nghiệp vụ & Luồng xử lý chi tiết (Implementation Details)
-- **Pha 1 — Ánh xạ dữ liệu hiển thị (`PlanOverlayMapper` & `PlanTimelineMapper`)**:
-  - Chuyển `Plan` thành danh sách lớp vẽ bản đồ:
-    - Chặng `Walk`: polyline nét đứt màu `tertiary` từ geometry của `WalkRouteProvider`.
-    - Chặng `Ride`: các đoạn có `pathPoints` vẽ nét liền màu `primary`; đoạn thiếu hình dạng vẽ **Đoạn minh hoạ** nét đứt màu `outlineVariant` kèm cờ hiển thị chú thích.
-    - Marker: điểm đi, trạm lên (`primary`), trạm chuyển tuyến, trạm xuống (`error`), điểm đến; tính `computeCameraBounds` bao trọn phương án.
-  - Chuyển `Plan` thành các mục timeline:
+## 2. Hướng dẫn triển khai
+- Pha 1 (Ánh xạ dữ liệu hiển thị qua `PlanOverlayMapper` và `PlanTimelineMapper`):
+  - Chuyển `Plan` sang danh sách lớp vẽ bản đồ:
+    - Chặng `Walk`: polyline nét đứt màu `tertiary` lấy từ hình dạng của `WalkRouteProvider`.
+    - Chặng `Ride`: các đoạn có `pathPoints` vẽ nét liền màu `primary`; đoạn rỗng vẽ Đoạn minh hoạ nét đứt màu `outlineVariant` kèm cờ bật chú thích.
+    - Marker: điểm đi, trạm lên (`primary`), trạm chuyển tuyến, trạm xuống (`error`), điểm đến; gọi `computeCameraBounds` ôm trọn phương án.
+  - Chuyển `Plan` sang danh sách dòng trong timeline:
     - Chặng đi bộ: `"Đi bộ {m} m · ≈ {s} giây"`.
-    - Chặng xe buýt: `RouteNo`, tên chiều thật, trạm lên, trạm xuống, số trạm đi qua, thời gian chặng (kèm `"(ước tính)"` nếu `estimated = true`).
-    - Chuyển tuyến: cùng `StationId` → `"Chuyển tuyến tại {tên trạm}"` (không hiện `0 m` đi bộ); khác `StationId` → `"Đi bộ {m} m sang trạm {tên trạm} · ≈ {s} giây"`.
-- **Pha 2 — Bản đồ phương án & `PlanDetailSheet`**:
-  - Tích hợp khung `TravelGoMap` hiển thị phương án đang chọn trên màn kết quả tìm đường; đổi thẻ phương án đang chọn tự cập nhật đường vẽ và khung nhìn camera.
-  - Chạm xem chi tiết thẻ phương án mở `PlanDetailSheet` (`ModalBottomSheet` bo góc `Shapes.extraLarge` = `28.dp`, không mở chồng thêm sheet thứ hai).
+    - Chặng xe buýt: `RouteNo`, tên chiều thật, trạm lên, trạm xuống, số trạm đi qua và thời gian chặng (gắn thêm `"(ước tính)"` khi `estimated = true`).
+    - Điểm chuyển tuyến: nếu cùng `StationId` thì ghi `"Chuyển tuyến tại {tên trạm}"` (không hiện dòng đi bộ `0 m`); nếu khác `StationId` thì ghi `"Đi bộ {m} m sang trạm {tên trạm} · ≈ {s} giây"`.
+- Pha 2 (Bản đồ phương án & `PlanDetailSheet`):
+  - Nhúng `TravelGoMap` vào màn kết quả tìm đường để vẽ phương án đang chọn; khi người dùng bấm sang thẻ phương án khác thì cập nhật lại các lớp polyline, marker và khung nhìn camera.
+  - Khi bấm xem chi tiết phương án thì mở `PlanDetailSheet` (`ModalBottomSheet` bo góc `Shapes.extraLarge` = `28.dp`, không mở chồng sheet thứ hai).
 
----
+## 3. Tiêu chí nghiệm thu & ca biên
+### Tiêu chí hoàn thành
+- [ ] Bản đồ phân biệt rõ chặng đi bộ (nét đứt `tertiary`), chặng xe buýt (nét liền `primary`) và Đoạn minh hoạ (nét đứt `outlineVariant` kèm chú thích).
+- [ ] Chọn thẻ phương án khác sẽ đổi đúng đường vẽ, marker trạm lên/xuống/chuyển tuyến và khung nhìn camera.
+- [ ] `PlanDetailSheet` liệt kê đủ từng Chặng: đi bộ đầu, tuyến/chiều/trạm lên/trạm xuống/số trạm, bước chuyển tuyến (cùng trạm so với khác trạm), đi bộ cuối và nhãn `"(ước tính)"`.
+- [ ] Trường hợp chuyển tuyến tại cùng `StationId` hiển thị `"Chuyển tuyến tại {trạm}"`, không in dòng đi bộ `0 m`.
+- [ ] Có unit test cho `PlanTimelineMapper` và `PlanOverlayMapper` trên cả 4 dạng phương án cùng Compose UI test cho `PlanDetailSheet`.
 
-## 3. Tiêu chí nghiệm thu & Ca biên (Acceptance Criteria & Edge Cases)
-### Checklist Definition of Done:
-- [ ] Bản đồ phân biệt rõ chặng đi bộ (nét đứt `tertiary`), chặng xe buýt (nét liền `primary`) và **Đoạn minh hoạ** (nét đứt `outlineVariant` + chú thích).
-- [ ] Đổi giữa các thẻ phương án cập nhật đúng đường vẽ, marker trạm lên/xuống/chuyển tuyến và khung nhìn camera.
-- [ ] `PlanDetailSheet` hiển thị đầy đủ từng **Chặng**: đi bộ đầu, tuyến/chiều/trạm lên/trạm xuống/số trạm, chuyển tuyến (cùng trạm vs khác trạm), đi bộ cuối và cờ `"(ước tính)"`.
-- [ ] Chuyển tuyến tại cùng `StationId` hiển thị `"Chuyển tuyến tại {trạm}"`, không hiện dòng đi bộ `0 m`.
-- [ ] Unit test cho `PlanTimelineMapper` / `PlanOverlayMapper` trên đủ 4 biến thể phương án và Compose UI test cho `PlanDetailSheet`.
+### Ca biên
+- Chặng đi bộ đầu hoặc cuối ngắn dưới `1 m` (người dùng đứng ngay tại trạm): ghi `"Tại trạm {tên}"` và bỏ qua việc vẽ polyline suy biến 1 điểm.
+- Phương án đi qua đoạn thiếu hình dạng: hiện chú thích `"Đoạn minh hoạ — chưa có hình dạng đường"` trên khung bản đồ và tại dòng chặng tương ứng.
+- Ở `fontScale = 1.3f`: nội dung trong `PlanDetailSheet` cuộn dọc hết danh sách, không cắt mất tên trạm dài.
 
-### Ca biên cần xử lý (Edge Cases):
-- Chặng đi bộ đầu hoặc cuối có khoảng cách `< 1 m` (người dùng đứng ngay tại trạm): hiển thị gọn `"Tại trạm {tên}"` và không vẽ polyline suy biến 1 điểm.
-- Phương án có đoạn thiếu hình dạng: hiển thị chú thích `"Đoạn minh hoạ — chưa có hình dạng đường"` trên cả bản đồ lẫn dòng chặng tương ứng.
-- `fontScale = 1.3f`: timeline trong `PlanDetailSheet` cuộn dọc đầy đủ, không cắt chữ tên trạm dài.
+## 4. Kiểm thử
+- Tự động (Pha 1): unit test ánh xạ timeline và lớp vẽ bản đồ cho 4 dạng phương án (đi thẳng, chuyển cùng trạm, chuyển khác trạm, thiếu hình dạng).
+- Tự động & trực quan (Pha 2): host Compose UI test cho `PlanDetailSheet` trên 4 dạng phương án ở `fontScale = 1.3f`; kiểm tra trực tiếp hình vẽ trên bản đồ OSM thật với cặp điểm Bến Thành → Suối Tiên.
 
----
+## 5. UI Contract (Pha 2, theo `DESIGN.md`)
+- Phạm vi màn hình: khung bản đồ phương án và `PlanDetailSheet` (`ModalBottomSheet`).
+- Dữ liệu hiển thị: dòng tóm tắt phương án (`"≈ {n} phút (ước tính)"`, giá vé), danh sách chặng theo trình tự di chuyển, đường vẽ đa chặng và chú thích `Đoạn minh hoạ`.
+- Material 3 primitives & CTA: `ModalBottomSheet` (`Shapes.extraLarge`, `surfaceContainerHigh`), `LazyColumn`, `ListItem`, `Card`, `HorizontalDivider`, `OutlinedButton` / `TextButton` (`"Đóng"` / `"Xem trên bản đồ"`). Primary CTA: `0` nút `Button` filled trong sheet để không trùng với màn tìm đường bên dưới.
+- 4 trạng thái bắt buộc:
+  - `Loading`: khung giữ chỗ nhẹ khi đang dựng lớp vẽ lần đầu.
+  - `Empty`: khi chưa có phương án nào được chọn, ẩn `PlanDetailSheet` và giữ bản đồ tại điểm đi/đến.
+  - `Error`: chặng thiếu hình dạng hoặc thiếu giãn cách gắn nhãn `Đoạn minh hoạ` và `(ước tính)`.
+  - `Success`: danh sách chặng trong sheet khớp với các đoạn vẽ trên bản đồ, chỉ mở 1 tầng bottom sheet.
 
-## 4. Chiến lược kiểm thử (Testing Strategy)
-- Tự động (Pha 1): unit test ánh xạ timeline & polyline cho 4 biến thể phương án (đi thẳng, chuyển cùng trạm, chuyển khác trạm, thiếu hình dạng).
-- Tự động & Trực quan (Pha 2): host Compose UI test cho `PlanDetailSheet` ở 4 biến thể và `fontScale = 1.3f`; kiểm tra trực quan đường vẽ trên bản đồ OSM thật với cặp điểm Bến Thành → Suối Tiên.
-
----
-
-## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
-- **Phạm vi màn hình**: Khung bản đồ phương án và `PlanDetailSheet` (`ModalBottomSheet`).
-- **Dữ liệu hiển thị**: Tóm tắt phương án (`"≈ {n} phút (ước tính)"`, giá vé), danh sách các chặng theo thứ tự thời gian, đường vẽ đa chặng và chú thích `Đoạn minh hoạ`.
-- **Material 3 Primitives & CTA**: `ModalBottomSheet` (`Shapes.extraLarge`, `surfaceContainerHigh`), `LazyColumn`, `ListItem`, `Card`, `HorizontalDivider`, `OutlinedButton` / `TextButton` (`"Đóng"` / `"Xem trên bản đồ"`). **Primary CTA**: Không thêm `Button` filled cạnh tranh với màn tìm đường bên dưới.
-- **4 Trạng thái bắt buộc**:
-  - `Loading`: Khung giữ chỗ nhẹ nếu đang dựng lớp vẽ lần đầu.
-  - `Empty`: Chưa có phương án chọn → ẩn `PlanDetailSheet` và giữ bản đồ ở vị trí điểm đi/đến.
-  - `Error`: Chặng có dữ liệu thiếu hình dạng/giãn cách → hiển thị rõ huy hiệu `Đoạn minh hoạ` và `(ước tính)`.
-  - `Success`: Timeline và bản đồ khớp nhau 100%, không lồng quá 1 tầng bottom sheet.
-
----
-
-## 6. Ngoài phạm vi (Out of Scope)
+## 6. Ngoài phạm vi
 - Không dẫn đường đi bộ từng ngã rẽ theo thời gian thực và không gửi thông báo nhắc xuống trạm.
 
 ---

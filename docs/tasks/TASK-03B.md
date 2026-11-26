@@ -13,56 +13,46 @@
 
 ---
 
-## 1. Bối cảnh & Mục tiêu kỹ thuật (Architecture & Scope)
-- Thay thế `PlaceholderScreen` ở tab `Trang chính` bằng màn hình `HomeScreen` dạng danh sách cuộn dọc (`LazyColumn`), tích hợp `TravelGoMap(mode = Preview)` cao cố định `200.dp` đã xây dựng ở `TASK-03A`.
-- Chuẩn bị các khe giao diện (slots) sạch sẽ cho ô tìm kiếm hợp nhất (`TASK-07`), cụm chip **Lộ trình quen thuộc** & **Địa điểm yêu thích** (`TASK-06`) và lối tắt sang trạm gần (`TASK-05`).
+## 1. Bối cảnh & mục tiêu kỹ thuật
+- Thay `PlaceholderScreen` ở tab `Trang chính` bằng `HomeScreen` cuộn dọc (`LazyColumn`), nhúng `TravelGoMap(mode = Preview)` cao `200.dp` từ `TASK-03A`.
+- Chừa sẵn các vùng giao diện (slots) cho ô tìm kiếm hợp nhất (`TASK-07`), hàng chip Lộ trình quen thuộc & Địa điểm yêu thích (`TASK-06`) và lối tắt sang trạm gần (`TASK-05`).
 
----
+## 2. Hướng dẫn triển khai
+- Pha 1 (Logic & state):
+  - `HomeUiState` và `HomeViewModel` giữ toạ độ xem trước cho bản đồ thu nhỏ (vị trí hiện tại nếu đã có quyền, ngược lại lấy tâm TP.HCM mặc định) cùng các callback điều hướng (`onOpenMapTab`, `onOpenRouteSearch`, `onOpenFavorites`).
+- Pha 2 (`HomeScreen`):
+  - Dựng `LazyColumn` theo các giá trị `Spacing` trong `DESIGN.md`:
+    1. Tiêu đề `TravelGo` (`headlineSmall`) và thanh tìm kiếm ở trạng thái chờ để `TASK-07` nối tìm kiếm tức thời.
+    2. Khung `Card` (`Shapes.large` = `16.dp`, cao `200.dp`) bọc `TravelGoMap(mode = Preview)` đã khoá cử chỉ kéo/zoom nội bộ để không giữ sự kiện vuốt dọc của `LazyColumn`; chạm vào khung bản đồ sẽ chuyển sang tab `Bản đồ`.
+    3. Khu vực lối tắt gồm lời nhắc thiết lập `Nhà` / `Nơi làm việc` (sẽ nối Room ở `TASK-06`) và chip `"Trạm gần tôi"` mở tab `Bản đồ`.
 
-## 2. Hướng dẫn nghiệp vụ & Luồng xử lý chi tiết (Implementation Details)
-- **Pha 1 — Logic & State**:
-  - `HomeUiState` + `HomeViewModel` quản lý toạ độ xem trước trên bản đồ thu nhỏ (vị trí hiện tại nếu đã cấp quyền, hoặc trung tâm TP.HCM mặc định) và các callback điều hướng (`onOpenMapTab`, `onOpenRouteSearch`, `onOpenFavorites`).
-- **Pha 2 — `HomeScreen`**:
-  - Bố cục `LazyColumn` sử dụng `Spacing` tokens của `DESIGN.md`:
-    1. Tiêu đề `TravelGo` (`headlineSmall`) và thanh tìm kiếm ở trạng thái chờ (sẵn sàng để `TASK-07` nối tìm kiếm tức thời).
-    2. Khung `Card` (`Shapes.large` = `16.dp`, cao `200.dp`) chứa `TravelGoMap(mode = Preview)` khoá cử chỉ kéo/zoom nội bộ để không chặn thao tác cuộn dọc của `LazyColumn`; chạm vào khung bản đồ thu nhỏ chuyển sang tab `Bản đồ`.
-    3. Cụm lối tắt: dòng gợi ý thiết lập `Nhà` / `Nơi làm việc` (sẽ được `TASK-06` nạp dữ liệu thật từ Room) và chip `"Trạm gần tôi"` chuyển sang tab `Bản đồ`.
+## 3. Tiêu chí nghiệm thu & ca biên
+### Tiêu chí hoàn thành
+- [ ] Tab `Trang chính` hiển thị `HomeScreen` với bản đồ thu nhỏ cao `200.dp` (`Shapes.large`) và dòng ghi công `© OpenStreetMap contributors`.
+- [ ] Thao tác vuốt dọc bắt đầu ngay trên khung bản đồ thu nhỏ vẫn cuộn được `LazyColumn` mà không bị bản đồ giữ sự kiện chạm.
+- [ ] Chạm vào bản đồ thu nhỏ hoặc chip `"Trạm gần tôi"` chuyển sang tab `Bản đồ` và cập nhật trạng thái chọn trên `NavigationBar`.
+- [ ] Vượt qua `:app:verifyUiAntiSlop` và không cắt chữ ở `fontScale = 1.3f`.
 
----
+### Ca biên
+- Chưa cấp quyền vị trí: `HomeScreen` hiển thị bản đồ thu nhỏ ở tâm TP.HCM mặc định và không tự bật hộp thoại xin quyền ngay lúc mở ứng dụng (chỉ xin quyền khi mở tab `Bản đồ` hoặc chọn `"Vị trí hiện tại"`).
+- Màn hình nhỏ hoặc `fontScale = 1.3f`: mọi phần tử trong `LazyColumn` cuộn được tới cuối danh sách, không bị `NavigationBar` che.
 
-## 3. Tiêu chí nghiệm thu & Ca biên (Acceptance Criteria & Edge Cases)
-### Checklist Definition of Done:
-- [ ] Tab `Trang chính` hiển thị `HomeScreen` với bản đồ thu nhỏ đúng `200.dp` (`Shapes.large`) và dòng ghi công `© OpenStreetMap contributors`.
-- [ ] Thao tác vuốt dọc bắt đầu ngay bên trên vùng bản đồ thu nhỏ vẫn cuộn mượt `LazyColumn` (bản đồ preview không nuốt sự kiện touch).
-- [ ] Chạm vào bản đồ thu nhỏ hoặc chip `"Trạm gần tôi"` chuyển sang tab `Bản đồ` và đồng bộ trạng thái chọn trên `NavigationBar`.
-- [ ] Đạt kiểm tra `:app:verifyUiAntiSlop` và không cắt chữ ở `fontScale = 1.3f`.
+## 4. Kiểm thử
+- Tự động: unit test cho `HomeViewModel` (trạng thái có và chưa có vị trí); host Compose UI test kiểm tra bố cục `HomeScreen`, thao tác chạm mở tab `Bản đồ`, cuộn dọc và hiển thị ở `fontScale = 1.3f`.
 
-### Ca biên cần xử lý (Edge Cases):
-- Chưa cấp quyền vị trí: `HomeScreen` vẫn hiển thị bình thường với bản đồ thu nhỏ ở tâm TP.HCM mặc định (không tự bật hộp thoại xin quyền ngay lúc vừa mở app — việc xin quyền thuộc lần mở tab `Bản đồ` hoặc khi chọn `"Vị trí hiện tại"`).
-- Màn hình nhỏ hoặc `fontScale = 1.3f`: toàn bộ các khối trong `LazyColumn` cuộn được hết tới đáy, không bị che khuất bởi `NavigationBar`.
+## 5. UI Contract (Pha 2, theo `DESIGN.md`)
+- Phạm vi màn hình: `HomeScreen` (tab `Trang chính`).
+- Dữ liệu hiển thị: tiêu đề màn hình, ô tìm kiếm lối vào, khung bản đồ thu nhỏ `200.dp` kèm ghi công OSM, khu vực lối tắt lộ trình quen thuộc và trạm gần.
+- Material 3 primitives & CTA: `LazyColumn`, `SearchBar` / `OutlinedTextField`, `Card` (`surfaceContainerLow`, `Shapes.large`), `AssistChip`, `TextButton`. Primary CTA: tối đa 1 `Button` filled `"Tìm đường"` mở luồng tìm đường (hoặc `0` nếu đi qua ô tìm kiếm).
+- 4 trạng thái bắt buộc:
+  - `Loading`: `LinearProgressIndicator` khi đang khởi tạo trạng thái màn chính.
+  - `Empty`: khi chưa có địa điểm yêu thích, hiển thị dòng `"Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc."`.
+  - `Error`: khi không tải được tile trên bản đồ thu nhỏ, khung `200.dp` hiển thị nền `surfaceContainerHigh` kèm thông báo ngắn, các khối còn lại trên `HomeScreen` vẫn hoạt động.
+  - `Success`: hiển thị đầy đủ bản đồ thu nhỏ và các lối tắt, không xung đột cử chỉ cuộn.
 
----
-
-## 4. Chiến lược kiểm thử (Testing Strategy)
-- Tự động: unit test cho `HomeViewModel` (trạng thái có/không có vị trí) và host Compose UI test kiểm tra hiển thị các thành phần trên `HomeScreen`, thao tác chạm mở tab `Bản đồ`, cuộn dọc và `fontScale = 1.3f`.
-
----
-
-## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
-- **Phạm vi màn hình**: `HomeScreen` (tab `Trang chính`).
-- **Dữ liệu hiển thị**: Tiêu đề màn, ô tìm kiếm lối vào, khung bản đồ thu nhỏ `200.dp` kèm ghi công OSM, khu vực lối tắt lộ trình quen thuộc & trạm gần.
-- **Material 3 Primitives & CTA**: `LazyColumn`, `SearchBar` / `OutlinedTextField`, `Card` (`surfaceContainerLow`, `Shapes.large`), `AssistChip`, `TextButton`. **Primary CTA**: Tối đa 1 `Button` filled `"Tìm đường"` mở luồng tìm đường (hoặc `0` nếu đi qua ô tìm kiếm).
-- **4 Trạng thái bắt buộc**:
-  - `Loading`: `LinearProgressIndicator` mỏng khi đang khởi tạo trạng thái màn chính.
-  - `Empty`: Chưa có địa điểm yêu thích → hiển thị lời mời `"Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc."`.
-  - `Error`: Không tải được tile trên bản đồ thu nhỏ → khối `200.dp` hiển thị nền `surfaceContainerHigh` + thông báo nhẹ, các phần khác trên `HomeScreen` vẫn hoạt động bình thường.
-  - `Success`: Hiển thị đầy đủ bản đồ thu nhỏ + các lối tắt, cuộn mượt không xung đột cử chỉ.
-
----
-
-## 6. Ngoài phạm vi (Out of Scope)
-- Chưa nối bộ chỉ mục tìm kiếm hợp nhất khi gõ ký tự (thuộc `TASK-07`).
-- Chưa nối cơ sở dữ liệu Room của **Địa điểm yêu thích** và hộp thoại chuyển nhãn dành riêng (thuộc `TASK-06`).
+## 6. Ngoài phạm vi
+- Chưa nối bộ chỉ mục tìm kiếm hợp nhất khi gõ ký tự (`TASK-07`).
+- Chưa nối cơ sở dữ liệu Room của Địa điểm yêu thích và hộp thoại chuyển nhãn dành riêng (`TASK-06`).
 
 ---
 

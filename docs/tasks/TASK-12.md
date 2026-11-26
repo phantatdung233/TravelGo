@@ -13,78 +13,63 @@
 
 ---
 
-## 1. Bối cảnh & Mục tiêu kỹ thuật (Architecture & Scope)
-- Cập nhật **Bộ dữ liệu nền** theo phiên bản qua Firebase (**ADR-0003**): Storage chứa 1 file zip + manifest (`version`, `sha256`, `size`), Firestore chứa 1 tài liệu `latest`, quy tắc bảo mật chỉ đọc, **không** bật Auth (PRD #15).
-- App kiểm tra phiên bản khi mở, tải zip, kiểm sha256, giải nén, parse thử, rồi mới đổi sang bản mới. Lỗi ở bất kỳ bước nào → giữ bản đang dùng.
-- Màn "Phiên bản dữ liệu" (từ `TASK-02B`) bổ sung hiển thị nguồn dữ liệu đang dùng: `"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`.
-- Kiểm tra phiên bản **chạy nền, không chặn UI**; app luôn dùng được bản nhúng ngay lần mở đầu tiên, kể cả khi không có mạng.
+## 1. Bối cảnh & mục tiêu kỹ thuật
+- Hỗ trợ cập nhật Bộ dữ liệu nền theo phiên bản qua Firebase (`ADR-0003`): Firebase Storage lưu 1 tệp nén zip kèm thông tin `version`, `sha256`, `sizeBytes`; Firestore chỉ lưu 1 tài liệu `latest` với quy tắc bảo mật chỉ cho đọc, không bật Firebase Auth (PRD #15).
+- Khi mở ứng dụng, tiến trình nền kiểm tra phiên bản, tải gói zip, đối chiếu `sha256`, giải nén và đọc thử toàn bộ dữ liệu trước khi chuyển nguồn. Nếu bất kỳ bước nào gặp lỗi thì giữ nguyên bản dữ liệu đang dùng.
+- Bổ sung vào màn `"Phiên bản dữ liệu"` (`TASK-02B`) dòng nguồn đang hoạt động (`"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`) và nút `"Kiểm tra cập nhật"`.
+- Quá trình kiểm tra chạy ngầm không chặn giao diện; lần mở đầu tiên không có mạng vẫn dùng ngay bản nhúng trong APK.
 
----
-
-## 2. Hướng dẫn nghiệp vụ & Luồng xử lý chi tiết (Implementation Details)
-- **Phía phát hành (script, không thuộc APK)**:
-  - `data/tools/publish.py`: nhận thư mục asset đã chuẩn hoá (`TASK-02A`), tạo `baseline.zip` (3 file + manifest), tính `sha256`, `size`, đọc `version`.
-  - Upload zip lên Firebase Storage (`gs://<bucket>/baseline/baseline-<version>.zip`) và ghi Firestore `latest`: `{ version, releasedAt, sizeBytes, sha256, url }`. Script dùng service account của nhóm, **không** đưa key vào repo (dùng biến môi trường).
-- **Quy tắc bảo mật**:
+## 2. Hướng dẫn triển khai
+- Công cụ phát hành ngoài APK (`data/tools/publish.py`):
+  - Nhận thư mục asset đã chuẩn hoá từ `TASK-02A`, đóng gói thành `baseline.zip` (gồm 3 tệp dữ liệu và `manifest.json`), tính `sha256` và dung lượng byte.
+  - Tải tệp zip lên Firebase Storage (`gs://<bucket>/baseline/baseline-<version>.zip`) và cập nhật tài liệu Firestore `latest`: `{ version, releasedAt, sizeBytes, sha256, url }`. Truyền khoá service account qua biến môi trường, không lưu tệp khoá trong kho mã nguồn.
+- Quy tắc bảo mật chỉ đọc (ghi hướng dẫn phát hành vào `docs/firebase.md`):
   ```
   match /datasets/{file} { allow read: if true; allow write: if false; }
   match /latest        { allow read: if true; allow write: if false; }
   ```
-  Ghi bản mới thực hiện qua service account/console — ghi trong `docs/firebase.md`.
-- **`DataUpdater.checkAndApply()`** (thuần Kotlin phía khác Android ở phần logic, adapter Firebase ở `data/`):
-  1. Đọc Firestore `latest` (timeout 5 s). Lỗi/timeout → dừng, bản cũ tiếp tục dùng.
-  2. So `version` (semver) với bản đang dùng; **không mới hơn** → dừng.
-  3. Gọi `/data-dir/pending/` tải zip; tính sha256, so khớp; giải nén; `DataRepository.loadFrom(dir)` parse thử.
-  4. Chạy lại kiểm tra hợp lệ 4 con số đếm từ `TASK-02B` trước khi chấp nhận.
-  5. Thành công → ghi `activeSource = remote(version)` vào DataStore và **đổi trỏ** đọc; thất bại ở bước 3–4 → xoá `pending/`, giữ bản cũ, ghi log (Timber/Logcat tag `DataUpdater`).
-  6. Chỉ kiểm tra tối đa 1 lần/ngày khi mở app (tránh gọi Firestore mỗi lần).
-- **`DataRepository`**: hai nguồn (`embeddedAsset`, `updatedDir`); ưu tiên `updatedDir` nếu đã kích hoạt và parse được.
-- **Màn Phiên bản dữ liệu**: version, `releasedAt`, `sizeBytes`, sha256 rút gọn, 4 con số đếm, nguồn đang dùng, nút "Kiểm tra cập nhật" (chạy thủ công để demo).
+- Luồng `DataUpdater.checkAndApply()`:
+  1. Đọc tài liệu Firestore `latest` (timeout `5` giây). Nếu lỗi mạng hoặc quá thời gian chờ thì dừng và giữ bản hiện tại.
+  2. So sánh `version` (semver) với bản đang dùng; nếu không lớn hơn thì dừng.
+  3. Tải gói zip vào thư mục tạm `pending/`, tính `sha256` đối chiếu với `latest.sha256`, giải nén và gọi `DataRepository.loadFrom(dir)` để phân tích thử.
+  4. Kiểm tra tính toàn vẹn tham chiếu và các con số đếm giống `TASK-02B`.
+  5. Nếu đạt toàn bộ kiểm tra thì ghi `activeSource = remote(version)` vào DataStore và chuyển thư mục hoạt động; nếu thất bại ở bước 3 hoặc 4 thì xoá sạch `pending/`, giữ bản cũ và ghi log với tag `DataUpdater`.
+  6. Tự động kiểm tra tối đa `1 lần/ngày` khi mở ứng dụng để tiết kiệm lượt đọc Firestore; riêng nút `"Kiểm tra cập nhật"` cho phép gọi thủ công ngay để phục vụ demo.
+- `DataRepository`: hỗ trợ hai nguồn `embeddedAsset` và `updatedDir`, ưu tiên đọc `updatedDir` nếu đã kích hoạt thành công.
 
----
+## 3. Tiêu chí nghiệm thu & ca biên
+### Tiêu chí hoàn thành
+- [ ] Khi trên Firebase có phiên bản mới hợp lệ, ứng dụng tải về, xác thực `sha256` và chuyển sang dùng bộ dữ liệu mới.
+- [ ] Màn `"Phiên bản dữ liệu"` hiển thị đúng số phiên bản cùng nhãn nguồn (`"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`).
+- [ ] Gói zip sai `sha256`, hỏng cấu trúc nén hoặc lỗi cú pháp JSON đều bị từ chối; bản đang dùng vẫn hoạt động bình thường.
+- [ ] Mở ứng dụng lúc mất mạng không hiện hộp thoại báo lỗi chặn người dùng.
+- [ ] Quy tắc bảo mật Firebase khoá quyền ghi từ client; tài liệu `docs/firebase.md` hướng dẫn đầy đủ bước phát hành gói mới.
+- [ ] Kho mã nguồn không chứa tệp khoá service account (đã chặn trong `.gitignore`).
+- [ ] Có unit test cho `DataUpdater` với nguồn giả: cập nhật thành công, sai `sha256`, zip lỗi, JSON lỗi, mất mạng, phiên bản bằng hoặc cũ hơn và giới hạn tự kiểm tra 1 lần/ngày.
 
-## 3. Tiêu chí nghiệm thu & Ca biên (Acceptance Criteria & Edge Cases)
-### Checklist Definition of Done:
-- [ ] Phiên bản mới hợp lệ trên Firebase → app tải, kiểm sha256, và dùng dữ liệu mới sau lần mở tiếp theo.
-- [ ] Màn Phiên bản dữ liệu hiển thị đúng số phiên bản và nguồn (nhúng sẵn / từ xa).
-- [ ] sha256 sai → không đổi phiên bản, bản cũ vẫn dùng được, log ghi rõ lý do.
-- [ ] Zip hỏng hoặc parse lỗi → giữ bản cũ, không crash.
-- [ ] Mất mạng khi kiểm tra → mở app bình thường với bản cũ, không hiện lỗi chặn.
-- [ ] Quy tắc Firebase chỉ cho đọc; tài liệu `docs/firebase.md` mô tả cách phát hành.
-- [ ] Không có khoá service account trong repo (kiểm bằng `grep` secret + `.gitignore`).
-- [ ] Unit test `DataUpdater` với nguồn giả: thành công, sha sai, zip hỏng, parse hỏng, mất mạng, phiên bản bằng/cũ hơn, tải trùng trong cùng ngày.
-- [ ] App mở lần đầu **không cần mạng** vẫn dùng được dữ liệu nhúng.
+### Ca biên
+- Ứng dụng bị đóng đột ngột khi đang tải hoặc giải nén dở trong `pending/`: lần mở kế tiếp phát hiện thư mục `pending/` chưa kích hoạt thì xoá dọn và tiếp tục đọc bản ổn định trước đó.
+- Gói zip thiếu một trong các tệp bắt buộc (`stops.json`, `directions.json`, `routes.json`, `manifest.json`): bước đọc thử báo lỗi và giữ bản cũ.
+- Bộ nhớ thiết bị đầy khi đang giải nén: bắt ngoại lệ `IOException`, dọn tệp tạm và giữ bản cũ.
+- Giá trị `version` trên Firestore không đúng định dạng semver: bỏ qua bản đó, không làm sập ứng dụng.
 
-### Ca biên cần xử lý (Edge Cases):
-- Tải zip xong nhưng app bị kill trước khi đổi trỏ → lần mở sau phải phát hiện `pending/` còn dở và dọn, **không** dùng bản dở.
-- Phiên bản mới thiếu 1 file trong zip (chỉ có 2/3 file + manifest) → parse lỗi → giữ bản cũ.
-- Ổ đĩa đầy: tải thất bại → giữ bản cũ, log rõ.
-- Firestore trả `latest` có version không phải semver → bỏ qua, không crash.
-- Người dùng hạ cấp app (cài bản cũ hơn) trong khi `updatedDir` có version cao hơn → vẫn dùng `updatedDir` vì đã kiểm hợp lệ; không tự xoá.
+## 4. Kiểm thử
+- Tự động: unit test `DataUpdater` với Firestore giả, bộ tải tệp giả và các tệp zip mẫu đúng/hỏng; kiểm thử `DataRepository` chọn nguồn đọc ưu tiên và dọn thư mục `pending/`.
+- Trực quan: phát hành thử gói `1.0.1` trên Firebase, bấm `"Kiểm tra cập nhật"` để xác nhận ứng dụng đổi sang `1.0.1`; sau đó đưa lên một gói cố tình sai `sha256` để xác nhận ứng dụng từ chối và giữ nguyên `1.0.1`.
 
----
+## 5. UI Contract (Pha 2, theo `DESIGN.md`)
+- Phạm vi màn hình: bổ sung chức năng cập nhật vào màn `"Phiên bản dữ liệu"` trong `MoreScreen` (`TASK-02B`).
+- Dữ liệu hiển thị: `version`, `releasedAt`, `sizeBytes`, `sha256` rút gọn, 4 con số đếm và nguồn đang dùng (`"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`).
+- Material 3 primitives & CTA: `Scaffold`, `TopAppBar`, `LazyColumn`, `Card`, `ListItem`, `Button` (`"Kiểm tra cập nhật"` làm Primary CTA của màn này), `LinearProgressIndicator`, `SnackbarHost`.
+- 4 trạng thái bắt buộc:
+  - `Loading`: hiện `LinearProgressIndicator` không khoá màn hình khi đang kiểm tra/tải thủ công; lượt kiểm tra tự động lúc mở ứng dụng chạy ngầm.
+  - `Empty`: khi phiên bản trên Firebase không mới hơn bản đang có, báo `"Đang dùng phiên bản dữ liệu mới nhất"` qua `Snackbar` hoặc dòng trạng thái.
+  - `Error`: khi mất mạng, lệch `sha256` hoặc lỗi đọc gói mới thì giữ nguyên bản cũ, chỉ hiện thông báo khi người dùng bấm nút kiểm tra thủ công.
+  - `Success`: cập nhật số phiên bản và nguồn dữ liệu hiển thị, không tràn chữ ở `fontScale = 1.3f`.
 
-## 4. Chiến lược kiểm thử (Testing Strategy)
-- Tự động: unit test `DataUpdater` với nguồn giả (fake Firestore + fake downloader + zip fixture đúng/sai); test `DataRepository` chọn nguồn ưu tiên; test dọn `pending/` dở.
-- Trực quan: phát hành bản `1.0.1` giả (đổi 1 tên trạm) → mở app, chờ tải → mở lại thấy tên mới; sau đó phát hành zip cố tình sai sha256 → xác nhận app giữ bản `1.0.1` và log báo lỗi.
-
----
-
-## 5. UI Contract (bám sát `DESIGN.md` — thực thi ở Pha 2)
-- **Phạm vi màn hình**: Nâng cấp màn `"Phiên bản dữ liệu"` trong `MoreScreen` (từ `TASK-02B`).
-- **Dữ liệu hiển thị**: `version`, `releasedAt`, `sizeBytes`, `sha256` rút gọn, 4 con số đếm, nguồn đang dùng (`"Bản nhúng sẵn"` hoặc `"Cập nhật từ xa (dd/MM/yyyy)"`).
-- **Material 3 Primitives & CTA**: `Scaffold`, `TopAppBar`, `LazyColumn`, `Card`, `ListItem`, `Button` (`"Kiểm tra cập nhật"` — **1 Primary CTA duy nhất** trên màn này), `LinearProgressIndicator`, `SnackbarHost`.
-- **4 Trạng thái bắt buộc**:
-  - `Loading`: `LinearProgressIndicator` không chặn giao diện khi đang kiểm tra/tải gói cập nhật thủ công; kiểm tra tự động lúc mở app chạy ngầm hoàn toàn.
-  - `Empty`: Khi phiên bản trên Firebase không mới hơn bản hiện hành → thông báo `"Đang dùng phiên bản dữ liệu mới nhất"` qua `Snackbar` / dòng trạng thái.
-  - `Error`: Mất mạng, sai `sha256`, hoặc lỗi giải nén/parse → giữ nguyên bản dữ liệu đang dùng, chỉ hiện thông báo nhẹ khi người dùng bấm kiểm tra thủ công (không bật hộp thoại chặn lúc mở app).
-  - `Success`: Cập nhật thành công nguồn dữ liệu và số phiên bản hiển thị, đạt kiểm tra bố cục ở `fontScale = 1.3f`.
-
----
-
-## 6. Ngoài phạm vi (Out of Scope)
-- Không bật Firebase Authentication và không cho phép ghi dữ liệu từ phía ứng dụng Android (`ADR-0003`, `PRD #15`).
-- Không đồng bộ địa điểm yêu thích hay lịch sử tìm kiếm lên Firebase.
+## 6. Ngoài phạm vi
+- Không bật Firebase Authentication và không mở quyền ghi từ ứng dụng Android (`ADR-0003`, `PRD #15`).
+- Không đồng bộ địa điểm yêu thích hay lịch sử tra cứu lên đám mây.
 
 ---
 

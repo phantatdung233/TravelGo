@@ -25,7 +25,7 @@ Một lần một trạm xuất hiện trên một chiều tuyến, xác định
 _Avoid_: trạm của tuyến, stop-of-route
 
 **Đoạn hình dạng**:
-Chuỗi toạ độ pathPoints của một lượt trạm, mô tả đường đi từ lượt trạm ngay trước tới trạm đó trong chiều tuyến — thuộc trạm đích, không thuộc trạm nguồn, và lượt trạm đầu của chiều tuyến không có đoạn hình dạng. Thiếu hoặc chưa xác minh thì là đoạn minh hoạ, không phải đường đi.
+Chuỗi toạ độ pathPoints của một lượt trạm, mô tả đường đi từ lượt trạm ngay trước tới trạm đó trong chiều tuyến; đoạn này thuộc trạm đích, không thuộc trạm nguồn, và lượt trạm đầu của chiều tuyến không có đoạn hình dạng. Thiếu hoặc chưa xác minh thì là đoạn minh hoạ, không phải đường đi.
 
 **Lượt trạm suy ra**:
 Lượt trạm không có trong dữ liệu gốc nhưng được bổ sung vào bản chuẩn hoá từ một trạm thật phía chiều ngược của cùng tuyến; luôn mang dấu suy ra và tên của chiều đối chiếu.

@@ -11,18 +11,18 @@ Single-module Android app (Kotlin + Jetpack Compose Material 3 + Dynamic Color, 
 
 ## Two-phase execution workflow (mandatory for every ticket)
 
-Read the ticket's guide in `docs/tasks/TASK-01.md` … `TASK-13B.md` in full before starting. Never edit GitHub Issue bodies directly; edit `docs/tasks/TASK-*.md` and sync via `node .github/scripts/sync-issues.js`. Do **not** read raw UI designs from Figma MCP and do **not** use any `design-brief` branch.
+Read the ticket's guide in `docs/tasks/TASK-01.md` … `TASK-13B.md` before starting. Edit `docs/tasks/TASK-*.md` and sync via `node .github/scripts/sync-issues.js` instead of editing GitHub Issue bodies directly. Do not read raw UI designs from Figma MCP or use a `design-brief` branch.
 
-Every ticket must execute strictly in two sequential phases:
+Run every ticket in two phases, in order:
 
-1. **Phase 1 — Logic & State First**: Build and verify the `domain/` models/algorithms, `data/` repositories/adapters, and screen `UiState` / `ViewModel` first. Do not build or style Compose UI in Phase 1.
-   - *Completion criterion*: `./gradlew :app:testDebugUnitTest :app:verifyDomainPurity` passes against all Phase 1 unit tests.
-2. **Phase 2 — UI Assembly & Verification**: Read `DESIGN.md` (and any reference screenshot the user attaches in chat) and assemble the Compose UI using strictly `androidx.compose.material3` primitives, `MaterialTheme.colorScheme` dynamic roles, `MaterialTheme.typography`, `Shapes`, and `Spacing` tokens, covering all 4 mandatory states (`Loading`, `Empty`, `Error`, `Success`).
-   - *Completion criterion*: `./gradlew check :app:assembleDebug` (including `:app:verifyUiAntiSlop`, Android Lint, and host Compose UI layout/state tests at `1.0` and `1.3` font scales — plus an emulator screenshot check whenever a device is connected) passes with zero layout or anti-slop violations.
+1. **Phase 1: Logic & state first.** Build and test the `domain/` models and algorithms, `data/` repositories and adapters, and screen `UiState` / `ViewModel`. Leave Compose UI untouched in Phase 1.
+   - *Completion criterion*: `./gradlew :app:testDebugUnitTest :app:verifyDomainPurity` passes for all Phase 1 unit tests.
+2. **Phase 2: UI assembly & verification.** Read `DESIGN.md` (plus any reference screenshot attached in chat) and build the Compose UI from `androidx.compose.material3` primitives, `MaterialTheme.colorScheme` dynamic roles, `MaterialTheme.typography`, `Shapes`, and `Spacing` tokens. Cover all four states: `Loading`, `Empty`, `Error`, and `Success`.
+   - *Completion criterion*: `./gradlew check :app:assembleDebug` passes (`:app:verifyUiAntiSlop`, Android Lint, and host Compose UI tests at `1.0` and `1.3` font scales), along with an emulator screenshot check whenever a device is connected.
 
 ## Design system
 
-`DESIGN.md` at the repo root (Google `DESIGN.md` dual-layer spec) is the single source of truth for Material 3 primitives, semantic tokens, mandatory UI states, and anti-slop guardrails.
+`DESIGN.md` at the repo root (Google `DESIGN.md` dual-layer spec) defines all Material 3 primitives, semantic tokens, UI states, and anti-slop rules.
 
 ## Agent skills
 
