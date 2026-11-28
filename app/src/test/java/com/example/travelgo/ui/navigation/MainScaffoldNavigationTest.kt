@@ -23,9 +23,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@Config(sdk = [34], fontScale = 1.0f)
+class MainScaffoldNavigationTest : MainScaffoldNavigationChecks()
+
+@Config(sdk = [34], fontScale = 1.3f)
+class MainScaffoldLargeFontNavigationTest : MainScaffoldNavigationChecks()
+
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
-class MainScaffoldNavigationTest {
+abstract class MainScaffoldNavigationChecks {
 
     @get:Rule
     val composeRule = createComposeRule()
