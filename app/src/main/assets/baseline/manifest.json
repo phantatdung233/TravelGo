@@ -1,0 +1,25 @@
+{
+  "version": "1.0.0",
+  "releasedAt": "2026-11-29T00:00:00+07:00",
+  "sizeBytes": 3931878,
+  "files": {
+    "stops.json": {
+      "sizeBytes": 951299,
+      "sha256": "8a4bc39cccc21728a4f654aa76695a2edb413e2f1a1bd7ba578eaeb4e463551a"
+    },
+    "directions.json": {
+      "sizeBytes": 2817641,
+      "sha256": "b4f3147af35e2b688e373f67fb6d2f295030974eee7a1242eb1d5012b66c68ee"
+    },
+    "routes.json": {
+      "sizeBytes": 162938,
+      "sha256": "798559dea920a85d34d59765e795b47e43108ad8a3e610ea2234aa5b5e688f94"
+    }
+  },
+  "counts": {
+    "routes": 129,
+    "directions": 256,
+    "stops": 4343,
+    "stopVisits": 10462
+  }
+}
