@@ -55,7 +55,8 @@ fun DataVersionScreen(state: DataVersionUiState, onRetry: () -> Unit, onBack: ()
             contentPadding = PaddingValues(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             when (state) {
                 DataVersionUiState.Loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                DataVersionUiState.Empty -> item { Text("Chưa có dữ liệu nền") }
+                DataVersionUiState.Empty -> item { Text("Chưa có dữ liệu nền")
+                    Text("Quay lại mục Thêm và mở lại Phiên bản dữ liệu để tải lại.") }
                 DataVersionUiState.Error -> item {
                     Text("Không đọc được bộ dữ liệu nền")
                     TextButton(onClick = onRetry) { Text("Thử lại") }
@@ -66,11 +67,11 @@ fun DataVersionScreen(state: DataVersionUiState, onRetry: () -> Unit, onBack: ()
                     Card(shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                         Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            Text("Phiên bản ${manifest.version}", style = MaterialTheme.typography.titleLarge)
+                            Text("Phiên bản ${manifest.version}", style = MaterialTheme.typography.titleMedium)
                             Text("Ngày phát hành ${manifest.releasedAt}")
                             Text("Kích thước ${numbers.format(manifest.sizeBytes)} byte")
                             Text("Bản nhúng sẵn")
-                            Text(manifest.collectedAt ?: "Chưa rõ ngày thu thập gốc")
+                            Text(manifest.collectedAt?.takeUnless { it.isBlank() } ?: "Chưa rõ ngày thu thập gốc")
                             HorizontalDivider()
                             Text("${numbers.format(manifest.counts.routes)} Tuyến")
                             Text("${numbers.format(manifest.counts.directions)} Chiều tuyến")
@@ -80,7 +81,7 @@ fun DataVersionScreen(state: DataVersionUiState, onRetry: () -> Unit, onBack: ()
                     }
                 }
             }
-            item { Text("© OpenStreetMap contributors", style = MaterialTheme.typography.bodySmall) }
+            item { Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall) }
         }
     }
 }

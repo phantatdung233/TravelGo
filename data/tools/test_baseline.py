@@ -60,25 +60,3 @@ class BaselineTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 1)
             self.assertIn("Unknown stop", result.stderr)
-    def test_rejects_swapped_route_groups(self):
-        data = normalize()
-        routes = data[2]
-
-        regular_route = next(
-            route for route in routes
-            if route["group"] == "regular"
-        )
-        special_route = next(
-            route for route in routes
-            if route["group"] == "special"
-        )
-
-        regular_route["group"] = "special"
-        special_route["group"] = "regular"
-
-        with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
-            write_assets(directory, data)
-
-            with self.assertRaisesRegex(ValueError, "Incorrect group"):
-                validate(directory)

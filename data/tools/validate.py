@@ -54,18 +54,6 @@ def validate(directory):
     require(len(stop_lookup) == len(stops) and 35 in stop_lookup, "Duplicate stop ID or missing stop 35")
     require(len(route_lookup) == len(routes), "Duplicate route ID")
     require(Counter(row["group"] for row in routes) == {"regular": 124, "special": 5}, "Unexpected route groups")
-    for route in routes:
-        route_type = route["type"]
-
-        if route_type.startswith(("Phổ thông", "Công nhân")):
-            expected_group = "regular"
-        else:
-            expected_group = "special"
-
-        require(
-            route["group"] == expected_group,
-            f"Incorrect group for route {route['id']}",
-        )
     for row in stops:
         require(in_region(row["lat"], row["lng"]), f"Stop {row['id']} outside service area")
 

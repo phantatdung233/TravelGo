@@ -52,11 +52,39 @@ abstract class DataVersionScreenChecks {
         }
     }
 
+
+    @Test
+    fun blankCollectionDateShowsFallback() {
+        val collectedAt = mutableStateOf("")
+        compose.setContent {
+            TravelGoTheme {
+                DataVersionScreen(DataVersionUiState.Success(DatasetManifest(
+                    "1.0.0", "2026-11-29", 0, emptyMap(),
+                    DatasetCounts(129, 256, 4343, 10462),
+                    collectedAt = collectedAt.value
+                )), {}, {})
+            }
+        }
+        for (date in listOf("", "   ")) {
+            compose.runOnIdle { collectedAt.value = date }
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Chưa rõ ngày thu thập gốc"))
+            compose.onNodeWithText("Chưa rõ ngày thu thập gốc").assertIsDisplayed()
+        }
+    }
+
     @Test
     fun opensVersionFromMoreAndReturns() {
         compose.setContent { TravelGoTheme { MainScaffold() } }
         compose.onNode(hasText("Thêm") and hasClickAction()).performClick()
         compose.onNodeWithText("Phiên bản dữ liệu").performClick()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithText("Bản nhúng sẵn").fetchSemanticsNodes().isNotEmpty()
+        }
+        for (label in listOf("Bản nhúng sẵn", "129 Tuyến", "256 Chiều tuyến",
+            "4.343 Trạm", "10.462 Lượt trạm")) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
         compose.onNodeWithContentDescription("Quay lại").assertIsDisplayed().performClick()
         compose.onNodeWithText("Nguồn dữ liệu").assertIsDisplayed()
     }
