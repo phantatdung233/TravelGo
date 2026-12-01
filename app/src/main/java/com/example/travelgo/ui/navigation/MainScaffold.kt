@@ -11,6 +11,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.travelgo.TravelGoApplication
+import com.example.travelgo.ui.more.DataVersionViewModel
+import com.example.travelgo.ui.more.DataVersionScreen
+import com.example.travelgo.ui.more.MoreScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -47,7 +56,8 @@ fun MainScaffold(
             ) {
                 TopLevelDestination.entries.forEach { destination ->
                     val selected = currentDestination?.hierarchy?.any {
-                        it.route == destination.route
+                        it.route == destination.route ||
+                            (destination == TopLevelDestination.MORE && it.route == "data-version")
                     } == true
 
                     NavigationBarItem(
@@ -102,6 +112,7 @@ fun TravelGoNavHost(
     modifier: Modifier = Modifier,
     startDestination: TopLevelDestination = TopLevelDestination.HOME
 ) {
+    val context = LocalContext.current.applicationContext
     NavHost(
         navController = navController,
         startDestination = startDestination.route,
@@ -109,8 +120,21 @@ fun TravelGoNavHost(
     ) {
         TopLevelDestination.entries.forEach { destination ->
             composable(destination.route) {
-                PlaceholderScreen(title = destination.label)
+                if (destination == TopLevelDestination.MORE) {
+                    MoreScreen(onDataVersion = { navController.navigate("data-version") })
+                } else {
+                    PlaceholderScreen(title = destination.label)
+                }
             }
+        }
+        composable("data-version") {
+            val model: DataVersionViewModel = viewModel(factory = viewModelFactory {
+                initializer {
+                    DataVersionViewModel((context as TravelGoApplication).dataRepository)
+                }
+            })
+            val state by model.state.collectAsState()
+            DataVersionScreen(state, model::retry, onBack = { navController.popBackStack() })
         }
     }
 }
