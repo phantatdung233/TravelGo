@@ -121,7 +121,6 @@ fun TravelGoMap(
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) map.onResume()
         onDispose {
             lifecycle.removeObserver(observer)
             map.tileProvider.tileRequestCompleteHandlers.remove(handler)
@@ -156,7 +155,14 @@ fun TravelGoMap(
         map.invalidate()
     }
 
-    LaunchedEffect(map, points, polylines, myLocation, colors) {
+    val locationMarker = remember(map) {
+        Marker(map).apply {
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            isEnabled = false
+        }
+    }
+
+    LaunchedEffect(map, points, polylines, colors) {
         val size = (24 * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -188,12 +194,24 @@ fun TravelGoMap(
                 )
             })
         }
-        (points + listOfNotNull(myLocation)).forEach { point ->
+        points.forEach { point ->
             map.overlays.add(Marker(map).apply {
                 position = GeoPoint(point.latitude, point.longitude)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 this.icon = icon
             })
+        }
+        locationMarker.icon = icon
+        map.overlays.add(locationMarker)
+        map.invalidate()
+    }
+
+    LaunchedEffect(map, myLocation) {
+        locationMarker.isEnabled = myLocation != null
+        if (myLocation != null) {
+            locationMarker.position = GeoPoint(myLocation.latitude, myLocation.longitude)
+        } else {
+            locationMarker.closeInfoWindow()
         }
         map.invalidate()
     }
