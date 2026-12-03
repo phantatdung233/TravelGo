@@ -1,0 +1,158 @@
+package com.example.travelgo.ui.map
+
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.example.travelgo.domain.LocationPermissionState
+import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.ui.components.MapMode
+import com.example.travelgo.ui.components.TravelGoMap
+import com.example.travelgo.ui.theme.TravelGoTheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@Config(sdk = [34], fontScale = 1.0f)
+class MapScreenTest : MapScreenChecks()
+@Config(sdk = [34], fontScale = 1.3f)
+class MapScreenLargeFontTest : MapScreenChecks()
+@Config(sdk = [26], fontScale = 1.0f)
+class MapScreenApi26Test : MapScreenChecks()
+@Config(sdk = [26], fontScale = 1.3f)
+class MapScreenApi26LargeFontTest : MapScreenChecks()
+
+@RunWith(RobolectricTestRunner::class)
+abstract class MapScreenChecks {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun showsPermissionStatesLoadingEmptyOfflineAndSuccess() {
+        val state = mutableStateOf(MapUiState())
+        var settings = 0
+        var retries = 0
+        compose.setContent {
+            TravelGoTheme {
+                MapScreen(state.value, onOpenSettings = { settings++ }, onRetryTiles = { retries++ },
+                    mapContent = { modifier, _ ->
+                        Box(modifier) { Text("© OpenStreetMap contributors") }
+                    })
+            }
+        }
+        for (permission in listOf(LocationPermissionState.Denied, LocationPermissionState.PermanentlyDenied)) {
+            compose.runOnIdle { state.value = MapUiState(permission = permission) }
+            compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertIsDisplayed()
+            compose.onNodeWithText("Mở cài đặt").assertIsDisplayed().performClick()
+        }
+        assertEquals(2, settings)
+        compose.runOnIdle { state.value = MapUiState(permission = LocationPermissionState.Granted, locating = true) }
+        compose.onNodeWithTag("map-gps-loading").assertIsDisplayed()
+        compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertDoesNotExist()
+        compose.runOnIdle { state.value = MapUiState(permission = LocationPermissionState.Granted) }
+        compose.onNodeWithTag("map-screen").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bản đồ TP.HCM")
+        )
+        compose.runOnIdle { state.value = state.value.copy(online = false, myLocation = LatLng(10.7, 106.7)) }
+        compose.onNodeWithText("Không tải được bản đồ. Kiểm tra kết nối mạng.").assertIsDisplayed()
+        compose.onNodeWithText("Thử lại").performClick()
+        assertEquals(1, retries)
+        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(online = true) }
+        compose.onNodeWithTag("map-screen").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bản đồ sẵn sàng")
+        )
+        compose.onNodeWithContentDescription("Về vị trí của tôi").assertIsDisplayed()
+    }
+
+    @Test fun routeRecoversWhenGpsIsEnabledWhileMapRemainsOpen() {
+        org.robolectric.Shadows.shadowOf(compose.activity.application).grantPermissions(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        compose.activity.getSharedPreferences("map-permission", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("requested", true).commit()
+        val manager = compose.activity.getSystemService(android.location.LocationManager::class.java)
+        val shadowManager = org.robolectric.Shadows.shadowOf(manager)
+        shadowManager.setProviderEnabled(android.location.LocationManager.GPS_PROVIDER, false)
+        shadowManager.setProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER, false)
+        compose.setContent { TravelGoTheme { MapRoute() } }
+        compose.runOnIdle {
+            shadowManager.setProviderEnabled(android.location.LocationManager.GPS_PROVIDER, true)
+            shadowManager.simulateLocation(android.location.Location(android.location.LocationManager.GPS_PROVIDER).apply {
+                latitude = 10.7769
+                longitude = 106.7009
+                time = System.currentTimeMillis()
+                elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+            })
+        }
+        compose.onNodeWithContentDescription("Về vị trí của tôi").assertIsEnabled()
+    }
+    private fun findMap(view: View): MapView? {
+        if (view is MapView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findMap(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    @Test fun restoresCameraAndPreservesEmptyPoints() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
+            TravelGoTheme { TravelGoMap(offline = true, modifier = Modifier.testTag("native-map")) }
+        }
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            assertEquals(10.7769, map.mapCenter.latitude, 0.001)
+            assertEquals(106.7009, map.mapCenter.longitude, 0.001)
+            assertEquals(12.0, map.zoomLevelDouble, 0.01)
+            map.controller.setZoom(15.0)
+            map.controller.setCenter(GeoPoint(10.85, 106.75))
+        }
+        restore.emulateSavedInstanceStateRestore()
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            assertEquals(10.85, map.mapCenter.latitude, 0.001)
+            assertEquals(106.75, map.mapCenter.longitude, 0.001)
+            assertEquals(15.0, map.zoomLevelDouble, 0.01)
+        }
+        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+    }
+
+    @Test fun previewLocksDragAndStillShowsAttribution() {
+        compose.setContent {
+            TravelGoTheme { TravelGoMap(mode = MapMode.Preview, offline = true) }
+        }
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            val before = map.mapCenter
+            for ((action, x) in listOf(
+                MotionEvent.ACTION_DOWN to 100f,
+                MotionEvent.ACTION_MOVE to 220f,
+                MotionEvent.ACTION_UP to 220f
+            )) {
+                val event = MotionEvent.obtain(0, 100, action, x, 100f, 0)
+                map.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            assertEquals(before.latitude, map.mapCenter.latitude, 0.0001)
+            assertEquals(before.longitude, map.mapCenter.longitude, 0.0001)
+            assertEquals(12.0, map.zoomLevelDouble, 0.01)
+        }
+        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+    }
+}
