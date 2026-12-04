@@ -129,11 +129,11 @@ abstract class MainScaffoldNavigationChecks {
             }
         }
 
-        composeRule.onNode(navTab("Bản đồ")).performClick()
-        composeRule.onNode(navTab("Bản đồ")).assertIsSelected()
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNode(navTab("Tuyến")).assertIsSelected()
         composeRule
             .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Mục giữ chỗ #20 · Bản đồ"))
+            .performScrollToNode(hasText("Mục giữ chỗ #20 · Tuyến"))
 
         composeRule.onNode(navTab("Thêm")).performClick()
         composeRule.onNode(navTab("Thêm")).assertIsSelected()
@@ -145,7 +145,7 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNode(navTab("Trang chính")).assertIsSelected()
 
         // Mở lại Bản đồ: trạng thái cuộn trước đó vẫn còn
-        composeRule.onNode(navTab("Bản đồ")).performClick()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Bản đồ").assertIsDisplayed()
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
     }
 }

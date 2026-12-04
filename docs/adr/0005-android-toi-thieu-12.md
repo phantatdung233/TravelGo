@@ -1,3 +1,5 @@
-# Android tối thiểu 12 (API 31)
+# Android tối thiểu 8.0 (API 26)
 
-TravelGo đặt `minSdk = 31` để màu động theo hình nền của Material 3 là bắt buộc trên mọi thiết bị chạy được app, đúng tiêu chí FR-72. Phương án giữ `minSdk` thấp hơn và rơi về bảng màu tĩnh đã bị loại vì biến "bắt buộc màu động" thành "có khi có khi không", và vì thiết bị kiểm thử của nhóm đều ở Android 12 trở lên.
+Cập nhật ngày 03/12/2026 theo yêu cầu hỗ trợ Android 8.0. TravelGo đặt `minSdk = 26`. Android 12+ dùng màu động theo hình nền, Android 8–11 dùng `lightColorScheme()` và `darkColorScheme()` mặc định của Material 3. Các thành phần vẫn lấy màu qua `MaterialTheme.colorScheme`.
+
+Quyết định này thay thế mức tối thiểu Android 12 trước đây. `compileSdk` và `targetSdk` được quản lý độc lập với `minSdk`. Tương thích dependency cần được xác minh bằng manifest merger, AAR metadata, lint và chạy thử trên thiết bị API 26.

@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.travelgo"
-        minSdk = 31
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -22,6 +22,12 @@ android {
     }
 
     buildTypes {
+        create("spikeBenchmark") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            applicationIdSuffix = ".benchmark"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             optimization {
                 enable = true
@@ -29,6 +35,11 @@ android {
             }
         }
     }
+    sourceSets.getByName("spikeBenchmark") {
+        kotlin.directories += "src/debug/java"
+        manifest.srcFile("src/debug/AndroidManifest.xml")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -170,8 +181,6 @@ dependencies {
     implementation(libs.firebase.storage)
     implementation(libs.firebase.firestore)
 
-    // Khai báo cả hai thư viện bản đồ để spike ở TASK-03 và chốt trong ADR-0008
-    implementation(libs.maplibre.android.sdk)
     implementation(libs.osmdroid.android)
 
     testImplementation(libs.junit)

@@ -20,6 +20,7 @@ import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.ui.more.DataVersionViewModel
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.MoreScreen
+import com.example.travelgo.ui.map.MapRoute
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -122,6 +123,8 @@ fun TravelGoNavHost(
             composable(destination.route) {
                 if (destination == TopLevelDestination.MORE) {
                     MoreScreen(onDataVersion = { navController.navigate("data-version") })
+                } else if (destination == TopLevelDestination.MAP) {
+                    MapRoute()
                 } else {
                     PlaceholderScreen(title = destination.label)
                 }
