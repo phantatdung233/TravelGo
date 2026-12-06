@@ -21,6 +21,7 @@ import com.example.travelgo.ui.more.DataVersionViewModel
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.MoreScreen
 import com.example.travelgo.ui.map.MapRoute
+import com.example.travelgo.ui.home.HomeRoute
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -65,13 +66,7 @@ fun MainScaffold(
                         selected = selected,
                         onClick = {
                             if (!selected) {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.openTab(destination)
                             }
                         },
                         icon = {
@@ -121,12 +116,16 @@ fun TravelGoNavHost(
     ) {
         TopLevelDestination.entries.forEach { destination ->
             composable(destination.route) {
-                if (destination == TopLevelDestination.MORE) {
-                    MoreScreen(onDataVersion = { navController.navigate("data-version") })
-                } else if (destination == TopLevelDestination.MAP) {
-                    MapRoute()
-                } else {
-                    PlaceholderScreen(title = destination.label)
+                when (destination) {
+                    TopLevelDestination.HOME -> HomeRoute(
+                        onOpenMapTab = { navController.openTab(TopLevelDestination.MAP) },
+                        onOpenRouteSearch = { navController.openTab(TopLevelDestination.ROUTES) },
+                        onOpenFavorites = { navController.openTab(TopLevelDestination.MORE) }
+                    )
+                    TopLevelDestination.MORE ->
+                        MoreScreen(onDataVersion = { navController.navigate("data-version") })
+                    TopLevelDestination.MAP -> MapRoute()
+                    TopLevelDestination.ROUTES -> PlaceholderScreen(title = destination.label)
                 }
             }
         }
@@ -139,6 +138,14 @@ fun TravelGoNavHost(
             val state by model.state.collectAsState()
             DataVersionScreen(state, model::retry, onBack = { navController.popBackStack() })
         }
+    }
+}
+
+private fun NavHostController.openTab(destination: TopLevelDestination) {
+    navigate(destination.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 
