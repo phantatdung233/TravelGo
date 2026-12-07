@@ -30,7 +30,7 @@ import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.resolveLocationPermission
 
-private fun Context.hasLocationPermission(): Boolean =
+internal fun Context.hasLocationPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 

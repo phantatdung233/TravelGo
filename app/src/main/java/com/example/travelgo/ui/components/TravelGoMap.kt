@@ -10,6 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -65,7 +68,9 @@ fun TravelGoMap(
     modifier: Modifier = Modifier,
     offline: Boolean = false,
     locationRequest: Int = 0,
-    onTileError: (Boolean) -> Unit = {}
+    onTileError: (Boolean) -> Unit = {},
+    previewCenter: LatLng? = null,
+    tileErrorMessage: String? = null
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -133,14 +138,10 @@ fun TravelGoMap(
     LaunchedEffect(map, mode) {
         map.setMultiTouchControls(mode == MapMode.Full)
         map.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) userInteracted = true
-            if (mode == MapMode.Preview) {
-                if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    val point = map.projection.fromPixels(event.x.toInt(), event.y.toInt())
-                    latestTap(LatLng(point.latitude, point.longitude))
-                }
-                true
-            } else false
+            if (mode == MapMode.Full && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                userInteracted = true
+            }
+            mode == MapMode.Preview
         }
     }
 
@@ -249,8 +250,31 @@ fun TravelGoMap(
         }
     }
 
+    LaunchedEffect(map, mode, previewCenter) {
+        if (mode == MapMode.Preview && previewCenter != null) {
+            map.controller.setCenter(GeoPoint(previewCenter.latitude, previewCenter.longitude))
+        }
+    }
+
     Box(modifier) {
         AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
+        if (tileErrorMessage != null) {
+            Box(
+                Modifier.matchParentSize().background(colors.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(tileErrorMessage, Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (mode == MapMode.Preview) {
+            Box(Modifier.matchParentSize().pointerInput(map) {
+                detectTapGestures { offset ->
+                    userInteracted = true
+                    val point = map.projection.fromPixels(offset.x.toInt(), offset.y.toInt())
+                    latestTap(LatLng(point.latitude, point.longitude))
+                }
+            })
+        }
         Surface(Modifier.align(Alignment.BottomStart).padding(Spacing.xxs)) {
             Text(
                 "© OpenStreetMap contributors",
