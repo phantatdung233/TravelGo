@@ -8,7 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -77,10 +78,11 @@ abstract class MainScaffoldNavigationChecks {
         // Mở tab không phải startDestination (Tuyến) và cuộn tới mục cuối
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule
-            .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Mục giữ chỗ #20 · Tuyến"))
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
+            .onNodeWithTag("routes-list")
+            .performScrollToNode(hasText("20"))
+        composeRule.onNodeWithText("20").assertIsDisplayed()
 
         // Chuyển qua Bản đồ -> Thêm -> Trang chính rồi quay lại Tuyến: vị trí cuộn được khôi phục
         composeRule.onNode(navTab("Bản đồ")).performClick()
@@ -94,11 +96,12 @@ abstract class MainScaffoldNavigationChecks {
 
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("20").assertIsDisplayed()
 
         // Chạm lại chính tab Tuyến đang chọn: không pop/tạo lại màn, vị trí cuộn giữ nguyên
         composeRule.onNode(navTab("Tuyến")).performClick()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
+        composeRule.onNodeWithText("20").assertIsDisplayed()
     }
 
     @Test
@@ -112,11 +115,13 @@ abstract class MainScaffoldNavigationChecks {
 
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
 
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
-        composeRule.onNodeWithText("Mục giữ chỗ #1 · Tuyến").assertIsDisplayed()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("01").assertIsDisplayed()
     }
 
     @Test
@@ -131,9 +136,10 @@ abstract class MainScaffoldNavigationChecks {
 
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule
-            .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Mục giữ chỗ #20 · Tuyến"))
+            .onNodeWithTag("routes-list")
+            .performScrollToNode(hasText("20"))
 
         composeRule.onNode(navTab("Thêm")).performClick()
         composeRule.onNode(navTab("Thêm")).assertIsSelected()
@@ -146,6 +152,6 @@ abstract class MainScaffoldNavigationChecks {
 
         // Mở lại Bản đồ: trạng thái cuộn trước đó vẫn còn
         composeRule.onNode(navTab("Tuyến")).performClick()
-        composeRule.onNodeWithText("Mục giữ chỗ #20 · Tuyến").assertIsDisplayed()
+        composeRule.onNodeWithText("20").assertIsDisplayed()
     }
 }
