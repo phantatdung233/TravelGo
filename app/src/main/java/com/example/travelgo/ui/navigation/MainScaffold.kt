@@ -20,6 +20,11 @@ import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.ui.more.DataVersionViewModel
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.MoreScreen
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Column
+import com.example.travelgo.ui.routes.RoutesScreen
+import com.example.travelgo.ui.routes.RoutesViewModel
+import com.example.travelgo.ui.theme.Spacing
 import com.example.travelgo.ui.map.MapRoute
 import com.example.travelgo.ui.home.HomeRoute
 import androidx.compose.ui.Modifier
@@ -33,7 +38,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.travelgo.ui.components.PlaceholderScreen
 import com.example.travelgo.ui.theme.TravelGoTheme
 
 /**
@@ -59,7 +63,8 @@ fun MainScaffold(
                 TopLevelDestination.entries.forEach { destination ->
                     val selected = currentDestination?.hierarchy?.any {
                         it.route == destination.route ||
-                            (destination == TopLevelDestination.MORE && it.route == "data-version")
+                            (destination == TopLevelDestination.MORE && it.route == "data-version") ||
+                            (destination == TopLevelDestination.ROUTES && it.route == "route/{id}/{number}")
                     } == true
 
                     NavigationBarItem(
@@ -125,8 +130,23 @@ fun TravelGoNavHost(
                     TopLevelDestination.MORE ->
                         MoreScreen(onDataVersion = { navController.navigate("data-version") })
                     TopLevelDestination.MAP -> MapRoute()
-                    TopLevelDestination.ROUTES -> PlaceholderScreen(title = destination.label)
+                    TopLevelDestination.ROUTES -> {
+                        val model: RoutesViewModel = viewModel(factory = viewModelFactory {
+                            initializer { RoutesViewModel((context as TravelGoApplication).dataRepository) }
+                        })
+                        val state by model.state.collectAsState()
+                        RoutesScreen(state, model::setQuery, model::retry) { route ->
+                            navController.navigate("route/${route.id}/" + android.net.Uri.encode(route.number))
+                        }
+                    }
                 }
+            }
+        }
+        composable("route/{id}/{number}") { entry ->
+            Column(Modifier.padding(Spacing.md)) {
+                Text("Chi tiết tuyến " + entry.arguments?.getString("number").orEmpty(),
+                    style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = { navController.popBackStack() }) { Text("Quay lại") }
             }
         }
         composable("data-version") {
