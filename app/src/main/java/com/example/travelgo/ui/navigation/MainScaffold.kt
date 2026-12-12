@@ -22,6 +22,8 @@ import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.MoreScreen
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
+import com.example.travelgo.ui.routes.RouteDetailScreen
+import com.example.travelgo.ui.routes.RouteDetailViewModel
 import com.example.travelgo.ui.routes.RoutesScreen
 import com.example.travelgo.ui.routes.RoutesViewModel
 import com.example.travelgo.ui.theme.Spacing
@@ -64,7 +66,7 @@ fun MainScaffold(
                     val selected = currentDestination?.hierarchy?.any {
                         it.route == destination.route ||
                             (destination == TopLevelDestination.MORE && it.route == "data-version") ||
-                            (destination == TopLevelDestination.ROUTES && it.route == "route/{id}/{number}")
+                            (destination == TopLevelDestination.ROUTES && it.route in listOf("route/{routeId}", "station/{stationId}"))
                     } == true
 
                     NavigationBarItem(
@@ -136,16 +138,34 @@ fun TravelGoNavHost(
                         })
                         val state by model.state.collectAsState()
                         RoutesScreen(state, model::setQuery, model::retry) { route ->
-                            navController.navigate("route/${route.id}/" + android.net.Uri.encode(route.number))
+                            navController.navigate("route/${route.id}")
                         }
                     }
                 }
             }
         }
-        composable("route/{id}/{number}") { entry ->
+        composable("route/{routeId}") { entry ->
+            val model: RouteDetailViewModel = viewModel(factory = viewModelFactory {
+                initializer {
+                    RouteDetailViewModel(
+                        (context as TravelGoApplication).dataRepository,
+                        entry.arguments?.getString("routeId")?.toIntOrNull()
+                    )
+                }
+            })
+            val state by model.state.collectAsState()
+            RouteDetailScreen(
+                state = state,
+                onBack = { navController.popBackStack() },
+                onSelect = model::select,
+                onIllustrations = model::showIllustrations,
+                onStation = { id -> navController.navigate("station/$id") },
+                onRetry = model::load
+            )
+        }
+        composable("station/{stationId}") { entry ->
             Column(Modifier.padding(Spacing.md)) {
-                Text("Chi tiết tuyến " + entry.arguments?.getString("number").orEmpty(),
-                    style = MaterialTheme.typography.headlineSmall)
+                Text("Trạm " + entry.arguments?.getString("stationId"), style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = { navController.popBackStack() }) { Text("Quay lại") }
             }
         }
