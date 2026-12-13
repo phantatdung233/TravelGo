@@ -51,7 +51,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 enum class MapMode { Preview, Full }
-enum class MapLineRole { Primary, Secondary, Walking }
+enum class MapLineRole { Primary, Secondary, Walking, Illustrative }
 data class MapPolyline(
     val points: List<LatLng>,
     val role: MapLineRole = MapLineRole.Primary,
@@ -70,7 +70,8 @@ fun TravelGoMap(
     locationRequest: Int = 0,
     onTileError: (Boolean) -> Unit = {},
     previewCenter: LatLng? = null,
-    tileErrorMessage: String? = null
+    tileErrorMessage: String? = null,
+    cameraPoints: List<LatLng> = points
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -188,6 +189,7 @@ fun TravelGoMap(
                     MapLineRole.Primary -> colors.primary
                     MapLineRole.Secondary -> colors.secondary
                     MapLineRole.Walking -> colors.tertiary
+                    MapLineRole.Illustrative -> colors.outlineVariant
                 }.toArgb()
                 outlinePaint.strokeWidth = 4 * context.resources.displayMetrics.density
                 if (line.dashed) outlinePaint.pathEffect = android.graphics.DashPathEffect(
@@ -217,11 +219,11 @@ fun TravelGoMap(
         map.invalidate()
     }
 
-    LaunchedEffect(map, points) {
-        val signature = points.joinToString { it.latitude.toString() + "," + it.longitude }
+    LaunchedEffect(map, cameraPoints) {
+        val signature = cameraPoints.joinToString { it.latitude.toString() + "," + it.longitude }
         if (signature != fittedPoints) {
             fittedPoints = signature
-            computeCameraBounds(points)?.let { bounds ->
+            computeCameraBounds(cameraPoints)?.let { bounds ->
                 map.doOnLayout {
                     if (bounds.fixedZoom != null) {
                         map.controller.setZoom(bounds.fixedZoom)

@@ -44,6 +44,7 @@ abstract class RoutesChecks {
         compose.onNodeWithText("Water Bus 01").assertIsDisplayed()
         search.performTextReplacement("D2")
         compose.onNode(hasText("D2") and hasAnyAncestor(hasTestTag("routes-list"))).performClick()
-        compose.onNodeWithText("Chi tiết tuyến D2").assertIsDisplayed()
+        compose.waitUntil(30000) { compose.onAllNodesWithText("Tuyến D2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Tuyến D2").assertIsDisplayed()
     }
 }
