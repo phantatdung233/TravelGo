@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.TravelGoMap
@@ -26,12 +25,17 @@ const val LOCATION_PERMISSION_MESSAGE =
 fun MapScreen(
     state: MapUiState,
     onTap: (LatLng) -> Unit = {},
-    onOpenSettings: () -> Unit = {},
     onRetryTiles: () -> Unit = {},
     onTileError: (Boolean) -> Unit = {},
+    stationPoints: List<LatLng> = emptyList(),
+    selectedStation: Int = -1,
+    onMarker: (Int) -> Unit = {},
     mapContent: @Composable (Modifier, Int) -> Unit = { modifier, request ->
         TravelGoMap(
-            points = listOfNotNull(state.selectedPoint),
+            points = stationPoints + listOfNotNull(state.selectedPoint),
+            cameraPoints = listOfNotNull(state.selectedPoint),
+            highlightedIndex = selectedStation,
+            onPointClick = { if (it in stationPoints.indices) onMarker(it) },
             myLocation = state.myLocation,
             mode = MapMode.Full,
             onTap = onTap,
@@ -56,19 +60,6 @@ fun MapScreen(
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(Spacing.xxs).testTag("map-gps-loading")
                 )
-            }
-            if (state.permission != LocationPermissionState.Granted) {
-                Card(
-                    modifier = Modifier.padding(Spacing.md).fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text(LOCATION_PERMISSION_MESSAGE, style = MaterialTheme.typography.bodyMedium)
-                        FilledTonalButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
-                            Text("Mở cài đặt")
-                        }
-                    }
-                }
             }
             if (!state.online || state.tileError) {
                 Card(

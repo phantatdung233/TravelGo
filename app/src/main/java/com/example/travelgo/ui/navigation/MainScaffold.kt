@@ -20,13 +20,12 @@ import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.ui.more.DataVersionViewModel
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.MoreScreen
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.example.travelgo.ui.stations.StationDetailScreen
 import com.example.travelgo.ui.routes.RouteDetailScreen
 import com.example.travelgo.ui.routes.RouteDetailViewModel
 import com.example.travelgo.ui.routes.RoutesScreen
 import com.example.travelgo.ui.routes.RoutesViewModel
-import com.example.travelgo.ui.theme.Spacing
 import com.example.travelgo.ui.map.MapRoute
 import com.example.travelgo.ui.home.HomeRoute
 import androidx.compose.ui.Modifier
@@ -55,6 +54,9 @@ fun MainScaffold(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
+    val stationTab = if (navController.previousBackStackEntry?.destination?.route == TopLevelDestination.MAP.route)
+        TopLevelDestination.MAP else TopLevelDestination.ROUTES
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -66,7 +68,8 @@ fun MainScaffold(
                     val selected = currentDestination?.hierarchy?.any {
                         it.route == destination.route ||
                             (destination == TopLevelDestination.MORE && it.route == "data-version") ||
-                            (destination == TopLevelDestination.ROUTES && it.route in listOf("route/{routeId}", "station/{stationId}"))
+                            (destination == TopLevelDestination.ROUTES && it.route == "route/{routeId}") ||
+                            (it.route == "station/{stationId}" && destination == stationTab)
                     } == true
 
                     NavigationBarItem(
@@ -116,6 +119,8 @@ fun TravelGoNavHost(
     startDestination: TopLevelDestination = TopLevelDestination.HOME
 ) {
     val context = LocalContext.current.applicationContext
+    // Share the station index across map and details, loading it only on first use.
+    val stationOwner = checkNotNull(LocalViewModelStoreOwner.current)
     NavHost(
         navController = navController,
         startDestination = startDestination.route,
@@ -131,7 +136,10 @@ fun TravelGoNavHost(
                     )
                     TopLevelDestination.MORE ->
                         MoreScreen(onDataVersion = { navController.navigate("data-version") })
-                    TopLevelDestination.MAP -> MapRoute()
+                    TopLevelDestination.MAP -> MapRoute(
+                        stations = viewModel(stationOwner),
+                        onStation = { navController.navigate("station/$it") }
+                    )
                     TopLevelDestination.ROUTES -> {
                         val model: RoutesViewModel = viewModel(factory = viewModelFactory {
                             initializer { RoutesViewModel((context as TravelGoApplication).dataRepository) }
@@ -164,10 +172,12 @@ fun TravelGoNavHost(
             )
         }
         composable("station/{stationId}") { entry ->
-            Column(Modifier.padding(Spacing.md)) {
-                Text("Trạm " + entry.arguments?.getString("stationId"), style = MaterialTheme.typography.headlineSmall)
-                TextButton(onClick = { navController.popBackStack() }) { Text("Quay lại") }
-            }
+            StationDetailScreen(
+                model = viewModel(stationOwner),
+                id = entry.arguments?.getString("stationId")?.toIntOrNull(),
+                onBack = { navController.popBackStack() },
+                onRoute = { navController.navigate("route/$it") }
+            )
         }
         composable("data-version") {
             val model: DataVersionViewModel = viewModel(factory = viewModelFactory {

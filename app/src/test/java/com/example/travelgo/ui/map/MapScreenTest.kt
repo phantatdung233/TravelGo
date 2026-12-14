@@ -18,6 +18,8 @@ import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.TravelGoTheme
+import com.example.travelgo.ui.stations.StationMap
+import com.example.travelgo.ui.stations.StationsState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -40,24 +42,35 @@ class MapScreenApi26LargeFontTest : MapScreenChecks()
 abstract class MapScreenChecks {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun showsPermissionStatesLoadingEmptyOfflineAndSuccess() {
+    @Test fun stationSheetShowsPermissionStates() {
         val state = mutableStateOf(MapUiState())
         var settings = 0
-        var retries = 0
         compose.setContent {
             TravelGoTheme {
-                MapScreen(state.value, onOpenSettings = { settings++ }, onRetryTiles = { retries++ },
-                    mapContent = { modifier, _ ->
-                        Box(modifier) { Text("© OpenStreetMap contributors") }
-                    })
+                StationMap(state.value, {}, { settings++ }, {}, {}, {}, StationsState(), {}, {})
             }
         }
         for (permission in listOf(LocationPermissionState.Denied, LocationPermissionState.PermanentlyDenied)) {
             compose.runOnIdle { state.value = MapUiState(permission = permission) }
             compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertIsDisplayed()
-            compose.onNodeWithText("Mở cài đặt").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Mở cài đặt").performScrollTo().assertIsDisplayed().performClick()
         }
         assertEquals(2, settings)
+        compose.runOnIdle { state.value = MapUiState(permission = LocationPermissionState.Granted) }
+        compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertDoesNotExist()
+    }
+
+    @Test fun showsLoadingEmptyOfflineAndSuccess() {
+        val state = mutableStateOf(MapUiState())
+        var retries = 0
+        compose.setContent {
+            TravelGoTheme {
+                MapScreen(state.value, onRetryTiles = { retries++ },
+                    mapContent = { modifier, _ ->
+                        Box(modifier) { Text("© OpenStreetMap contributors") }
+                    })
+            }
+        }
         compose.runOnIdle { state.value = MapUiState(permission = LocationPermissionState.Granted, locating = true) }
         compose.onNodeWithTag("map-gps-loading").assertIsDisplayed()
         compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertDoesNotExist()
@@ -108,6 +121,22 @@ abstract class MapScreenChecks {
             }
         }
         return null
+    }
+
+    @Test fun changingSelectionReusesMarkers() {
+        var selected by mutableIntStateOf(0)
+        val points = listOf(LatLng(10.77, 106.70), LatLng(10.78, 106.71))
+        compose.setContent {
+            TravelGoTheme { TravelGoMap(points = points, highlightedIndex = selected, offline = true) }
+        }
+        val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
+        fun markers() = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().filter { it.isEnabled }
+        val original = compose.runOnIdle { markers().also { selected = 1 } }
+        compose.runOnIdle {
+            assertEquals(2, original.size)
+            assertSame(original.first(), markers().last())
+            assertSame(original.last(), markers().first())
+        }
     }
 
     @Test fun restoresCameraAndPreservesEmptyPoints() {

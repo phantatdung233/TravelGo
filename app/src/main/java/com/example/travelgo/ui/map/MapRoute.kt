@@ -1,5 +1,8 @@
 package com.example.travelgo.ui.map
 
+import com.example.travelgo.ui.stations.StationMap
+import com.example.travelgo.ui.stations.StationsViewModel
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -35,7 +38,11 @@ internal fun Context.hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun MapRoute(model: MapViewModel = viewModel()) {
+fun MapRoute(
+    model: MapViewModel = viewModel(),
+    stations: StationsViewModel = viewModel(),
+    onStation: (Int) -> Unit = {}
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -156,7 +163,12 @@ fun MapRoute(model: MapViewModel = viewModel()) {
         }
     }
 
-    MapScreen(
+    val data by stations.state.collectAsState()
+    StationMap(
+        data = data,
+        onRadius = stations::setRadius,
+        onRetry = stations::load,
+        onStation = onStation,
         state = state,
         onTap = model::selectPoint,
         onOpenSettings = {
