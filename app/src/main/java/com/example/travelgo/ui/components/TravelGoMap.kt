@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
@@ -71,11 +73,16 @@ fun TravelGoMap(
     onTileError: (Boolean) -> Unit = {},
     previewCenter: LatLng? = null,
     tileErrorMessage: String? = null,
-    cameraPoints: List<LatLng> = points
+    cameraPoints: List<LatLng> = points,
+    highlightedIndex: Int = -1,
+    onPointClick: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val density = LocalDensity.current.density
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val colors = MaterialTheme.colorScheme
+    val latestPointClick by rememberUpdatedState(onPointClick)
     val latestTap by rememberUpdatedState(onTap)
     val latestTileError by rememberUpdatedState(onTileError)
     var latitude by rememberSaveable { mutableDoubleStateOf(10.7769) }
@@ -164,8 +171,8 @@ fun TravelGoMap(
         }
     }
 
-    LaunchedEffect(map, points, polylines, colors) {
-        val size = (24 * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+    val icon = remember(resources, density, colors) {
+        val size = (24 * density).roundToInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -173,8 +180,24 @@ fun TravelGoMap(
         canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
         paint.color = colors.primary.toArgb()
         canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
-        val icon = BitmapDrawable(context.resources, bitmap)
-        map.overlays.clear()
+        BitmapDrawable(resources, bitmap)
+    }
+    val clickable = onPointClick != null
+    val markers = remember(map, points, icon, clickable) {
+        points.mapIndexed { index, point ->
+            Marker(map).apply {
+                position = GeoPoint(point.latitude, point.longitude)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                this.icon = icon
+                if (clickable) setOnMarkerClickListener { _, _ ->
+                    latestPointClick?.invoke(index)
+                    true
+                }
+            }
+        }
+    }
+
+    DisposableEffect(map, markers, polylines, colors) {
         map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
                 latestTap(LatLng(point.latitude, point.longitude))
@@ -191,22 +214,38 @@ fun TravelGoMap(
                     MapLineRole.Walking -> colors.tertiary
                     MapLineRole.Illustrative -> colors.outlineVariant
                 }.toArgb()
-                outlinePaint.strokeWidth = 4 * context.resources.displayMetrics.density
+                outlinePaint.strokeWidth = 4 * density
                 if (line.dashed) outlinePaint.pathEffect = android.graphics.DashPathEffect(
-                    floatArrayOf(8 * context.resources.displayMetrics.density, 4 * context.resources.displayMetrics.density), 0f
+                    floatArrayOf(8 * density, 4 * density), 0f
                 )
             })
         }
-        points.forEach { point ->
-            map.overlays.add(Marker(map).apply {
-                position = GeoPoint(point.latitude, point.longitude)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                this.icon = icon
-            })
-        }
-        locationMarker.icon = icon
+        map.overlays.addAll(markers)
+        locationMarker.icon = if (!clickable) icon else
+            BitmapDrawable(resources, icon.bitmap).apply { setTint(colors.onSurface.toArgb()) }
+        locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
         map.invalidate()
+        onDispose { map.overlays.clear() }
+    }
+
+    // Keep the selected marker above overlapping stops without rebuilding overlays.
+    DisposableEffect(map, markers, polylines, highlightedIndex) {
+        val selected = markers.getOrNull(highlightedIndex)
+        val original = selected?.let { map.overlays.indexOf(it) } ?: -1
+        if (selected != null && original >= 0) {
+            selected.icon = BitmapDrawable(resources, icon.bitmap).apply { setTint(colors.tertiary.toArgb()) }
+            map.overlays.removeAt(original)
+            map.overlays.add(selected)
+            map.invalidate()
+        }
+        onDispose {
+            if (selected != null && original >= 0 && map.overlays.remove(selected)) {
+                selected.icon = icon
+                map.overlays.add(original, selected)
+                map.invalidate()
+            }
+        }
     }
 
     LaunchedEffect(map, myLocation) {
@@ -233,7 +272,7 @@ fun TravelGoMap(
                             BoundingBox(
                                 (bounds.north + 0.000001).coerceAtMost(90.0), bounds.east,
                                 (bounds.south - 0.000001).coerceAtLeast(-90.0), bounds.west
-                            ), false, (32 * context.resources.displayMetrics.density).roundToInt(), 18.0, null
+                            ), false, (32 * density).roundToInt(), 18.0, null
                         )
                     }
                 }
@@ -241,9 +280,16 @@ fun TravelGoMap(
         }
     }
 
+    LaunchedEffect(map, highlightedIndex, points.getOrNull(highlightedIndex)) {
+        points.getOrNull(highlightedIndex)?.let {
+            map.controller.setZoom(17.0)
+            map.controller.setCenter(GeoPoint(it.latitude, it.longitude))
+        }
+    }
+
     LaunchedEffect(map, myLocation, locationRequest) {
         val point = myLocation
-        if (point != null && ((!locatedOnce && !userInteracted && points.isEmpty()) ||
+        if (point != null && ((!locatedOnce && !userInteracted && cameraPoints.isEmpty()) ||
                 locationRequest > handledLocationRequest)) {
             locatedOnce = true
             handledLocationRequest = locationRequest
