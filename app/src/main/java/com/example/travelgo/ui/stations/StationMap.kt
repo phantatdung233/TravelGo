@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -34,7 +36,9 @@ fun StationMap(
     onStation: (Int) -> Unit,
     data: StationsState,
     onRadius: (Int) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onSaveStop: ((Stop) -> Unit)? = null,
+    onSavePoint: ((LatLng) -> Unit)? = null
 ) {
     val index = data.index
     val radius = data.radius
@@ -97,6 +101,16 @@ fun StationMap(
                     ListItem(
                         headlineContent = { Text(stop.name, style = MaterialTheme.typography.titleMedium) },
                         supportingContent = if (stop.address.isBlank()) null else ({ Text(stop.address) }),
+                        trailingContent = if (onSaveStop != null) {
+                            {
+                                IconButton(onClick = { onSaveStop(stop) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BookmarkAdd,
+                                        contentDescription = "Lưu ${stop.name}"
+                                    )
+                                }
+                            }
+                        } else null,
                         modifier = Modifier.clickable { onStation(stop.id) }
                     )
                 }
@@ -127,7 +141,7 @@ fun StationMap(
                 Column(Modifier.fillMaxWidth().heightIn(max = sheetHeight).imePadding()) {
                     Row(Modifier.fillMaxWidth().focusRequester(sheetFocus).focusable().padding(horizontal = Spacing.md),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = ::changeQuery,
@@ -158,6 +172,23 @@ fun StationMap(
                 MapScreen(state, onTap, onRetryTiles, onTileError,
                     stationPoints = if (searching) emptyList() else points,
                     selectedStation = if (searching) -1 else active, onMarker = ::select)
+                val pickedPoint = state.selectedPoint
+                if (pickedPoint != null && onSavePoint != null) {
+                    FilledTonalButton(
+                        onClick = { onSavePoint(pickedPoint) },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = Spacing.md, bottom = Spacing.minTouchTarget)
+                            .testTag("map-save-picked-point")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.BookmarkAdd,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = Spacing.xs)
+                        )
+                        Text("Lưu điểm đã chọn")
+                    }
+                }
             }
         }
     }

@@ -13,10 +13,21 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-fun MoreScreen(onDataVersion: () -> Unit) {
+fun MoreScreen(
+    onDataVersion: () -> Unit,
+    onFavorites: () -> Unit = {}
+) {
     var information by remember { mutableStateOf<String?>(null) }
     LazyColumn {
         item { Text("Thêm", Modifier.padding(Spacing.md), style = MaterialTheme.typography.headlineSmall) }
+        item {
+            ListItem(
+                headlineContent = { Text("Địa điểm yêu thích") },
+                supportingContent = { Text("Quản lý Nhà, Nơi làm việc và nhãn tuỳ chỉnh") },
+                modifier = Modifier.clickable(onClick = onFavorites)
+            )
+            HorizontalDivider()
+        }
         item {
             ListItem(headlineContent = { Text("Giới thiệu TravelGo") },
                 modifier = Modifier.clickable { information = "Ứng dụng tra cứu giao thông công cộng TravelGo." })

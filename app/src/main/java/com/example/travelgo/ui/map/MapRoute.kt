@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.resolveLocationPermission
 
 internal fun Context.hasLocationPermission(): Boolean =
@@ -41,7 +42,9 @@ internal fun Context.hasLocationPermission(): Boolean =
 fun MapRoute(
     model: MapViewModel = viewModel(),
     stations: StationsViewModel = viewModel(),
-    onStation: (Int) -> Unit = {}
+    onStation: (Int) -> Unit = {},
+    onSaveStop: ((Stop) -> Unit)? = null,
+    onSavePoint: ((LatLng) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -175,6 +178,8 @@ fun MapRoute(
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
         },
         onRetryTiles = { model.updateTileError(false) },
-        onTileError = model::updateTileError
+        onTileError = model::updateTileError,
+        onSaveStop = onSaveStop,
+        onSavePoint = onSavePoint
     )
 }
