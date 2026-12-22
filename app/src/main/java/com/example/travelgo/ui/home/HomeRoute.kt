@@ -23,10 +23,20 @@ fun HomeRoute(
     onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenCommute: (fromId: Long, toId: Long) -> Unit = { _, _ -> },
+    onOpenRoute: (routeId: Int) -> Unit = { _ -> onOpenRouteSearch() },
+    onOpenStation: (stationId: Int) -> Unit = {},
+    onUseFavoriteAsOrigin: (placeId: Long) -> Unit = {},
+    onUseFavoriteAsDestination: (placeId: Long) -> Unit = {},
+    onFindAddress: (query: String) -> Unit = {},
     model: HomeViewModel = run {
         val app = LocalContext.current.applicationContext as TravelGoApplication
         viewModel(factory = viewModelFactory {
-            initializer { HomeViewModel(app.favoritesRepository) }
+            initializer {
+                HomeViewModel(
+                    favoritesRepository = app.favoritesRepository,
+                    dataRepository = app.dataRepository
+                )
+            }
         })
     }
 ) {
@@ -71,6 +81,14 @@ fun HomeRoute(
         onOpenRouteSearch = onOpenRouteSearch,
         onOpenFavorites = onOpenFavorites,
         onTileError = model::updateTileError,
-        onOpenCommute = onOpenCommute
+        onOpenCommute = onOpenCommute,
+        onSearchQueryChange = model::updateSearchQuery,
+        onClearSearch = model::clearSearch,
+        onRetrySearch = model::retryBaselineLoad,
+        onOpenRoute = onOpenRoute,
+        onOpenStation = onOpenStation,
+        onUseFavoriteAsOrigin = onUseFavoriteAsOrigin,
+        onUseFavoriteAsDestination = onUseFavoriteAsDestination,
+        onFindAddress = onFindAddress
     )
 }
