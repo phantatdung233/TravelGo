@@ -1,5 +1,7 @@
 package com.example.travelgo.ui.routes
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.travelgo.ui.navigation.MainScaffold
@@ -22,7 +24,10 @@ abstract class RoutesChecks {
 
     @Test fun filtersActualBaselineClearsAndOpensDetail() {
         compose.setContent { TravelGoTheme { MainScaffold() } }
-        compose.onNodeWithContentDescription("Tìm đường").performClick()
+        compose.onNode(
+            hasText("Tuyến") and hasClickAction() and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        ).performClick()
         compose.waitUntil(30000) { compose.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         val search = compose.onNode(hasSetTextAction())
         compose.onNodeWithText("01").assertIsDisplayed()

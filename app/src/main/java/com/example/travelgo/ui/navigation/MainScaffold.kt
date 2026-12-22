@@ -78,8 +78,11 @@ fun MainScaffold(
     val currentDestination = navBackStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val stationTab = if (navController.previousBackStackEntry?.destination?.route == TopLevelDestination.MAP.route)
-        TopLevelDestination.MAP else TopLevelDestination.ROUTES
+    val stationTab = when (navController.previousBackStackEntry?.destination?.route) {
+        TopLevelDestination.MAP.route -> TopLevelDestination.MAP
+        TopLevelDestination.HOME.route -> TopLevelDestination.HOME
+        else -> TopLevelDestination.ROUTES
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -174,6 +177,23 @@ fun TravelGoNavHost(
                         onOpenFavorites = { navController.navigate("favorites") },
                         onOpenCommute = { fromId, toId ->
                             navController.navigate("routeSearch?from=$fromId&to=$toId")
+                        },
+                        onOpenRoute = { routeId ->
+                            navController.navigate("route/$routeId")
+                        },
+                        onOpenStation = { stationId ->
+                            navController.navigate("station/$stationId")
+                        },
+                        onUseFavoriteAsOrigin = { placeId ->
+                            navController.navigate("routeSearch?from=$placeId")
+                        },
+                        onUseFavoriteAsDestination = { placeId ->
+                            navController.navigate("routeSearch?to=$placeId")
+                        },
+                        onFindAddress = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Tính năng tìm địa chỉ sẽ được mở ở bước tiếp theo.")
+                            }
                         }
                     )
                     TopLevelDestination.MORE -> MoreScreen(

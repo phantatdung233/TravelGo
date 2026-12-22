@@ -8,11 +8,14 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.GroupedSearchResults
 import com.example.travelgo.domain.HOME_LABEL
+import com.example.travelgo.domain.SearchResult
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.ui.navigation.MainScaffold
 import com.example.travelgo.ui.theme.TravelGoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,5 +107,180 @@ abstract class HomeScreenChecks {
         compose.onNodeWithText("Địa điểm yêu thích").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("commute-home-to-work").assertDoesNotExist()
         compose.onNodeWithTag("commute-work-to-home").assertDoesNotExist()
+    }
+
+    @Test fun shortQueryShowsOnlyFindAddressActionWithoutLocalGroups() {
+        var addressQuery: String? = null
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        initializing = false,
+                        searchQuery = "b",
+                        searchState = UnifiedSearchUiState.ShortQuery("b")
+                    ),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {},
+                    onFindAddress = { addressQuery = it }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("home-map-preview").assertDoesNotExist()
+        compose.onNodeWithTag("search-group-Tuyến").assertDoesNotExist()
+        compose.onNodeWithTag("search-group-Trạm").assertDoesNotExist()
+        compose.onNodeWithTag("search-find-address").assertIsDisplayed().performClick()
+        assertEquals("b", addressQuery)
+    }
+
+    @Test fun emptyStateShowsMessageAndKeepsFindAddressClickable() {
+        var searchedAddress = ""
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        initializing = false,
+                        searchQuery = "xyz",
+                        searchState = UnifiedSearchUiState.Empty("xyz")
+                    ),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {},
+                    onFindAddress = { searchedAddress = it }
+                )
+            }
+        }
+        compose.onNodeWithText("Không tìm thấy kết quả cho \"xyz\".").assertIsDisplayed()
+        compose.onNodeWithTag("search-find-address").assertIsDisplayed().performClick()
+        assertEquals("xyz", searchedAddress)
+    }
+
+    @Test fun errorStateAllowsRetryAndKeepsFindAddressClickable() {
+        var retried = false
+        var searchedAddress = ""
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        initializing = false,
+                        searchQuery = "ben thanh",
+                        searchState = UnifiedSearchUiState.Error("ben thanh"),
+                        baselineError = true
+                    ),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {},
+                    onRetrySearch = { retried = true },
+                    onFindAddress = { searchedAddress = it }
+                )
+            }
+        }
+        compose.onNodeWithText("Không tải được dữ liệu tuyến và trạm.").assertIsDisplayed()
+        compose.onNodeWithText("Thử lại").performClick()
+        compose.onNodeWithTag("search-find-address").assertIsDisplayed().performClick()
+        assertTrue(retried)
+        assertEquals("ben thanh", searchedAddress)
+    }
+
+    @Test fun groupedResultsNavigateAndOpenFavoriteRoleSheet() {
+        val routes = listOf(
+            SearchResult.RouteResult(1, "01", "Bến Thành - Chợ Lớn", "Bến Thành → Chợ Lớn", false)
+        )
+        val stops = listOf(
+            SearchResult.StopResult(10, "Chợ Bến Thành", "Quận 1")
+        )
+        val favorites = listOf(
+            SearchResult.FavoriteResult(99L, "Cà phê Bến Thành", HOME_LABEL, null, 10.77, 106.69)
+        )
+        var openedRoute: Int? = null
+        var openedStop: Int? = null
+        var originId: Long? = null
+        var destinationId: Long? = null
+        var cleared = false
+
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        initializing = false,
+                        searchQuery = "ben thanh",
+                        searchState = UnifiedSearchUiState.Success(
+                            query = "ben thanh",
+                            results = GroupedSearchResults("ben thanh", routes, stops, favorites)
+                        )
+                    ),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {},
+                    onClearSearch = { cleared = true },
+                    onOpenRoute = { openedRoute = it },
+                    onOpenStation = { openedStop = it },
+                    onUseFavoriteAsOrigin = { originId = it },
+                    onUseFavoriteAsDestination = { destinationId = it }
+                )
+            }
+        }
+
+        val routesTop = compose.onNodeWithTag("search-group-Tuyến").fetchSemanticsNode().boundsInRoot.top
+        val stopsTop = compose.onNodeWithTag("search-group-Trạm").fetchSemanticsNode().boundsInRoot.top
+        val favsTop = compose.onNodeWithTag("search-group-Địa điểm yêu thích")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Expected Tuyến < Trạm < Địa điểm yêu thích", routesTop < stopsTop && stopsTop < favsTop)
+
+        compose.onNodeWithTag("search-route-1").performClick()
+        assertEquals(1, openedRoute)
+
+        compose.onNodeWithTag("search-stop-10").performClick()
+        assertEquals(10, openedStop)
+
+        compose.onNodeWithTag("home-search-results")
+            .performScrollToNode(hasTestTag("search-favorite-99"))
+        compose.onNodeWithTag("search-favorite-99").performClick()
+        compose.onNodeWithText("Dùng làm điểm đi / điểm đến").assertIsDisplayed()
+        compose.onNodeWithTag("favorite-use-origin").performClick()
+        assertEquals(99L, originId)
+
+        compose.onNodeWithTag("home-search-results")
+            .performScrollToNode(hasTestTag("search-favorite-99"))
+        compose.onNodeWithTag("search-favorite-99").performClick()
+        compose.onNodeWithTag("favorite-use-destination").performClick()
+        assertEquals(99L, destinationId)
+
+        compose.onNodeWithTag("home-search-clear").performClick()
+        assertTrue(cleared)
+    }
+
+    @Test fun hidesEmptyGroupHeadersWhenOnlyRoutesMatch() {
+        val routes = listOf(
+            SearchResult.RouteResult(81, "60-1", "BX Miền Tây - BX Biên Hòa", "", false)
+        )
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        initializing = false,
+                        searchQuery = "60",
+                        searchState = UnifiedSearchUiState.Success(
+                            query = "60",
+                            results = GroupedSearchResults("60", routes = routes)
+                        )
+                    ),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("search-group-Tuyến").assertIsDisplayed()
+        compose.onNodeWithTag("search-group-Trạm").assertDoesNotExist()
+        compose.onNodeWithTag("search-group-Địa điểm yêu thích").assertDoesNotExist()
+        compose.onNodeWithTag("search-find-address").assertIsDisplayed()
     }
 }
