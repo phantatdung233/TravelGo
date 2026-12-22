@@ -16,13 +16,15 @@ import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.Spacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     onOpenMapTab: () -> Unit,
     onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
-    onTileError: (Boolean) -> Unit
+    onTileError: (Boolean) -> Unit,
+    onOpenCommute: (fromId: Long, toId: Long) -> Unit = { _, _ -> }
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -79,11 +81,40 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text("Lối tắt", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                TextButton(onClick = onOpenFavorites) { Text("Địa điểm yêu thích") }
+                val commute = state.commutePair
+                if (commute != null) {
+                    val (home, work) = commute
+                    val chipColors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                    ) {
+                        AssistChip(
+                            onClick = { onOpenCommute(home.id, work.id) },
+                            label = { Text("Nhà → Nơi làm việc") },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("commute-home-to-work")
+                        )
+                        AssistChip(
+                            onClick = { onOpenCommute(work.id, home.id) },
+                            label = { Text("Nơi làm việc → Nhà") },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("commute-work-to-home")
+                        )
+                    }
+                    TextButton(onClick = onOpenFavorites) {
+                        Text("Quản lý địa điểm yêu thích")
+                    }
+                } else {
+                    Text(
+                        "Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    TextButton(onClick = onOpenFavorites) { Text("Địa điểm yêu thích") }
+                }
                 AssistChip(onClick = onOpenMapTab, label = { Text("Trạm gần tôi") })
             }
         }

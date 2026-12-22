@@ -154,4 +154,20 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNodeWithText("20").assertIsDisplayed()
     }
+
+    @Test
+    fun opensFavoritesScreenFromMoreTabAndKeepsMoreSelected() {
+        composeRule.setContent {
+            TravelGoTheme {
+                MainScaffold()
+            }
+        }
+
+        composeRule.onNode(navTab("Thêm")).performClick()
+        composeRule.onNode(navTab("Thêm")).assertIsSelected()
+        composeRule.onNodeWithText("Địa điểm yêu thích").assertIsDisplayed().performClick()
+        composeRule.onNode(navTab("Thêm")).assertIsSelected()
+        composeRule.onNodeWithText("Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại.")
+            .assertIsDisplayed()
+    }
 }

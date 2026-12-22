@@ -7,8 +7,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.HOME_LABEL
+import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.ui.navigation.MainScaffold
 import com.example.travelgo.ui.theme.TravelGoTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,5 +66,43 @@ abstract class HomeScreenChecks {
         compose.onNodeWithText("Không tải được bản đồ.").assertIsDisplayed()
         compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
         compose.onNodeWithText("Trạm gần tôi").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun commuteChipsShownOnlyWhenBothReservedLabelsExist() {
+        val home = FavoritePlace(10L, "Nhà tôi", HOME_LABEL, null, 10.77, 106.69, 1)
+        val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
+        val navigated = mutableListOf<Pair<Long, Long>>()
+
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(
+                    state = HomeUiState(initializing = false, commutePair = home to work),
+                    onOpenMapTab = {},
+                    onOpenRouteSearch = {},
+                    onOpenFavorites = {},
+                    onTileError = {},
+                    onOpenCommute = { from, to -> navigated.add(from to to) }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("commute-home-to-work").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("commute-work-to-home").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Quản lý địa điểm yêu thích").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf(10L to 20L, 20L to 10L), navigated)
+    }
+
+    @Test fun missingReservedLabelShowsGuideTextInsteadOfChips() {
+        compose.setContent {
+            TravelGoTheme {
+                HomeScreen(HomeUiState(initializing = false, commutePair = null), {}, {}, {}, {})
+            }
+        }
+
+        compose.onNodeWithText("Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Địa điểm yêu thích").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("commute-home-to-work").assertDoesNotExist()
+        compose.onNodeWithTag("commute-work-to-home").assertDoesNotExist()
     }
 }

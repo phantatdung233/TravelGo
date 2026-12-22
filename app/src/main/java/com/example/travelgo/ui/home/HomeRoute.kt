@@ -11,6 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.map.hasLocationPermission
 
@@ -19,7 +22,13 @@ fun HomeRoute(
     onOpenMapTab: () -> Unit,
     onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
-    model: HomeViewModel = viewModel()
+    onOpenCommute: (fromId: Long, toId: Long) -> Unit = { _, _ -> },
+    model: HomeViewModel = run {
+        val app = LocalContext.current.applicationContext as TravelGoApplication
+        viewModel(factory = viewModelFactory {
+            initializer { HomeViewModel(app.favoritesRepository) }
+        })
+    }
 ) {
     val context = LocalContext.current
     val state by model.state.collectAsState()
@@ -56,5 +65,12 @@ fun HomeRoute(
         onPauseOrDispose { manager?.removeUpdates(listener) }
     }
 
-    HomeScreen(state, onOpenMapTab, onOpenRouteSearch, onOpenFavorites, model::updateTileError)
+    HomeScreen(
+        state = state,
+        onOpenMapTab = onOpenMapTab,
+        onOpenRouteSearch = onOpenRouteSearch,
+        onOpenFavorites = onOpenFavorites,
+        onTileError = model::updateTileError,
+        onOpenCommute = onOpenCommute
+    )
 }
