@@ -1,5 +1,6 @@
 package com.example.travelgo.ui.routesearch
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.model.LatLng
@@ -63,6 +63,7 @@ fun MapPinPickerScreen(
         )
     }
 ) {
+    BackHandler(onBack = onBack)
     var centerLat by rememberSaveable { mutableDoubleStateOf(initialCenter.latitude) }
     var centerLng by rememberSaveable { mutableDoubleStateOf(initialCenter.longitude) }
     val center = LatLng(centerLat, centerLng)
@@ -105,14 +106,15 @@ fun MapPinPickerScreen(
                     },
                     Modifier.fillMaxSize()
                 )
+                val pinSize = Spacing.xl + Spacing.xxs
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
                     contentDescription = "Ghim tâm bản đồ",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .offset(y = (-18).dp)
-                        .size(Spacing.xl + Spacing.xxs)
+                        .offset(y = -pinSize / 2)
+                        .size(pinSize)
                         .testTag("map-pin-center")
                 )
             }

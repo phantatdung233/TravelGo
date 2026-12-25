@@ -97,5 +97,6 @@ class PlanFormattingAndLocationTest {
         assertTrue(fix.isFreshAt(base + CURRENT_LOCATION_MAX_AGE_MS))
         assertFalse(fix.isFreshAt(base + CURRENT_LOCATION_MAX_AGE_MS + 1L))
         assertFalse(fix.isFreshAt(base - 1L))
+        assertFalse(LocationFix(LatLng(10.7769, 106.7009), -1L).isFreshAt(1_000L))
     }
 }

@@ -164,26 +164,8 @@ class RouteSearchViewModel(
     private fun applyInitialState() {
         if (initialFromId != null || initialToId != null) {
             initialArgsJob = viewModelScope.launch {
-                val fromPlace = initialFromId?.let { id ->
-                    try {
-                        favoritesRepository.getById(id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                val toPlace = initialToId?.let { id ->
-                    try {
-                        favoritesRepository.getById(id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                val originPoint = fromPlace?.toPlacePoint()
-                val destinationPoint = toPlace?.toPlacePoint()
+                val originPoint = fetchFavoritePoint(initialFromId)
+                val destinationPoint = fetchFavoritePoint(initialToId)
                 if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
                 if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
                 mutableState.update { current ->
@@ -406,24 +388,33 @@ class RouteSearchViewModel(
                             }
                             return@launch
                         }
-                        LocationResult.Unavailable -> null
+                        LocationResult.Unavailable -> {
+                            ensureActive()
+                            if (reqId == requestVersion) {
+                                mutableState.update {
+                                    it.copy(
+                                        status = RouteSearchStatus.Idle,
+                                        locationNotice = LOCATION_UNAVAILABLE_NOTICE
+                                    )
+                                }
+                            }
+                            return@launch
+                        }
                     }
                 }
                 ensureActive()
                 if (reqId != requestVersion) return@launch
-                if (freshPoint != null) {
-                    mutableState.update { it.copy(currentLocation = freshPoint) }
-                    if (resolvedOrigin.source == PlaceSource.CurrentLocation) {
-                        resolvedOrigin = freshPoint.toCurrentLocationPoint()
-                        savePoint(KEY_ORIGIN_PREFIX, resolvedOrigin)
-                    }
-                    if (resolvedDestination.source == PlaceSource.CurrentLocation) {
-                        resolvedDestination = freshPoint.toCurrentLocationPoint()
-                        savePoint(KEY_DEST_PREFIX, resolvedDestination)
-                    }
-                    mutableState.update {
-                        it.copy(origin = resolvedOrigin, destination = resolvedDestination)
-                    }
+                mutableState.update { it.copy(currentLocation = freshPoint) }
+                if (resolvedOrigin.source == PlaceSource.CurrentLocation) {
+                    resolvedOrigin = freshPoint.toCurrentLocationPoint()
+                    savePoint(KEY_ORIGIN_PREFIX, resolvedOrigin)
+                }
+                if (resolvedDestination.source == PlaceSource.CurrentLocation) {
+                    resolvedDestination = freshPoint.toCurrentLocationPoint()
+                    savePoint(KEY_DEST_PREFIX, resolvedDestination)
+                }
+                mutableState.update {
+                    it.copy(origin = resolvedOrigin, destination = resolvedDestination)
                 }
             }
 
@@ -477,31 +468,29 @@ class RouteSearchViewModel(
         }
     }
 
+    private suspend fun fetchFavoritePoint(id: Long?): PlacePoint? {
+        if (id == null) return null
+        return try {
+            favoritesRepository.getById(id)?.toPlacePoint()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun assignCurrentLocation(slot: PointSlot, point: LatLng) {
         val placePoint = point.toCurrentLocationPoint()
-        when (slot) {
-            PointSlot.ORIGIN -> {
-                savePoint(KEY_ORIGIN_PREFIX, placePoint)
-                mutableState.update {
-                    it.copy(
-                        origin = placePoint,
-                        currentLocation = point,
-                        status = RouteSearchStatus.Idle,
-                        locationNotice = null
-                    )
-                }
-            }
-            PointSlot.DESTINATION -> {
-                savePoint(KEY_DEST_PREFIX, placePoint)
-                mutableState.update {
-                    it.copy(
-                        destination = placePoint,
-                        currentLocation = point,
-                        status = RouteSearchStatus.Idle,
-                        locationNotice = null
-                    )
-                }
-            }
+        val keyPrefix = if (slot == PointSlot.ORIGIN) KEY_ORIGIN_PREFIX else KEY_DEST_PREFIX
+        savePoint(keyPrefix, placePoint)
+        mutableState.update { current ->
+            current.copy(
+                origin = if (slot == PointSlot.ORIGIN) placePoint else current.origin,
+                destination = if (slot == PointSlot.DESTINATION) placePoint else current.destination,
+                currentLocation = point,
+                status = RouteSearchStatus.Idle,
+                locationNotice = null
+            )
         }
     }
 

@@ -399,6 +399,30 @@ class RouteSearchViewModelTest {
     }
 
     @Test
+    fun staleCurrentLocationWhenRefreshUnavailableShowsNoticeInsteadOfPlanningStaleCoords() {
+        val now = 1_000_000L
+        val stalePoint = LatLng(10.771, 106.691)
+        val location = FakeLocationProvider(
+            permission = true,
+            lastKnown = LocationFix(stalePoint, now - CURRENT_LOCATION_MAX_AGE_MS - 10_000L),
+            freshHandler = { LocationResult.Unavailable }
+        )
+        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(600, 0, 50.0))) }
+        val vm = createVm(planner, location = location, clockMillis = { now })
+        idleMain()
+
+        vm.setOrigin(PlacePoint("Vị trí hiện tại", stalePoint.latitude, stalePoint.longitude, PlaceSource.CurrentLocation))
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+
+        assertEquals(1, location.freshCalls)
+        assertEquals(0, planner.calls)
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+        assertEquals(RouteSearchViewModel.LOCATION_UNAVAILABLE_NOTICE, vm.state.value.locationNotice)
+    }
+
+    @Test
     fun navigationParamsAutoRunWhenBothProvidedAndPrefillWhenSingleProvided() {
         val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
         val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)

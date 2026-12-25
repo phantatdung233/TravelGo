@@ -8,7 +8,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
-import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.example.travelgo.domain.CurrentLocationProvider
 import com.example.travelgo.domain.LocationFix
@@ -118,7 +117,7 @@ class AndroidCurrentLocationProvider(
         val timestampMs = if (elapsedRealtimeNanos > 0L) {
             elapsedRealtimeNanos / 1_000_000L
         } else {
-            SystemClock.elapsedRealtime()
+            -1L
         }
         return LocationFix(
             point = LatLng(latitude, longitude),

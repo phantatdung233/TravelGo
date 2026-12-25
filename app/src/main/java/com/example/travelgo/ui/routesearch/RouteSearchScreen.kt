@@ -1,11 +1,8 @@
 package com.example.travelgo.ui.routesearch
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.LocationOn
@@ -42,7 +38,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,23 +53,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.example.travelgo.domain.FormattedPlanFare
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
-import com.example.travelgo.domain.Plan
 import com.example.travelgo.domain.RankingMode
-import com.example.travelgo.domain.formatPlanDuration
-import com.example.travelgo.domain.formatPlanFare
-import com.example.travelgo.domain.formatPlanTransfers
-import com.example.travelgo.domain.formatPlanWalk
 import com.example.travelgo.domain.model.LatLng
-import com.example.travelgo.domain.routeNumbers
 import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.PlacePickerSheet
+import com.example.travelgo.ui.components.PlanCard
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.Spacing
 
@@ -362,10 +348,8 @@ fun RouteSearchScreen(
                         StatusMessageCard(
                             message = "Chưa có quyền vị trí. Chọn điểm đi bằng cách chạm bản đồ, chọn trạm, hoặc chọn địa điểm yêu thích.",
                             isError = true,
-                            primaryActionLabel = "Mở cài đặt",
-                            onPrimaryAction = onOpenSettings,
-                            secondaryActionLabel = "Chọn điểm đi",
-                            onSecondaryAction = { activePickerSlot = PointSlot.ORIGIN },
+                            actionLabel = "Mở cài đặt",
+                            onAction = onOpenSettings,
                             modifier = Modifier.testTag("route-search-error-location")
                         )
                     }
@@ -386,8 +370,8 @@ fun RouteSearchScreen(
                         StatusMessageCard(
                             message = "Điểm đi cách trạm gần nhất hơn 800 m trên mạng tuyến nền.",
                             isError = true,
-                            primaryActionLabel = "Chọn lại",
-                            onPrimaryAction = { activePickerSlot = PointSlot.ORIGIN },
+                            actionLabel = "Chọn lại",
+                            onAction = { activePickerSlot = PointSlot.ORIGIN },
                             modifier = Modifier.testTag("route-search-error-origin-too-far")
                         )
                     }
@@ -398,8 +382,8 @@ fun RouteSearchScreen(
                         StatusMessageCard(
                             message = "Điểm đến cách trạm gần nhất hơn 800 m trên mạng tuyến nền.",
                             isError = true,
-                            primaryActionLabel = "Chọn lại",
-                            onPrimaryAction = { activePickerSlot = PointSlot.DESTINATION },
+                            actionLabel = "Chọn lại",
+                            onAction = { activePickerSlot = PointSlot.DESTINATION },
                             modifier = Modifier.testTag("route-search-error-destination-too-far")
                         )
                     }
@@ -410,8 +394,8 @@ fun RouteSearchScreen(
                         StatusMessageCard(
                             message = "Chưa tính được đường đi bộ. Kiểm tra kết nối rồi thử lại.",
                             isError = true,
-                            primaryActionLabel = "Thử lại",
-                            onPrimaryAction = onSearch,
+                            actionLabel = "Thử lại",
+                            onAction = onSearch,
                             modifier = Modifier.testTag("route-search-error-walk-unavailable")
                         )
                     }
@@ -500,16 +484,13 @@ private fun PlacePointField(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusMessageCard(
     message: String,
     isError: Boolean,
     modifier: Modifier = Modifier,
-    primaryActionLabel: String? = null,
-    onPrimaryAction: (() -> Unit)? = null,
-    secondaryActionLabel: String? = null,
-    onSecondaryAction: (() -> Unit)? = null
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
 ) {
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer
@@ -535,154 +516,12 @@ private fun StatusMessageCard(
                 style = MaterialTheme.typography.bodyLarge,
                 color = textColor
             )
-            if (primaryActionLabel != null || secondaryActionLabel != null) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            if (actionLabel != null && onAction != null) {
+                OutlinedButton(
+                    onClick = onAction,
+                    modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
                 ) {
-                    if (primaryActionLabel != null && onPrimaryAction != null) {
-                        OutlinedButton(
-                            onClick = onPrimaryAction,
-                            modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
-                        ) {
-                            Text(primaryActionLabel)
-                        }
-                    }
-                    if (secondaryActionLabel != null && onSecondaryAction != null) {
-                        TextButton(
-                            onClick = onSecondaryAction,
-                            modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
-                        ) {
-                            Text(secondaryActionLabel)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PlanCard(
-    plan: Plan,
-    routeNumbersById: Map<Int, String>,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val routeNumbers = plan.routeNumbers(routeNumbersById)
-    val routeSummary = if (routeNumbers.isEmpty()) {
-        "Tuyến xe buýt"
-    } else {
-        "Tuyến ${routeNumbers.joinToString(" → ")}"
-    }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val border = if (selected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
-    val formattedFare = formatPlanFare(plan.fare)
-
-    Card(
-        onClick = onClick,
-        modifier = modifier.semantics { this.selected = selected },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        ),
-        border = border
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Text(
-                    text = routeSummary,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Phương án đang chọn",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = Spacing.xs)
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-            ) {
-                Text(
-                    text = formatPlanDuration(plan.totalSeconds),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor
-                )
-                Text(
-                    text = formatPlanTransfers(plan.transferCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                text = formatPlanWalk(plan.walkMeters),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            when (formattedFare) {
-                is FormattedPlanFare.Normal -> {
-                    Text(
-                        text = "Giá vé · ${formattedFare.text}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor
-                    )
-                }
-                is FormattedPlanFare.Missing -> {
-                    Text(
-                        text = formattedFare.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                is FormattedPlanFare.Conflict -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text(
-                            text = formattedFare.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(
-                                horizontal = Spacing.xs,
-                                vertical = Spacing.xxs
-                            )
-                        )
-                    }
+                    Text(actionLabel)
                 }
             }
         }

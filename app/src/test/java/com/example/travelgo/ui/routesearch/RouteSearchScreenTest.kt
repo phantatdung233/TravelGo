@@ -1,6 +1,7 @@
 package com.example.travelgo.ui.routesearch
 
 import android.os.Looper
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
@@ -386,6 +387,11 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithText("Tuyến 08 → 19").assertIsDisplayed()
         compose.onNodeWithText("≈ 15 phút (ước tính)").assertIsDisplayed()
         compose.onNodeWithText("Chưa có dữ liệu giá vé").assertIsDisplayed()
+        val listBounds = list.fetchSemanticsNode().boundsInRoot
+        val routeBounds = compose.onNodeWithText("Tuyến 08 → 19").fetchSemanticsNode().boundsInRoot
+        val durationBounds = compose.onNodeWithText("≈ 15 phút (ước tính)").fetchSemanticsNode().boundsInRoot
+        assertTrue(routeBounds.right <= listBounds.right)
+        assertTrue(durationBounds.right <= listBounds.right)
 
         compose.onNodeWithTag("plan-card-2").performClick()
         compose.onNodeWithTag("plan-card-2").assertIsSelected()
@@ -598,5 +604,87 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithText("Tìm đường").assertIsDisplayed()
         compose.onNodeWithTag("route-search-origin-field").assertIsDisplayed()
         compose.onNodeWithTag("route-search-destination-field").assertIsDisplayed()
+    }
+
+    @Test
+    fun retryAfterWalkUnavailableTransitionsToReady() {
+        var failNext = true
+        val planner = RoutePlanner { _, _ ->
+            if (failNext) PlanResult.WalkUnavailable else PlanResult.Ready(samplePlans().take(1))
+        }
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station))
+        vm.setDestination(PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station))
+        vm.search()
+        idleMain()
+
+        compose.setContent {
+            val state by vm.state.collectAsState()
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = state,
+                    onOriginSelected = vm::setOrigin,
+                    onDestinationSelected = vm::setDestination,
+                    onPickCurrentLocation = vm::pickCurrentLocation,
+                    onSwapPoints = vm::swapPoints,
+                    onRankingModeSelected = vm::setRankingMode,
+                    onSelectPlan = vm::selectPlan,
+                    onSearch = vm::search,
+                    onCancelSearch = vm::cancelSearch,
+                    onOpenSettings = {},
+                    onClearLocationNotice = vm::clearLocationNotice,
+                    onBack = {}
+                )
+            }
+        }
+
+        compose.onNodeWithText("Chưa tính được đường đi bộ. Kiểm tra kết nối rồi thử lại.")
+            .assertIsDisplayed()
+        failNext = false
+        compose.onNodeWithText("Thử lại").performClick()
+        idleMain()
+
+        compose.onNodeWithTag("route-search-list").performScrollToNode(hasTestTag("plan-card-0"))
+        compose.onNodeWithText("≈ 40 phút (ước tính)").assertIsDisplayed()
+    }
+
+    @Test
+    fun systemBackInMapPinPickerReturnsToRouteSearchWithoutPoppingRoute() {
+        var screenBackCalled = false
+        var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
+
+        compose.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = RouteSearchUiState(
+                        stations = sampleStations(),
+                        favorites = sampleFavorites()
+                    ),
+                    onOriginSelected = {},
+                    onDestinationSelected = {},
+                    onPickCurrentLocation = {},
+                    onSwapPoints = {},
+                    onRankingModeSelected = {},
+                    onSelectPlan = {},
+                    onSearch = {},
+                    onCancelSearch = {},
+                    onOpenSettings = {},
+                    onClearLocationNotice = {},
+                    onBack = { screenBackCalled = true },
+                    mapPinContent = { _, _, modifier -> Box(modifier = modifier) }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("route-search-origin-field").performClick()
+        compose.onNodeWithText("Chọn trên bản đồ").performClick()
+        compose.onNodeWithTag("map-pin-center").assertIsDisplayed()
+
+        compose.runOnIdle { backDispatcher!!.onBackPressed() }
+
+        assertTrue(!screenBackCalled)
+        compose.onNodeWithTag("route-search-origin-field").assertIsDisplayed()
     }
 }

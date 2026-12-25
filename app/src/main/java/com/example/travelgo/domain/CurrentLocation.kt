@@ -13,6 +13,7 @@ fun LocationFix.isFreshAt(
     nowMillis: Long,
     maxAgeMillis: Long = CURRENT_LOCATION_MAX_AGE_MS
 ): Boolean {
+    if (timestampMillis < 0L) return false
     val age = nowMillis - timestampMillis
     return age in 0..maxAgeMillis
 }
