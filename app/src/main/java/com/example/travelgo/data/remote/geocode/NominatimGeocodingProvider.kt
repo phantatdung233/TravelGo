@@ -1,0 +1,164 @@
+package com.example.travelgo.data.remote.geocode
+
+import android.util.Log
+import com.example.travelgo.domain.GEOCODE_MAX_RESULTS
+import com.example.travelgo.domain.GEOCODE_MIN_QUERY_LENGTH
+import com.example.travelgo.domain.GeocodeErrorKind
+import com.example.travelgo.domain.GeocodePlace
+import com.example.travelgo.domain.GeocodeRateLimiter
+import com.example.travelgo.domain.GeocodeResult
+import com.example.travelgo.domain.GeocodingProvider
+import com.example.travelgo.domain.HCMC_VIEWBOX
+import com.example.travelgo.domain.isWithinHcmcServiceArea
+import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.splitDisplayName
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+
+@Serializable
+data class NominatimPlaceDto(
+    @SerialName("display_name")
+    val displayName: String? = null,
+    val lat: String? = null,
+    val lon: String? = null,
+    val type: String? = null
+)
+
+/**
+ * Adapter gọi dịch vụ Nominatim công cộng (`GET /search`) theo `ADR-0006`:
+ * - Mọi lượt gọi mạng đi qua [GeocodeRateLimiter] toàn cục (`1 yêu cầu/giây`).
+ * - Gửi header `User-Agent` định danh ứng dụng và `Accept: application/json`.
+ * - Không tự retry khi gặp mã `429` hoặc `5xx`.
+ */
+class NominatimGeocodingProvider(
+    private val rateLimiter: GeocodeRateLimiter,
+    private val client: OkHttpClient = defaultClient(),
+    private val baseUrl: String = DEFAULT_BASE_URL,
+    private val userAgent: String = DEFAULT_USER_AGENT,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val logger: (String) -> Unit = { message -> Log.w(TAG, message) }
+) : GeocodingProvider {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun search(query: String, near: LatLng?): GeocodeResult {
+        val trimmed = query.trim()
+        if (trimmed.length < GEOCODE_MIN_QUERY_LENGTH) return GeocodeResult.Empty
+
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("search")
+            .addQueryParameter("q", trimmed)
+            .addQueryParameter("format", "jsonv2")
+            .addQueryParameter("limit", GEOCODE_MAX_RESULTS.toString())
+            .addQueryParameter("accept-language", "vi")
+            .addQueryParameter("viewbox", HCMC_VIEWBOX)
+            .addQueryParameter("bounded", "0")
+            .build()
+
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        return withContext(ioDispatcher) {
+            rateLimiter.acquire()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val rawBody = response.body.string()
+                    when (response.code) {
+                        in 200..299 -> parseSuccess(rawBody)
+                        429 -> {
+                            logger("Nominatim HTTP 429 (no retry)")
+                            GeocodeResult.Error(GeocodeErrorKind.Server)
+                        }
+                        else -> {
+                            logger("Nominatim HTTP ${response.code}")
+                            GeocodeResult.Error(GeocodeErrorKind.Server)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SocketTimeoutException) {
+                GeocodeResult.Error(GeocodeErrorKind.Timeout)
+            } catch (_: InterruptedIOException) {
+                GeocodeResult.Error(GeocodeErrorKind.Timeout)
+            } catch (e: IOException) {
+                logger("Nominatim network error: ${e.javaClass.simpleName}")
+                GeocodeResult.Error(GeocodeErrorKind.Network)
+            }
+        }
+    }
+
+    private fun parseSuccess(rawBody: String): GeocodeResult {
+        val rawItems = try {
+            json.decodeFromString<List<NominatimPlaceDto>>(rawBody)
+        } catch (_: SerializationException) {
+            logger("Nominatim malformed JSON response")
+            return GeocodeResult.Error(GeocodeErrorKind.Server)
+        } catch (_: IllegalArgumentException) {
+            logger("Nominatim invalid JSON response")
+            return GeocodeResult.Error(GeocodeErrorKind.Server)
+        }
+
+        if (rawItems.isEmpty()) return GeocodeResult.Empty
+
+        val parsed = rawItems.mapNotNull { dto ->
+            val displayName = dto.displayName?.trim().orEmpty()
+            val lat = dto.lat?.toDoubleOrNull()
+            val lon = dto.lon?.toDoubleOrNull()
+            if (displayName.isEmpty() || lat == null || lon == null ||
+                !lat.isFinite() || !lon.isFinite() ||
+                lat !in -90.0..90.0 || lon !in -180.0..180.0
+            ) {
+                null
+            } else {
+                val location = LatLng(lat, lon)
+                val (shortName, secondary) = splitDisplayName(displayName)
+                GeocodePlace(
+                    shortName = shortName.ifBlank { displayName },
+                    fullAddress = displayName,
+                    secondaryAddress = secondary,
+                    location = location,
+                    type = dto.type.orEmpty(),
+                    outOfServiceArea = !isWithinHcmcServiceArea(location)
+                )
+            }
+        }.take(GEOCODE_MAX_RESULTS)
+
+        return if (parsed.isEmpty()) {
+            logger("Nominatim returned non-empty array without valid coordinates")
+            GeocodeResult.Error(GeocodeErrorKind.Server)
+        } else {
+            GeocodeResult.Ok(items = parsed, fromCache = false)
+        }
+    }
+
+    companion object {
+        const val TAG = "NominatimGeocode"
+        const val DEFAULT_BASE_URL = "https://nominatim.openstreetmap.org"
+        const val DEFAULT_USER_AGENT = "TravelGo/1.0 (android; contact travelgo-team@github.com)"
+
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+}

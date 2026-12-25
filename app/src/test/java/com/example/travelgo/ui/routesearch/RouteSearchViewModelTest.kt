@@ -618,4 +618,24 @@ class RouteSearchViewModelTest {
         assertTrue(vm.state.value.selectedPlanOverlay.polylines.isEmpty())
         assertEquals(2, vm.state.value.selectedPlanOverlay.markers.size)
     }
+
+    @Test
+    fun initialDestinationPointPrefillsAddressDestination() {
+        val addressDest = PlacePoint("Chợ Bến Thành", 10.7725, 106.6980, PlaceSource.Address)
+        val planner = FakePlanner { _, _ -> PlanResult.NoRoute }
+        val vm = RouteSearchViewModel(
+            dataRepository = FakeDataRepository(sampleBaseline()),
+            favoritesRepository = FakeFavoritesRepository(),
+            locationProvider = FakeLocationProvider(permission = false),
+            plannerFactory = { planner },
+            initialDestinationPoint = addressDest,
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+
+        assertEquals(addressDest, vm.state.value.destination)
+        assertEquals(PlaceSource.Address, vm.state.value.destination?.source)
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+        assertEquals(0, planner.calls)
+    }
 }

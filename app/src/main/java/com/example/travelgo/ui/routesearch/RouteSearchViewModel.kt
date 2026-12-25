@@ -90,6 +90,7 @@ class RouteSearchViewModel(
     private val plannerFactory: (BaselineData) -> RoutePlanner,
     private val initialFromId: Long? = null,
     private val initialToId: Long? = null,
+    private val initialDestinationPoint: PlacePoint? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val clockMillis: () -> Long = { SystemClock.elapsedRealtime() },
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -203,17 +204,27 @@ class RouteSearchViewModel(
                     search()
                 }
             }
-        } else if (locationProvider.hasPermission()) {
-            val lastKnown = locationProvider.lastKnownLocation()
-            if (lastKnown != null && lastKnown.isFreshAt(clockMillis())) {
-                val point = lastKnown.point.toCurrentLocationPoint()
-                savePoint(KEY_ORIGIN_PREFIX, point)
-                mutableState.update {
-                    withPresentation(
-                        it.copy(
-                            origin = point,
-                            currentLocation = lastKnown.point
-                        )
+        } else {
+            val freshOrigin = if (locationProvider.hasPermission()) {
+                val lastKnown = locationProvider.lastKnownLocation()
+                if (lastKnown != null && lastKnown.isFreshAt(clockMillis())) {
+                    lastKnown.point
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            val originPoint = freshOrigin?.toCurrentLocationPoint()
+            val destinationPoint = initialDestinationPoint
+            if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
+            if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
+            if (originPoint != null || destinationPoint != null) {
+                updateWithPresentation { current ->
+                    current.copy(
+                        origin = originPoint ?: current.origin,
+                        destination = destinationPoint ?: current.destination,
+                        currentLocation = freshOrigin ?: current.currentLocation
                     )
                 }
             }

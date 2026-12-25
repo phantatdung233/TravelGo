@@ -24,14 +24,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.domain.JourneyPlanner
 import com.example.travelgo.domain.LocationPermissionState
+import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.resolveLocationPermission
 import com.example.travelgo.ui.map.hasLocationPermission
+import com.example.travelgo.ui.placesearch.PlaceSearchViewModel
 
 @Composable
 fun RouteSearchRoute(
     initialFromId: Long?,
     initialToId: Long?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialDestinationPoint: PlacePoint? = null
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -46,12 +49,19 @@ fun RouteSearchRoute(
                     plannerFactory = { data -> JourneyPlanner(data, app.walkRouteProvider) },
                     initialFromId = initialFromId,
                     initialToId = initialToId,
+                    initialDestinationPoint = initialDestinationPoint,
                     savedStateHandle = createSavedStateHandle()
                 )
             }
         }
     )
+    val placeSearchModel: PlaceSearchViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { PlaceSearchViewModel(app.geocodingProvider) }
+        }
+    )
     val state by model.state.collectAsState()
+    val placeSearchState by placeSearchModel.state.collectAsState()
     val preferences = remember(context) {
         context.getSharedPreferences("map-permission", Context.MODE_PRIVATE)
     }
@@ -129,6 +139,10 @@ fun RouteSearchRoute(
         onClearLocationNotice = model::clearLocationNotice,
         onBack = onBack,
         onOpenPlanDetail = model::openPlanDetail,
-        onClosePlanDetail = model::closePlanDetail
+        onClosePlanDetail = model::closePlanDetail,
+        placeSearchState = placeSearchState,
+        onPlaceSearchQueryChange = placeSearchModel::updateQuery,
+        onPlaceSearchSubmit = { placeSearchModel.submitSearch(state.currentLocation) },
+        onPlaceSearchReset = { placeSearchModel.reset() }
     )
 }

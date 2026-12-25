@@ -8,20 +8,24 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.travelgo.data.local.favorites.FavoritePlaceDao
 import com.example.travelgo.data.local.favorites.FavoritePlaceEntity
+import com.example.travelgo.data.local.geocode.GeocodeCacheDao
+import com.example.travelgo.data.local.geocode.GeocodeCacheEntity
 import com.example.travelgo.data.local.walk.WalkRouteCacheDao
 import com.example.travelgo.data.local.walk.WalkRouteCacheEntity
 
 @Database(
     entities = [
         FavoritePlaceEntity::class,
-        WalkRouteCacheEntity::class
+        WalkRouteCacheEntity::class,
+        GeocodeCacheEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class TravelGoDatabase : RoomDatabase() {
     abstract fun favoritePlaceDao(): FavoritePlaceDao
     abstract fun walkRouteCacheDao(): WalkRouteCacheDao
+    abstract fun geocodeCacheDao(): GeocodeCacheDao
 
     companion object {
         private const val DATABASE_NAME = "travelgo.db"
@@ -57,6 +61,22 @@ abstract class TravelGoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `geocode_cache` (
+                        `cacheKey` TEXT NOT NULL,
+                        `queryText` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `retrievedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`cacheKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: TravelGoDatabase? = null
 
@@ -67,7 +87,7 @@ abstract class TravelGoDatabase : RoomDatabase() {
                     TravelGoDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

@@ -14,9 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.travelgo.TravelGoApplication
+import com.example.travelgo.domain.PlacePoint
+import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.ui.favorites.FavoritesScreen
 import com.example.travelgo.ui.favorites.FavoritesViewModel
 import com.example.travelgo.ui.favorites.ReservedLabelConflictDialog
@@ -47,6 +51,8 @@ import com.example.travelgo.ui.map.MapRoute
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.DataVersionViewModel
 import com.example.travelgo.ui.more.MoreScreen
+import com.example.travelgo.ui.placesearch.PlaceSearchSheet
+import com.example.travelgo.ui.placesearch.PlaceSearchViewModel
 import com.example.travelgo.ui.routes.RouteDetailScreen
 import com.example.travelgo.ui.routes.RouteDetailViewModel
 import com.example.travelgo.ui.routes.RoutesScreen
@@ -155,6 +161,14 @@ fun TravelGoNavHost(
         }
     )
     val favoritesState by favoritesModel.state.collectAsState()
+    val placeSearchModel: PlaceSearchViewModel = viewModel(
+        viewModelStoreOwner = sharedOwner,
+        factory = viewModelFactory {
+            initializer { PlaceSearchViewModel(app.geocodingProvider) }
+        }
+    )
+    val placeSearchState by placeSearchModel.state.collectAsState()
+    var showHomePlaceSearch by rememberSaveable { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<SaveFavoriteRequest?>(null) }
 
     NavHost(
@@ -184,10 +198,9 @@ fun TravelGoNavHost(
                         onUseFavoriteAsDestination = { placeId ->
                             navController.navigate("routeSearch?to=$placeId")
                         },
-                        onFindAddress = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Tính năng tìm địa chỉ sẽ được mở ở bước tiếp theo.")
-                            }
+                        onFindAddress = { query ->
+                            placeSearchModel.reset(initialQuery = query)
+                            showHomePlaceSearch = true
                         }
                     )
                     TopLevelDestination.MORE -> MoreScreen(
@@ -277,17 +290,34 @@ fun TravelGoNavHost(
             )
         }
         composable(
-            route = "routeSearch?from={from}&to={to}",
+            route = "routeSearch?from={from}&to={to}&destName={destName}&destLat={destLat}&destLng={destLng}",
             arguments = listOf(
                 navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("to") { type = NavType.StringType; nullable = true; defaultValue = null }
+                navArgument("to") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("destName") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("destLat") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("destLng") { type = NavType.StringType; nullable = true; defaultValue = null }
             )
         ) { entry ->
             val fromId = entry.arguments?.getString("from")?.toLongOrNull()
             val toId = entry.arguments?.getString("to")?.toLongOrNull()
+            val destName = entry.arguments?.getString("destName")
+            val destLat = entry.arguments?.getString("destLat")?.toDoubleOrNull()
+            val destLng = entry.arguments?.getString("destLng")?.toDoubleOrNull()
+            val initialDestinationPoint = if (!destName.isNullOrBlank() && destLat != null && destLng != null) {
+                PlacePoint(
+                    name = destName,
+                    lat = destLat,
+                    lng = destLng,
+                    source = PlaceSource.Address
+                )
+            } else {
+                null
+            }
             RouteSearchRoute(
                 initialFromId = fromId,
                 initialToId = toId,
+                initialDestinationPoint = initialDestinationPoint,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -330,7 +360,20 @@ fun TravelGoNavHost(
 
     // Hiển thị hộp thoại xác nhận chuyển nhãn dành riêng khi lưu từ Bản đồ hoặc Chi tiết trạm
     val onFavoritesScreen = navController.currentBackStackEntryAsState().value?.destination?.route == "favorites"
-    if (!onFavoritesScreen) {
+    if (showHomePlaceSearch && pendingSave == null) {
+        PlaceSearchSheet(
+            state = placeSearchState,
+            onQueryChange = placeSearchModel::updateQuery,
+            onSearch = { placeSearchModel.submitSearch() },
+            onSelect = { point ->
+                showHomePlaceSearch = false
+                navController.navigate(
+                    "routeSearch?destName=${Uri.encode(point.name)}&destLat=${point.lat}&destLng=${point.lng}"
+                )
+            },
+            onDismiss = { showHomePlaceSearch = false }
+        )
+    } else if (!onFavoritesScreen) {
         favoritesState.pendingConflict?.let { conflict ->
             ReservedLabelConflictDialog(
                 conflict = conflict,

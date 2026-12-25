@@ -36,6 +36,7 @@ import com.example.travelgo.domain.CurrentLocationProvider
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.GeocodePlace
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.Leg
 import com.example.travelgo.domain.LocationFix
@@ -63,6 +64,8 @@ import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.home.HomeScreen
 import com.example.travelgo.ui.home.HomeUiState
 import com.example.travelgo.ui.navigation.MainScaffold
+import com.example.travelgo.ui.placesearch.PlaceSearchStatus
+import com.example.travelgo.ui.placesearch.PlaceSearchUiState
 import com.example.travelgo.ui.theme.TravelGoTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -797,5 +800,61 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
         compose.onNodeWithTag("plan-detail-close").performClick()
         compose.onNodeWithTag("plan-detail-list").assertDoesNotExist()
+    }
+
+    @Test
+    fun pickingAddressFromPlacePickerOpensPlaceSearchSheetAndAssignsAddressPoint() {
+        val addressPlace = GeocodePlace(
+            shortName = "Đại học Bách Khoa",
+            fullAddress = "268 Lý Thường Kiệt, Quận 10, TP.HCM",
+            secondaryAddress = "Quận 10, TP.HCM",
+            location = LatLng(10.7721, 106.6579),
+            type = "university",
+            outOfServiceArea = false
+        )
+        var state by mutableStateOf(
+            RouteSearchUiState(
+                favorites = sampleFavorites(),
+                stations = sampleStations()
+            )
+        )
+        var searchState by mutableStateOf(
+            PlaceSearchUiState(
+                query = "bach khoa",
+                status = PlaceSearchStatus.Success(listOf(addressPlace))
+            )
+        )
+
+        compose.setContent {
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = state,
+                    onOriginSelected = { state = state.copy(origin = it) },
+                    onDestinationSelected = { state = state.copy(destination = it) },
+                    onPickCurrentLocation = {},
+                    onSwapPoints = {},
+                    onRankingModeSelected = {},
+                    onSelectPlan = {},
+                    onSearch = {},
+                    onCancelSearch = {},
+                    onOpenSettings = {},
+                    onClearLocationNotice = {},
+                    onBack = {},
+                    placeSearchState = searchState,
+                    onPlaceSearchQueryChange = { searchState = searchState.copy(query = it) },
+                    onPlaceSearchSubmit = {},
+                    onPlaceSearchReset = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("route-search-destination-field").performClick()
+        compose.onNodeWithText("Địa chỉ").performClick()
+        compose.onNodeWithTag("place-search-results").assertIsDisplayed()
+        compose.onNodeWithTag("place-picker-favorites").assertDoesNotExist()
+        compose.onNodeWithTag("place-search-result-0").performClick()
+
+        assertEquals(PlaceSource.Address, state.destination?.source)
+        assertEquals("Đại học Bách Khoa", state.destination?.name)
     }
 }

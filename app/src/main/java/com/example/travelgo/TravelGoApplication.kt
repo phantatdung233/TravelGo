@@ -1,15 +1,19 @@
 package com.example.travelgo
 
 import android.app.Application
+import com.example.travelgo.data.geocode.CachingGeocodingProvider
 import com.example.travelgo.data.location.AndroidCurrentLocationProvider
 import com.example.travelgo.data.local.TravelGoDatabase
 import com.example.travelgo.data.local.favorites.RoomFavoritesRepository
+import com.example.travelgo.data.remote.geocode.NominatimGeocodingProvider
 import com.example.travelgo.data.remote.walk.RemoteWalkRouteProvider
 import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.data.walk.CachingWalkRouteProvider
 import com.example.travelgo.domain.CurrentLocationProvider
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.GeocodeRateLimiter
+import com.example.travelgo.domain.GeocodingProvider
 import com.example.travelgo.domain.WalkRouteProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +29,14 @@ class TravelGoApplication : Application() {
     }
     val currentLocationProvider: CurrentLocationProvider by lazy {
         AndroidCurrentLocationProvider(this)
+    }
+    val geocodeRateLimiter: GeocodeRateLimiter by lazy { GeocodeRateLimiter() }
+    val geocodingProvider: GeocodingProvider by lazy {
+        CachingGeocodingProvider(
+            cacheDao = database.geocodeCacheDao(),
+            remote = NominatimGeocodingProvider(rateLimiter = geocodeRateLimiter),
+            cleanupScope = appScope
+        )
     }
     val walkRouteProvider: WalkRouteProvider by lazy {
         CachingWalkRouteProvider(

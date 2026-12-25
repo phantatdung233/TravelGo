@@ -82,6 +82,8 @@ import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.PlacePickerSheet
 import com.example.travelgo.ui.components.PlanCard
 import com.example.travelgo.ui.components.TravelGoMap
+import com.example.travelgo.ui.placesearch.PlaceSearchSheet
+import com.example.travelgo.ui.placesearch.PlaceSearchUiState
 import com.example.travelgo.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -106,6 +108,10 @@ fun RouteSearchScreen(
     onOpenPlanDetail: (Int) -> Unit = {},
     onClosePlanDetail: () -> Unit = {},
     onRequestLocationPermission: (() -> Unit)? = null,
+    placeSearchState: PlaceSearchUiState = PlaceSearchUiState(),
+    onPlaceSearchQueryChange: (String) -> Unit = {},
+    onPlaceSearchSubmit: () -> Unit = {},
+    onPlaceSearchReset: () -> Unit = {},
     planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null,
     mapPinContent: @Composable (
         center: LatLng,
@@ -123,6 +129,7 @@ fun RouteSearchScreen(
     }
 ) {
     var activePickerSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
+    var addressSearchSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
     var mapPinSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -519,7 +526,27 @@ fun RouteSearchScreen(
             onPickCurrentLocation = {
                 activePickerSlot = null
                 onPickCurrentLocation(pickerSlot)
+            },
+            onSearchAddress = {
+                activePickerSlot = null
+                onPlaceSearchReset()
+                addressSearchSlot = pickerSlot
             }
+        )
+    } else if (addressSearchSlot != null) {
+        val targetSlot = addressSearchSlot!!
+        PlaceSearchSheet(
+            state = placeSearchState,
+            onQueryChange = onPlaceSearchQueryChange,
+            onSearch = onPlaceSearchSubmit,
+            onSelect = { picked ->
+                when (targetSlot) {
+                    PointSlot.ORIGIN -> onOriginSelected(picked)
+                    PointSlot.DESTINATION -> onDestinationSelected(picked)
+                }
+                addressSearchSlot = null
+            },
+            onDismiss = { addressSearchSlot = null }
         )
     } else if (state.isPlanDetailOpen && state.selectedPlanTimeline != null) {
         PlanDetailSheet(

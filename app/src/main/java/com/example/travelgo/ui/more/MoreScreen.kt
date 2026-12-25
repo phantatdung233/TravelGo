@@ -30,7 +30,9 @@ fun MoreScreen(
         }
         item {
             ListItem(headlineContent = { Text("Giới thiệu TravelGo") },
-                modifier = Modifier.clickable { information = "Ứng dụng tra cứu giao thông công cộng TravelGo." })
+                modifier = Modifier.clickable {
+                    information = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
+                })
             HorizontalDivider()
         }
         item {
