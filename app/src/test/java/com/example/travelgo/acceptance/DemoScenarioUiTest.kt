@@ -24,24 +24,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.travelgo.TravelGoApplication
-import com.example.travelgo.domain.CurrentLocationProvider
-import com.example.travelgo.domain.DataRepository
-import com.example.travelgo.domain.FavoritePlace
-import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.HOME_LABEL
-import com.example.travelgo.domain.JourneyPlanner
-import com.example.travelgo.domain.LocationFix
-import com.example.travelgo.domain.LocationResult
-import com.example.travelgo.domain.PlacePoint
-import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.ui.navigation.MainScaffold
 import com.example.travelgo.ui.routesearch.RouteSearchScreen
+import com.example.travelgo.ui.routesearch.RouteSearchStatus
 import com.example.travelgo.ui.routesearch.RouteSearchViewModel
 import com.example.travelgo.ui.theme.TravelGoTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -107,15 +96,16 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         }
 
         try {
-            val durations = LongArray(2)
+            val navPassMs = LongArray(2)
             repeat(2) { pass ->
-                durations[pass] = measureTimeMillis {
+                navPassMs[pass] = measureTimeMillis {
                     runSteps1To3And6(pass)
                 }
             }
 
-            val directVm = buildRouteSearchVm(baseline, fixture.walkModel.distanceFactor)
-            val transferVm = buildRouteSearchVm(baseline, fixture.walkModel.distanceFactor)
+            val directVm = buildAcceptanceRouteSearchViewModel(baseline, fixture.walkModel.distanceFactor)
+            val transferVm = buildAcceptanceRouteSearchViewModel(baseline, fixture.walkModel.distanceFactor)
+            shadowOf(Looper.getMainLooper()).idle()
             val routePassMs = LongArray(2)
             repeat(2) { pass ->
                 routePassMs[pass] = measureTimeMillis {
@@ -125,10 +115,10 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
 
             println(
                 "DEMO_RUN fontScale=$fontScaleLabel " +
-                    "navPass1=${durations[0]}ms navPass2=${durations[1]}ms " +
+                    "navPass1=${navPassMs[0]}ms navPass2=${navPassMs[1]}ms " +
                     "routingPass1=${routePassMs[0]}ms routingPass2=${routePassMs[1]}ms"
             )
-            assertTrue(durations.all { it >= 0L })
+            assertTrue(navPassMs.all { it >= 0L })
             assertTrue(routePassMs.all { it >= 0L })
         } finally {
             runBlocking {
@@ -205,18 +195,18 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         acc13: AcceptanceCase
     ) {
         // Bước 4: Tìm đường đi thẳng (ACC-01).
-        directVm.setOrigin(PlacePoint(acc01.origin.name, acc01.origin.lat, acc01.origin.lng, PlaceSource.MapPin))
-        directVm.setDestination(PlacePoint(acc01.destination.name, acc01.destination.lat, acc01.destination.lng, PlaceSource.MapPin))
+        directVm.setOrigin(acc01.origin.toPlacePoint())
+        directVm.setDestination(acc01.destination.toPlacePoint())
         directVm.search()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(directVm.state.value.status is com.example.travelgo.ui.routesearch.RouteSearchStatus.Ready)
+        assertTrue(directVm.state.value.status is RouteSearchStatus.Ready)
 
         // Bước 5: Tìm đường 1 lần chuyển tuyến (ACC-13).
-        transferVm.setOrigin(PlacePoint(acc13.origin.name, acc13.origin.lat, acc13.origin.lng, PlaceSource.MapPin))
-        transferVm.setDestination(PlacePoint(acc13.destination.name, acc13.destination.lat, acc13.destination.lng, PlaceSource.MapPin))
+        transferVm.setOrigin(acc13.origin.toPlacePoint())
+        transferVm.setDestination(acc13.destination.toPlacePoint())
         transferVm.search()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(transferVm.state.value.status is com.example.travelgo.ui.routesearch.RouteSearchStatus.Ready)
+        assertTrue(transferVm.state.value.status is RouteSearchStatus.Ready)
     }
 
     @Test
@@ -225,7 +215,8 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         val fixture = loadAcceptanceFixture()
         val acc01 = fixture.cases.single { it.id == "ACC-01" }
         val acc13 = fixture.cases.single { it.id == "ACC-13" }
-        val vm = buildRouteSearchVm(baseline, fixture.walkModel.distanceFactor)
+        val vm = buildAcceptanceRouteSearchViewModel(baseline, fixture.walkModel.distanceFactor)
+        shadowOf(Looper.getMainLooper()).idle()
 
         compose.setContent {
             val state by vm.state.collectAsState()
@@ -250,69 +241,30 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             }
         }
 
-        // Bước 4 UI: đi thẳng ACC-01 -> PlanCard + PlanDetailSheet
-        compose.runOnIdle {
-            vm.setOrigin(PlacePoint(acc01.origin.name, acc01.origin.lat, acc01.origin.lng, PlaceSource.MapPin))
-            vm.setDestination(PlacePoint(acc01.destination.name, acc01.destination.lat, acc01.destination.lng, PlaceSource.MapPin))
-            vm.search()
-        }
-        compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodesWithTag("plan-card-0").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("route-search-list").performScrollToNode(hasText("Xem chi tiết", substring = true))
-        compose.onNodeWithTag("plan-card-detail-0").performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Chi tiết phương án").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
+        assertPlanCardAndDetailSheet(vm, acc01, "Xem chi tiết")
         compose.runOnIdle { vm.closePlanDetail() }
-
-        // Bước 5 UI: 1 lần chuyển tuyến ACC-13 -> PlanCard + PlanDetailSheet
-        compose.runOnIdle {
-            vm.setOrigin(PlacePoint(acc13.origin.name, acc13.origin.lat, acc13.origin.lng, PlaceSource.MapPin))
-            vm.setDestination(PlacePoint(acc13.destination.name, acc13.destination.lat, acc13.destination.lng, PlaceSource.MapPin))
-            vm.search()
-        }
-        compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodesWithTag("plan-card-0").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("route-search-list").performScrollToNode(hasText("1 lần chuyển tuyến", substring = true))
-        compose.onNodeWithTag("plan-card-detail-0").performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Chi tiết phương án").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
+        assertPlanCardAndDetailSheet(vm, acc13, "1 lần chuyển tuyến")
     }
 
-    private fun buildRouteSearchVm(
-        baseline: com.example.travelgo.domain.model.BaselineData,
-        distanceFactor: Double
-    ): RouteSearchViewModel {
-        val vm = RouteSearchViewModel(
-            dataRepository = object : DataRepository {
-                override suspend fun loadBaseline() = baseline
-            },
-            favoritesRepository = object : FavoritesRepository {
-                private val flow = MutableStateFlow<List<FavoritePlace>>(emptyList())
-                override fun observeAll(): Flow<List<FavoritePlace>> = flow
-                override suspend fun getAll(): List<FavoritePlace> = emptyList()
-                override suspend fun getById(id: Long): FavoritePlace? = null
-                override suspend fun save(name: String, defaultName: String, label: String?, group: String?, lat: Double, lng: Double) = 0L
-                override suspend fun update(place: FavoritePlace) = Unit
-                override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
-                override suspend fun delete(id: Long) = Unit
-            },
-            locationProvider = object : CurrentLocationProvider {
-                override fun hasPermission() = false
-                override fun lastKnownLocation(): LocationFix? = null
-                override suspend fun requestFreshLocation() = LocationResult.PermissionDenied
-            },
-            plannerFactory = { data ->
-                JourneyPlanner(data, deterministicAcceptanceWalkProvider(distanceFactor))
-            },
-            computeDispatcher = Dispatchers.Unconfined
-        )
-        shadowOf(Looper.getMainLooper()).idle()
-        return vm
+    private fun assertPlanCardAndDetailSheet(
+        vm: RouteSearchViewModel,
+        testCase: AcceptanceCase,
+        expectedTextSubstring: String
+    ) {
+        compose.runOnIdle {
+            vm.setOrigin(testCase.origin.toPlacePoint())
+            vm.setDestination(testCase.destination.toPlacePoint())
+            vm.search()
+        }
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("plan-card-0").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("route-search-list")
+            .performScrollToNode(hasText(expectedTextSubstring, substring = true))
+        compose.onNodeWithTag("plan-card-detail-0").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Chi tiết phương án").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
     }
 }

@@ -12,18 +12,11 @@ import com.example.travelgo.data.update.BaselineDataUpdater
 import com.example.travelgo.data.update.DataUpdateRemoteSource
 import com.example.travelgo.data.walk.CachingWalkRouteProvider
 import com.example.travelgo.domain.ActiveDataSource
-import com.example.travelgo.domain.CurrentLocationProvider
-import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.DataUpdateFailureReason
 import com.example.travelgo.domain.DataUpdateResult
-import com.example.travelgo.domain.FavoritePlace
-import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.JourneyPlanner
 import com.example.travelgo.domain.Leg
-import com.example.travelgo.domain.LocationFix
 import com.example.travelgo.domain.LocationPermissionState
-import com.example.travelgo.domain.LocationResult
-import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.PlanResult
 import com.example.travelgo.domain.RemoteDatasetMetadata
@@ -31,15 +24,10 @@ import com.example.travelgo.domain.WalkErrorKind
 import com.example.travelgo.domain.WalkResult
 import com.example.travelgo.domain.WalkRouteProvider
 import com.example.travelgo.domain.WalkSource
-import com.example.travelgo.domain.haversineMeters
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.routesearch.PointSlot
 import com.example.travelgo.ui.routesearch.RouteSearchStatus
-import com.example.travelgo.ui.routesearch.RouteSearchViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,9 +78,6 @@ class AcceptanceServiceScenariosTest {
 
     private fun caseById(id: String): AcceptanceCase = fixture.cases.single { it.id == id }
 
-    private fun AcceptancePoint.toPlacePoint(source: PlaceSource = PlaceSource.MapPin) =
-        PlacePoint(name = name, lat = lat, lng = lng, source = source)
-
     @Test
     fun scenario1_offlineWithEmptyCacheReturnsWalkUnavailable() = runBlocking {
         val acc01 = caseById("ACC-01")
@@ -112,19 +97,17 @@ class AcceptanceServiceScenariosTest {
     @Test
     fun scenario2_offlineWithWarmCacheStillReturnsReadyPlans() = runBlocking {
         val acc01 = caseById("ACC-01")
+        val expectedRouteIds = acc01.acceptableRoutes
+            .flatMap { option -> option.legs.map { it.routeId } }
+            .toSet()
         val dao = database.walkRouteCacheDao()
+        val baseWalk = deterministicAcceptanceWalkProvider(fixture.walkModel.distanceFactor)
         val onlineSuccessCalls = AtomicInteger(0)
         val onlineRemote = object : WalkRouteProvider {
             override suspend fun route(from: LatLng, to: LatLng): WalkResult {
                 onlineSuccessCalls.incrementAndGet()
-                val meters = haversineMeters(from, to) * fixture.walkModel.distanceFactor
-                return WalkResult.Ok(
-                    geometry = listOf(from, to),
-                    distanceMeters = meters,
-                    durationSeconds = (meters / 1.25).roundToInt(),
-                    source = WalkSource.Network,
-                    retrievedAt = System.currentTimeMillis()
-                )
+                val ok = baseWalk.route(from, to) as WalkResult.Ok
+                return ok.copy(source = WalkSource.Network, retrievedAt = System.currentTimeMillis())
             }
         }
         val warmPlanner = JourneyPlanner(baseline, CachingWalkRouteProvider(dao, onlineRemote))
@@ -133,47 +116,21 @@ class AcceptanceServiceScenariosTest {
         assertTrue(onlineSuccessCalls.get() > 0)
         assertTrue(dao.getAll().isNotEmpty())
 
-        val offlineCalls = AtomicInteger(0)
         val offlineRemote = object : WalkRouteProvider {
-            override suspend fun route(from: LatLng, to: LatLng): WalkResult {
-                offlineCalls.incrementAndGet()
-                return WalkResult.Error(WalkErrorKind.Network)
-            }
+            override suspend fun route(from: LatLng, to: LatLng) =
+                WalkResult.Error(WalkErrorKind.Network)
         }
         val offlinePlanner = JourneyPlanner(baseline, CachingWalkRouteProvider(dao, offlineRemote))
         val offlineResult = offlinePlanner.plan(acc01.origin.toPlacePoint(), acc01.destination.toPlacePoint())
         assertTrue("Expected Ready from warm cache while offline, got $offlineResult", offlineResult is PlanResult.Ready)
         val firstRide = (offlineResult as PlanResult.Ready).plans.first().legs.filterIsInstance<Leg.Ride>().single()
-        assertTrue(firstRide.routeId in setOf(1, 76))
+        assertTrue(firstRide.routeId in expectedRouteIds)
     }
 
     @Test
     fun scenario3_deniedLocationPermissionStillAllowsManualRouteSearch() {
         val acc01 = caseById("ACC-01")
-        val vm = RouteSearchViewModel(
-            dataRepository = object : DataRepository {
-                override suspend fun loadBaseline() = baseline
-            },
-            favoritesRepository = object : FavoritesRepository {
-                private val flow = MutableStateFlow<List<FavoritePlace>>(emptyList())
-                override fun observeAll(): Flow<List<FavoritePlace>> = flow
-                override suspend fun getAll(): List<FavoritePlace> = emptyList()
-                override suspend fun getById(id: Long): FavoritePlace? = null
-                override suspend fun save(name: String, defaultName: String, label: String?, group: String?, lat: Double, lng: Double) = 0L
-                override suspend fun update(place: FavoritePlace) = Unit
-                override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
-                override suspend fun delete(id: Long) = Unit
-            },
-            locationProvider = object : CurrentLocationProvider {
-                override fun hasPermission() = false
-                override fun lastKnownLocation(): LocationFix? = null
-                override suspend fun requestFreshLocation() = LocationResult.PermissionDenied
-            },
-            plannerFactory = { data ->
-                JourneyPlanner(data, deterministicAcceptanceWalkProvider(fixture.walkModel.distanceFactor))
-            },
-            computeDispatcher = Dispatchers.Unconfined
-        )
+        val vm = buildAcceptanceRouteSearchViewModel(baseline, fixture.walkModel.distanceFactor)
         shadowOf(Looper.getMainLooper()).idle()
 
         vm.onLocationPermissionResult(LocationPermissionState.Denied, PointSlot.ORIGIN)

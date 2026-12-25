@@ -24,7 +24,7 @@ Tài liệu này tổng hợp kết quả kiểm chứng **20/20 ca chính thứ
 | Tình huống 2 — Mất mạng khi cache đã ấm | `AcceptanceServiceScenariosTest.scenario2_*` | **PASS** (trả `Ready` từ Room cache) |
 | Tình huống 3 — Từ chối quyền vị trí | `AcceptanceServiceScenariosTest.scenario3_*` | **PASS** (vẫn chọn tay & tìm đường `Ready`) |
 | Tình huống 4 — Gói cập nhật Firebase sai `sha256` | `AcceptanceServiceScenariosTest.scenario4_*` | **PASS** (`CHECKSUM_MISMATCH`, xoá `pending/`, giữ bản `1.0.0`) |
-| Đối chiếu `docs/data-report.md` (`FR-64`) | `python3 -B data/tools/validate.py --report` + 10 unit test Python | **10/10 PASS** (129 tuyến, 3 lượt suy ra, 3 tuyến thiếu giãn cách `62-4`, `DL02`, `Water Bus 01`) |
+| Đối chiếu `docs/data-report.md` (`FR-64`) | `python3 -B data/tools/validate.py --report` + 10 unit test Python | **10/10 PASS** (129 tuyến, 3 Lượt trạm suy ra, 3 tuyến thiếu giãn cách `62-4`, `DL02`, `Water Bus 01`) |
 
 ## 3. Đo hiệu năng 50 lượt JVM (`JourneyPlanner.plan()` với walk-provider giả)
 
@@ -51,17 +51,21 @@ Chạy `AcceptanceServiceScenariosTest.benchmark50RunsOnFiveRepresentativeCasesS
 
 Đã khởi động headless AVD `Medium_Phone_API_37.0` (`sdk_gphone64_arm64`, Android API `37`) và chạy `./gradlew :app:connectedDebugAndroidTest` (`BUILD SUCCESSFUL in 53s`, `assetBytes=3931878`).
 
-| Mã ca | Chế độ | Thời gian (`ms`) | Kết quả | Ghi chú |
-|---|---|---:|---|---|
-| `ACC-01` | `COLD` | `43.479 ms` | `WalkUnavailable` | Môi trường máy ảo không kết nối ổn định được tới máy chủ đường đi bộ công cộng |
-| `ACC-03` | `COLD` | `42 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
-| `ACC-04` | `COLD` | `40 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
-| `ACC-13` | `COLD` | `33 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
-| `ACC-16` | `COLD` | `34 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
+| Mã ca | Chế độ | Điều kiện mạng | Thời gian (`ms`) | Kết quả | Ghi chú |
+|---|---|---|---:|---|---|
+| `ACC-01` | `COLD` | Máy ảo headless (không truy cập được dịch vụ đi bộ công cộng) | `43.479 ms` | `WalkUnavailable` | Môi trường máy ảo không kết nối ổn định được tới máy chủ đường đi bộ công cộng |
+| `ACC-03` | `COLD` | Máy ảo headless (không truy cập được dịch vụ đi bộ công cộng) | `42 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
+| `ACC-04` | `COLD` | Máy ảo headless (không truy cập được dịch vụ đi bộ công cộng) | `40 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
+| `ACC-13` | `COLD` | Máy ảo headless (không truy cập được dịch vụ đi bộ công cộng) | `33 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
+| `ACC-16` | `COLD` | Máy ảo headless (không truy cập được dịch vụ đi bộ công cộng) | `34 ms` | `WalkUnavailable` | Cơ chế ngắt lỗi (`breaker`) trả nhanh |
+
+- **`p50` / `max` trên thiết bị Android (`COLD` & `WARM`)**: *Chưa có (`N/A` — 0 lượt `Ready` do cả 5 lượt `COLD` đều gặp `WalkUnavailable` trên máy ảo headless)*.
+- **Cập nhật sau `code-review`**: `AcceptancePerformanceInstrumentedTest` đã đồng bộ lại toạ độ của `ACC-01`, `ACC-03`, `ACC-07`, `ACC-13`, `ACC-16` khớp 100% với `app/src/test/resources/acceptance/cases.json` (bản chạy máy ảo trước đó dùng toạ độ nháp của `ACC-04`/`ACC-13`/`ACC-16`), đồng thời fail rõ ràng (`AssertionError`) nếu có bất kỳ cặp nào trả `WalkUnavailable` thay vì bỏ qua im lặng.
+- **Lưu ý phạm vi kiểm thử UI**: Tình huống 3 được kiểm chứng ở tầng `RouteSearchViewModel` trong `AcceptanceServiceScenariosTest`; thao tác chọn tay trên giao diện Compose sau khi từ chối quyền vị trí đã có trong `RouteSearchScreenTest`.
 
 ### Ghi chú điều kiện và hướng dẫn đo lại trên thiết bị thật
 - **Chưa hoàn tất số liệu `COLD`/`WARM` đạt `Ready` ≤ 3 giây qua mạng thực** trong phiên chạy máy ảo headless này vì toàn bộ 5 cặp đều trả `WalkUnavailable` (không gộp sang `NoRoute`, không bịa số liệu).
-- Lệnh chạy lại trên thiết bị thật Android 12+ kết nối 4G/Wi-Fi ổn định:
+- Lệnh chạy lại trên thiết bị thật Android 12+ kết nối 4G/Wi-Fi ổn định (tên thiết bị, phiên bản Android, điều kiện mạng, dung lượng asset, `p50` và lượt chậm nhất sẽ in qua tag `TravelGoPerf`):
   ```bash
   adb logcat -c && ./gradlew :app:connectedDebugAndroidTest && adb logcat -d -s TravelGoPerf
   ```

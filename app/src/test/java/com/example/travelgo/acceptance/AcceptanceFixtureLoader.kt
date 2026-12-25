@@ -1,12 +1,25 @@
 package com.example.travelgo.acceptance
 
 import com.example.travelgo.data.source.asset.AssetDataRepository
+import com.example.travelgo.domain.CurrentLocationProvider
+import com.example.travelgo.domain.DataRepository
+import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.JourneyPlanner
+import com.example.travelgo.domain.LocationFix
+import com.example.travelgo.domain.LocationResult
+import com.example.travelgo.domain.PlacePoint
+import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.WalkResult
 import com.example.travelgo.domain.WalkRouteProvider
 import com.example.travelgo.domain.WalkSource
 import com.example.travelgo.domain.haversineMeters
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.ui.routesearch.RouteSearchViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -77,6 +90,8 @@ data class AcceptancePoint(
     val nearestStopDistanceMeters: Double
 ) {
     val location: LatLng get() = LatLng(lat, lng)
+    fun toPlacePoint(source: PlaceSource = PlaceSource.MapPin): PlacePoint =
+        PlacePoint(name = name, lat = lat, lng = lng, source = source)
 }
 
 @Serializable
@@ -120,17 +135,51 @@ internal suspend fun loadRealBaseline(): BaselineData {
 }
 
 internal fun deterministicAcceptanceWalkProvider(
-    distanceFactor: Double = 1.25,
-    speedMetersPerSecond: Double = 1.25
+    distanceFactor: Double = 1.25
 ): WalkRouteProvider = object : WalkRouteProvider {
     override suspend fun route(from: LatLng, to: LatLng): WalkResult {
         val meters = haversineMeters(from, to) * distanceFactor
         return WalkResult.Ok(
             geometry = listOf(from, to),
             distanceMeters = meters,
-            durationSeconds = (meters / speedMetersPerSecond).roundToInt(),
+            durationSeconds = (meters / 1.25).roundToInt(),
             source = WalkSource.Cache,
             retrievedAt = 0L
         )
     }
 }
+
+internal fun buildAcceptanceRouteSearchViewModel(
+    baseline: BaselineData,
+    distanceFactor: Double
+): RouteSearchViewModel = RouteSearchViewModel(
+    dataRepository = object : DataRepository {
+        override suspend fun loadBaseline() = baseline
+    },
+    favoritesRepository = object : FavoritesRepository {
+        private val flow = MutableStateFlow<List<FavoritePlace>>(emptyList())
+        override fun observeAll(): Flow<List<FavoritePlace>> = flow
+        override suspend fun getAll(): List<FavoritePlace> = emptyList()
+        override suspend fun getById(id: Long): FavoritePlace? = null
+        override suspend fun save(
+            name: String,
+            defaultName: String,
+            label: String?,
+            group: String?,
+            lat: Double,
+            lng: Double
+        ) = 0L
+        override suspend fun update(place: FavoritePlace) = Unit
+        override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
+        override suspend fun delete(id: Long) = Unit
+    },
+    locationProvider = object : CurrentLocationProvider {
+        override fun hasPermission() = false
+        override fun lastKnownLocation(): LocationFix? = null
+        override suspend fun requestFreshLocation() = LocationResult.PermissionDenied
+    },
+    plannerFactory = { data ->
+        JourneyPlanner(data, deterministicAcceptanceWalkProvider(distanceFactor))
+    },
+    computeDispatcher = Dispatchers.Unconfined
+)

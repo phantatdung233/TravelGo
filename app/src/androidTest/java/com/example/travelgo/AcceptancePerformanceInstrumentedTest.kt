@@ -16,13 +16,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.math.roundToInt
 import kotlin.system.measureTimeMillis
 
 /**
  * Đo hiệu năng thực tế trên thiết bị/máy ảo Android (`TASK-13B`, #46).
- * Chạy 5 cặp điểm đại diện (3 đi thẳng, 2 một lần chuyển tuyến) ở cả hai điều kiện:
- * cache trống (`walk_route_cache` bị xoá sạch trước lượt đo) và cache ấm.
+ * Tọa độ 5 cặp điểm đại diện khớp chính xác với `app/src/test/resources/acceptance/cases.json`:
+ * `ACC-01`, `ACC-03`, `ACC-07` (3 đi thẳng) và `ACC-13`, `ACC-16` (2 một lần chuyển tuyến).
  */
 @RunWith(AndroidJUnit4::class)
 class AcceptancePerformanceInstrumentedTest {
@@ -40,19 +39,19 @@ class AcceptancePerformanceInstrumentedTest {
             PlacePoint("Gần Đại học Quốc gia (Thủ Đức)", 10.873405, 106.801725, PlaceSource.MapPin)
         ),
         SamplePair(
-            "ACC-04",
-            PlacePoint("Gần Bến xe Miền Đông cũ (Bình Thạnh)", 10.814333, 106.711594, PlaceSource.MapPin),
-            PlacePoint("Gần Bến xe Miền Tây (Bình Tân)", 10.739886, 106.619738, PlaceSource.MapPin)
+            "ACC-07",
+            PlacePoint("Gần Nhà thờ Huyện Sỹ / BX Sài Gòn (Q.1)", 10.767976, 106.688962, PlaceSource.MapPin),
+            PlacePoint("Gần Bến xe An Sương (Q.12)", 10.843438, 106.613773, PlaceSource.MapPin)
         ),
         SamplePair(
             "ACC-13",
-            PlacePoint("Gần Trạm KCN Tân Bình (Tân Phú)", 10.814084, 106.631734, PlaceSource.MapPin),
-            PlacePoint("Gần Đại học Văn hoá cơ sở 2 (Q.9)", 10.822684, 106.774530, PlaceSource.MapPin)
+            PlacePoint("Gần Trạm KCN Tân Bình (Tân Phú)", 10.819786, 106.630815, PlaceSource.MapPin),
+            PlacePoint("Gần Đại học Văn hoá cơ sở 2 (Q.9)", 10.822542, 106.770247, PlaceSource.MapPin)
         ),
         SamplePair(
             "ACC-16",
-            PlacePoint("Gần Công ty Đại Càng Phát (Bình Tân)", 10.772816, 106.605060, PlaceSource.MapPin),
-            PlacePoint("Gần Xã Nhị Bình (Hóc Môn)", 10.903890, 106.695163, PlaceSource.MapPin)
+            PlacePoint("Gần Công ty Đại Càng Phát, đường Mã Lò (Bình Tân)", 10.772750, 106.602049, PlaceSource.MapPin),
+            PlacePoint("Gần Xã Nhị Bình (Hóc Môn)", 10.911275, 106.676381, PlaceSource.MapPin)
         )
     )
 
@@ -67,7 +66,7 @@ class AcceptancePerformanceInstrumentedTest {
 
         val coldLatencies = mutableListOf<Long>()
         val warmLatencies = mutableListOf<Long>()
-        var networkUnavailableCount = 0
+        val failedPairs = mutableListOf<String>()
 
         for (pair in representativePairs) {
             dao.clearAll()
@@ -75,43 +74,51 @@ class AcceptancePerformanceInstrumentedTest {
             val coldMs = measureTimeMillis {
                 coldResult = planner.plan(pair.origin, pair.destination)
             }
-            Log.i(TAG, "device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} assetBytes=${baseline.manifest.sizeBytes} case=${pair.id} mode=COLD ms=$coldMs result=${coldResult?.javaClass?.simpleName}")
+            Log.i(
+                TAG,
+                "device=${Build.MODEL} android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} " +
+                    "assetBytes=${baseline.manifest.sizeBytes} case=${pair.id} mode=COLD ms=$coldMs " +
+                    "result=${coldResult?.javaClass?.simpleName}"
+            )
 
-            if (coldResult is PlanResult.WalkUnavailable) {
-                networkUnavailableCount++
+            if (coldResult !is PlanResult.Ready) {
+                failedPairs += "${pair.id}:COLD=${coldResult?.javaClass?.simpleName}"
                 continue
             }
-            assertTrue("${pair.id} COLD expected Ready, got $coldResult", coldResult is PlanResult.Ready)
             coldLatencies += coldMs
 
             var warmResult: PlanResult? = null
             val warmMs = measureTimeMillis {
                 warmResult = planner.plan(pair.origin, pair.destination)
             }
-            Log.i(TAG, "device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} assetBytes=${baseline.manifest.sizeBytes} case=${pair.id} mode=WARM ms=$warmMs result=${warmResult?.javaClass?.simpleName}")
-            assertTrue("${pair.id} WARM expected Ready, got $warmResult", warmResult is PlanResult.Ready)
+            Log.i(
+                TAG,
+                "device=${Build.MODEL} android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} " +
+                    "assetBytes=${baseline.manifest.sizeBytes} case=${pair.id} mode=WARM ms=$warmMs " +
+                    "result=${warmResult?.javaClass?.simpleName}"
+            )
+            if (warmResult !is PlanResult.Ready) {
+                failedPairs += "${pair.id}:WARM=${warmResult?.javaClass?.simpleName}"
+                continue
+            }
             warmLatencies += warmMs
         }
 
-        if (networkUnavailableCount == representativePairs.size) {
-            Log.w(TAG, "All pairs returned WalkUnavailable (offline or rate-limited HTTP 429). Re-run on stable 4G/Wi-Fi.")
-            return@runBlocking
-        }
+        assertTrue(
+            "Không đo đủ 5/5 cặp điểm (lỗi mạng hoặc HTTP 429): $failedPairs. " +
+                "Chạy lại trên thiết bị thật có 4G/Wi-Fi ổn định.",
+            failedPairs.isEmpty()
+        )
+        assertAndLogSummary("COLD", coldLatencies)
+        assertAndLogSummary("WARM", warmLatencies)
+    }
 
-        if (coldLatencies.isNotEmpty()) {
-            val coldSorted = coldLatencies.sorted()
-            val coldP50 = coldSorted[coldSorted.size / 2]
-            val coldMax = coldSorted.last()
-            Log.i(TAG, "SUMMARY mode=COLD count=${coldSorted.size} p50=${coldP50}ms max=${coldMax}ms")
-            assertTrue("Expected COLD max <= 3000ms, got ${coldMax}ms", coldMax <= 3_000L)
-        }
-        if (warmLatencies.isNotEmpty()) {
-            val warmSorted = warmLatencies.sorted()
-            val warmP50 = warmSorted[warmSorted.size / 2]
-            val warmMax = warmSorted.last()
-            Log.i(TAG, "SUMMARY mode=WARM count=${warmSorted.size} p50=${warmP50}ms max=${warmMax}ms")
-            assertTrue("Expected WARM max <= 3000ms, got ${warmMax}ms", warmMax <= 3_000L)
-        }
+    private fun assertAndLogSummary(mode: String, latencies: List<Long>) {
+        val sorted = latencies.sorted()
+        val p50 = sorted[sorted.size / 2]
+        val max = sorted.last()
+        Log.i(TAG, "SUMMARY mode=$mode count=${sorted.size} p50=${p50}ms max=${max}ms")
+        assertTrue("Expected $mode max <= 3000ms, got ${max}ms", max <= 3_000L)
     }
 
     companion object {

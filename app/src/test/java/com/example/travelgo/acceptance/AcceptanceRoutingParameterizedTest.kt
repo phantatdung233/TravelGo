@@ -49,11 +49,7 @@ class AcceptanceRoutingParameterizedTest(
 
         when (testCase.category) {
             CaseCategory.DIRECT -> {
-                assertTrue("${testCase.id}: expected Ready, got $result", result is PlanResult.Ready)
-                val plans = (result as PlanResult.Ready).plans
-                assertTrue("${testCase.id}: plans count must be in 1..3", plans.size in 1..3)
-                assertAllPlanInvariants(plans)
-
+                val plans = requireReadyPlans(result)
                 val first = plans.first()
                 assertEquals("${testCase.id}: first plan must be direct", 0, first.transferCount)
                 val firstRide = first.legs.filterIsInstance<Leg.Ride>().single()
@@ -69,11 +65,7 @@ class AcceptanceRoutingParameterizedTest(
             }
 
             CaseCategory.ONE_TRANSFER -> {
-                assertTrue("${testCase.id}: expected Ready, got $result", result is PlanResult.Ready)
-                val plans = (result as PlanResult.Ready).plans
-                assertTrue("${testCase.id}: plans count must be in 1..3", plans.size in 1..3)
-                assertAllPlanInvariants(plans)
-
+                val plans = requireReadyPlans(result)
                 val first = plans.first()
                 assertEquals("${testCase.id}: first plan must use 1 transfer", 1, first.transferCount)
                 val rides = first.legs.filterIsInstance<Leg.Ride>()
@@ -103,6 +95,14 @@ class AcceptanceRoutingParameterizedTest(
                 assertEquals("${testCase.id}: expected DestinationTooFar", PlanResult.DestinationTooFar, result)
             }
         }
+    }
+
+    private fun requireReadyPlans(result: PlanResult): List<Plan> {
+        assertTrue("${testCase.id}: expected Ready, got $result", result is PlanResult.Ready)
+        val plans = (result as PlanResult.Ready).plans
+        assertTrue("${testCase.id}: plans count must be in 1..3", plans.size in 1..3)
+        assertAllPlanInvariants(plans)
+        return plans
     }
 
     private fun assertAllPlanInvariants(plans: List<Plan>) {
