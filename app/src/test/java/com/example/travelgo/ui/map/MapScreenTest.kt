@@ -205,4 +205,45 @@ abstract class MapScreenChecks {
             assertEquals(15.0, map.zoomLevelDouble, 0.01)
         }
     }
+
+    @Test fun rendersStyledMarkersAndPolylinesWithLabels() {
+        val origin = LatLng(10.770, 106.696)
+        val board = LatLng(10.772, 106.698)
+        val alight = LatLng(10.790, 106.716)
+        compose.setContent {
+            TravelGoTheme {
+                TravelGoMap(
+                    polylines = listOf(
+                        com.example.travelgo.ui.components.MapPolyline(
+                            listOf(origin, board),
+                            com.example.travelgo.ui.components.MapLineRole.Walking,
+                            dashed = true
+                        ),
+                        com.example.travelgo.ui.components.MapPolyline(
+                            listOf(board, alight),
+                            com.example.travelgo.ui.components.MapLineRole.Primary,
+                            dashed = false
+                        )
+                    ),
+                    styledMarkers = listOf(
+                        com.example.travelgo.ui.components.MapMarker(origin, com.example.travelgo.ui.components.MapMarkerRole.Secondary, "Điểm đi"),
+                        com.example.travelgo.ui.components.MapMarker(board, com.example.travelgo.ui.components.MapMarkerRole.Primary, "Trạm lên"),
+                        com.example.travelgo.ui.components.MapMarker(alight, com.example.travelgo.ui.components.MapMarkerRole.Error, "Trạm xuống")
+                    ),
+                    cameraPoints = listOf(origin, alight),
+                    offline = true
+                )
+            }
+        }
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            val markerTitles = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .filter { it.isEnabled }
+                .map { it.title }
+            assertEquals(listOf("Điểm đi", "Trạm lên", "Trạm xuống"), markerTitles)
+            val lines = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>()
+            assertEquals(2, lines.size)
+        }
+    }
 }

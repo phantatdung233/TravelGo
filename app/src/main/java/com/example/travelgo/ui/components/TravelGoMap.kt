@@ -60,10 +60,18 @@ data class MapPolyline(
     val dashed: Boolean = false
 )
 
+enum class MapMarkerRole { Primary, Secondary, Tertiary, Error, Neutral }
+data class MapMarker(
+    val point: LatLng,
+    val role: MapMarkerRole = MapMarkerRole.Primary,
+    val label: String? = null
+)
+
 @Composable
 fun TravelGoMap(
     points: List<LatLng> = emptyList(),
     polylines: List<MapPolyline> = emptyList(),
+    styledMarkers: List<MapMarker> = emptyList(),
     myLocation: LatLng? = null,
     mode: MapMode = MapMode.Full,
     onTap: (LatLng) -> Unit = {},
@@ -179,16 +187,28 @@ fun TravelGoMap(
         }
     }
 
-    val icon = remember(resources, density, colors) {
+    fun createDotIcon(outerColor: Int, innerColor: Int): BitmapDrawable {
         val size = (24 * density).roundToInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = colors.onPrimary.toArgb()
+        paint.color = outerColor
         canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        paint.color = colors.primary.toArgb()
+        paint.color = innerColor
         canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
-        BitmapDrawable(resources, bitmap)
+        return BitmapDrawable(resources, bitmap)
+    }
+    val icon = remember(resources, density, colors) {
+        createDotIcon(colors.onPrimary.toArgb(), colors.primary.toArgb())
+    }
+    val roleIcons = remember(resources, density, colors) {
+        mapOf(
+            MapMarkerRole.Primary to createDotIcon(colors.onPrimary.toArgb(), colors.primary.toArgb()),
+            MapMarkerRole.Secondary to createDotIcon(colors.onSecondary.toArgb(), colors.secondary.toArgb()),
+            MapMarkerRole.Tertiary to createDotIcon(colors.onTertiary.toArgb(), colors.tertiary.toArgb()),
+            MapMarkerRole.Error to createDotIcon(colors.onError.toArgb(), colors.error.toArgb()),
+            MapMarkerRole.Neutral to createDotIcon(colors.surface.toArgb(), colors.onSurface.toArgb())
+        )
     }
     val clickable = onPointClick != null
     val markers = remember(map, points, icon, clickable) {
@@ -204,8 +224,19 @@ fun TravelGoMap(
             }
         }
     }
+    val styledMarkerOverlays = remember(map, styledMarkers, roleIcons) {
+        styledMarkers.map { item ->
+            Marker(map).apply {
+                position = GeoPoint(item.point.latitude, item.point.longitude)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                this.icon = roleIcons[item.role]
+                title = item.label
+                setOnMarkerClickListener { _, _ -> false }
+            }
+        }
+    }
 
-    DisposableEffect(map, markers, polylines, colors) {
+    DisposableEffect(map, markers, styledMarkerOverlays, polylines, colors) {
         map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
                 latestTap(LatLng(point.latitude, point.longitude))
@@ -229,6 +260,7 @@ fun TravelGoMap(
             })
         }
         map.overlays.addAll(markers)
+        map.overlays.addAll(styledMarkerOverlays)
         locationMarker.icon = if (!clickable) icon else
             BitmapDrawable(resources, icon.bitmap).apply { setTint(colors.onSurface.toArgb()) }
         locationMarker.setOnMarkerClickListener { _, _ -> false }

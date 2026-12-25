@@ -45,7 +45,9 @@ import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.Plan
 import com.example.travelgo.domain.PlanFare
+import com.example.travelgo.domain.PlanOverlay
 import com.example.travelgo.domain.PlanResult
+import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.RoutePlanner
 import com.example.travelgo.domain.WORK_LABEL
@@ -140,7 +142,16 @@ abstract class RouteSearchScreenChecks {
         ),
         Plan(
             legs = listOf(
-                Leg.Ride(2, "2-0", 10, 11, 4, emptyList(), estimated = false, fare = FareStatus.FareConflict(330000, "330000 VND"))
+                Leg.Ride(
+                    2,
+                    "2-0",
+                    10,
+                    11,
+                    4,
+                    listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)),
+                    estimated = false,
+                    fare = FareStatus.FareConflict(330000, "330000 VND")
+                )
             ),
             totalSeconds = 1800,
             transferCount = 0,
@@ -370,6 +381,7 @@ abstract class RouteSearchScreenChecks {
         val list = compose.onNodeWithTag("route-search-list")
         assertEquals(1, plannerCalls)
 
+        list.performScrollToNode(hasTestTag("plan-card-0"))
         compose.onNodeWithTag("plan-card-0").assertIsSelected()
         list.performScrollToNode(hasTestTag("plan-card-1"))
         compose.onNodeWithTag("plan-card-1").assertIsNotSelected()
@@ -443,7 +455,10 @@ abstract class RouteSearchScreenChecks {
             }
         }
 
+        val list = compose.onNodeWithTag("route-search-list")
+
         // 1a. LocationPermissionDenied (Denied): shows both "Cấp quyền" and "Mở cài đặt"
+        list.performScrollToNode(hasTestTag("route-search-error-location"))
         compose.onNodeWithText(
             "Chưa có quyền vị trí. Chọn điểm đi bằng cách chạm bản đồ, chọn trạm, hoặc chọn địa điểm yêu thích."
         ).assertIsDisplayed()
@@ -456,17 +471,20 @@ abstract class RouteSearchScreenChecks {
         compose.runOnIdle {
             status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.PermanentlyDenied)
         }
+        list.performScrollToNode(hasTestTag("route-search-error-location"))
         compose.onNodeWithText("Cấp quyền").assertDoesNotExist()
         compose.onNodeWithText("Mở cài đặt").assertIsDisplayed()
 
         // 2. NoRoute
         compose.runOnIdle { status = RouteSearchStatus.NoRoute }
+        list.performScrollToNode(hasTestTag("route-search-empty-no-route"))
         compose.onNodeWithText(
             "Không tìm thấy lộ trình phù hợp trên mạng tuyến nền. Thử đổi điểm đi hoặc điểm đến."
         ).assertIsDisplayed()
 
         // 3. OriginTooFar
         compose.runOnIdle { status = RouteSearchStatus.OriginTooFar }
+        list.performScrollToNode(hasTestTag("route-search-error-origin-too-far"))
         compose.onNodeWithText("Điểm đi cách trạm gần nhất hơn 800 m trên mạng tuyến nền.")
             .assertIsDisplayed()
         compose.onNodeWithText("Chọn lại").performClick()
@@ -475,6 +493,7 @@ abstract class RouteSearchScreenChecks {
 
         // 4. DestinationTooFar
         compose.runOnIdle { status = RouteSearchStatus.DestinationTooFar }
+        list.performScrollToNode(hasTestTag("route-search-error-destination-too-far"))
         compose.onNodeWithText("Điểm đến cách trạm gần nhất hơn 800 m trên mạng tuyến nền.")
             .assertIsDisplayed()
         compose.onNodeWithText("Chọn lại").performClick()
@@ -483,6 +502,7 @@ abstract class RouteSearchScreenChecks {
 
         // 5. WalkUnavailable
         compose.runOnIdle { status = RouteSearchStatus.WalkUnavailable }
+        list.performScrollToNode(hasTestTag("route-search-error-walk-unavailable"))
         compose.onNodeWithText("Chưa tính được đường đi bộ. Kiểm tra kết nối rồi thử lại.")
             .assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
@@ -491,6 +511,7 @@ abstract class RouteSearchScreenChecks {
         // 6. DataUnavailable (separate from WalkUnavailable)
         retried = false
         compose.runOnIdle { status = RouteSearchStatus.DataUnavailable }
+        list.performScrollToNode(hasTestTag("route-search-error-data-unavailable"))
         compose.onNodeWithText("Không tải được dữ liệu tuyến và trạm.")
             .assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
@@ -604,11 +625,12 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithTag("commute-home-to-work").performClick()
         compose.waitUntil(10_000) {
             idleMain()
-            compose.onAllNodesWithText("≈ 40 phút (ước tính)").fetchSemanticsNodes().isNotEmpty()
+            plannerCalls == 1 && compose.onAllNodesWithText("Nhà tôi").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(1, plannerCalls)
         compose.onNodeWithText("Nhà tôi").assertIsDisplayed()
         compose.onNodeWithText("Công ty").assertIsDisplayed()
+        compose.onNodeWithTag("route-search-list").performScrollToNode(hasTestTag("plan-card-0"))
         compose.onNodeWithText("≈ 40 phút (ước tính)").assertIsDisplayed()
     }
 
@@ -661,6 +683,8 @@ abstract class RouteSearchScreenChecks {
             }
         }
 
+        compose.onNodeWithTag("route-search-list")
+            .performScrollToNode(hasTestTag("route-search-error-walk-unavailable"))
         compose.onNodeWithText("Chưa tính được đường đi bộ. Kiểm tra kết nối rồi thử lại.")
             .assertIsDisplayed()
         failNext = false
@@ -708,5 +732,70 @@ abstract class RouteSearchScreenChecks {
 
         assertTrue(!screenBackCalled)
         compose.onNodeWithTag("route-search-origin-field").assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingPlanCardUpdatesMapOverlayAndOpensSinglePlanDetailSheet() {
+        val observedOverlays = mutableListOf<PlanOverlay>()
+        val planner = RoutePlanner { _, _ -> PlanResult.Ready(samplePlans()) }
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station))
+        vm.setDestination(PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station))
+        vm.search()
+        idleMain()
+
+        compose.setContent {
+            val state by vm.state.collectAsState()
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = state,
+                    onOriginSelected = vm::setOrigin,
+                    onDestinationSelected = vm::setDestination,
+                    onPickCurrentLocation = vm::pickCurrentLocation,
+                    onSwapPoints = vm::swapPoints,
+                    onRankingModeSelected = vm::setRankingMode,
+                    onSelectPlan = vm::selectPlan,
+                    onSearch = vm::search,
+                    onCancelSearch = vm::cancelSearch,
+                    onOpenSettings = {},
+                    onClearLocationNotice = vm::clearLocationNotice,
+                    onBack = {},
+                    onOpenPlanDetail = vm::openPlanDetail,
+                    onClosePlanDetail = vm::closePlanDetail,
+                    planMapContent = { overlay, modifier ->
+                        observedOverlays += overlay
+                        Box(modifier = modifier) {
+                            Text("Map overlay lines: ${overlay.polylines.size}")
+                        }
+                    }
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("route-search-list")
+        list.performScrollToNode(hasTestTag("route-search-plan-map"))
+        compose.onNodeWithTag("route-search-plan-map").assertIsDisplayed()
+        assertEquals(false, observedOverlays.last().hasIllustrativeSegments)
+
+        list.performScrollToNode(hasTestTag("plan-card-1"))
+        compose.onNodeWithTag("plan-card-1").performClick()
+        idleMain()
+        assertEquals(true, vm.state.value.selectedPlanOverlay.hasIllustrativeSegments)
+        list.performScrollToNode(hasTestTag("route-search-map-illustrative-caption"))
+        assertEquals(true, observedOverlays.last().hasIllustrativeSegments)
+        compose.onNodeWithText(PlanTimelineMapper.ILLUSTRATIVE_CAPTION).assertIsDisplayed()
+
+        list.performScrollToNode(hasTestTag("plan-card-detail-1"))
+        compose.onNodeWithTag("plan-card-detail-1").performClick()
+        compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-show-map").performClick()
+        compose.onNodeWithTag("plan-detail-list").assertDoesNotExist()
+
+        list.performScrollToNode(hasTestTag("plan-card-detail-0"))
+        compose.onNodeWithTag("plan-card-detail-0").performClick()
+        compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-close").performClick()
+        compose.onNodeWithTag("plan-detail-list").assertDoesNotExist()
     }
 }

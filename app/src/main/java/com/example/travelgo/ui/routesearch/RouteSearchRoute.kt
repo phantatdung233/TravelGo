@@ -127,6 +127,8 @@ fun RouteSearchRoute(
         },
         onRequestLocationPermission = { requestPermissionFor(null) },
         onClearLocationNotice = model::clearLocationNotice,
-        onBack = onBack
+        onBack = onBack,
+        onOpenPlanDetail = model::openPlanDetail,
+        onClosePlanDetail = model::closePlanDetail
     )
 }

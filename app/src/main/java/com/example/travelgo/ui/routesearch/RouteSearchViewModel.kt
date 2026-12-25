@@ -13,13 +13,18 @@ import com.example.travelgo.domain.LocationResult
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.Plan
+import com.example.travelgo.domain.PlanOverlay
+import com.example.travelgo.domain.PlanOverlayMapper
 import com.example.travelgo.domain.PlanResult
+import com.example.travelgo.domain.PlanTimeline
+import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.PlanningConfig
 import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.RoutePlanner
 import com.example.travelgo.domain.isFreshAt
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.model.RouteDirection
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.rankedBy
 import kotlinx.coroutines.CancellationException
@@ -69,7 +74,10 @@ data class RouteSearchUiState(
     val stations: List<Stop> = emptyList(),
     val routeNumbersById: Map<Int, String> = emptyMap(),
     val currentLocation: LatLng? = null,
-    val locationNotice: String? = null
+    val locationNotice: String? = null,
+    val selectedPlanOverlay: PlanOverlay = PlanOverlay(),
+    val selectedPlanTimeline: PlanTimeline? = null,
+    val isPlanDetailOpen: Boolean = false
 ) {
     val canSearch: Boolean
         get() = origin != null && destination != null && status !is RouteSearchStatus.Resolving
@@ -88,16 +96,20 @@ class RouteSearchViewModel(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(
-        RouteSearchUiState(
-            origin = restorePoint(KEY_ORIGIN_PREFIX),
-            destination = restorePoint(KEY_DEST_PREFIX),
-            rankingMode = restoreRankingMode()
+        withPresentation(
+            RouteSearchUiState(
+                origin = restorePoint(KEY_ORIGIN_PREFIX),
+                destination = restorePoint(KEY_DEST_PREFIX),
+                rankingMode = restoreRankingMode()
+            )
         )
     )
     val state = mutableState.asStateFlow()
 
     private val plannerMutex = Mutex()
     private var cachedPlanner: RoutePlanner? = null
+    private var stopsById: Map<Int, Stop> = emptyMap()
+    private var directionsById: Map<String, RouteDirection> = emptyMap()
     private var initialArgsJob: Job? = null
     private var searchJob: Job? = null
     private var locationPickJob: Job? = null
@@ -146,10 +158,14 @@ class RouteSearchViewModel(
         val data = dataRepository.loadBaseline()
         val planner = plannerFactory(data)
         cachedPlanner = planner
-        mutableState.update {
-            it.copy(
-                stations = data.stops,
-                routeNumbersById = data.routes.associate { route -> route.id to route.routeNo }
+        stopsById = data.stops.associateBy { it.id }
+        directionsById = data.directions.associateBy { it.id }
+        mutableState.update { current ->
+            withPresentation(
+                current.copy(
+                    stations = data.stops,
+                    routeNumbersById = data.routes.associate { route -> route.id to route.routeNo }
+                )
             )
         }
         planner
@@ -174,9 +190,11 @@ class RouteSearchViewModel(
                 if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
                 if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
                 mutableState.update { current ->
-                    current.copy(
-                        origin = originPoint ?: current.origin,
-                        destination = destinationPoint ?: current.destination
+                    withPresentation(
+                        current.copy(
+                            origin = originPoint ?: current.origin,
+                            destination = destinationPoint ?: current.destination
+                        )
                     )
                 }
                 if (initialFromId != null && initialToId != null &&
@@ -191,9 +209,11 @@ class RouteSearchViewModel(
                 val point = lastKnown.point.toCurrentLocationPoint()
                 savePoint(KEY_ORIGIN_PREFIX, point)
                 mutableState.update {
-                    it.copy(
-                        origin = point,
-                        currentLocation = lastKnown.point
+                    withPresentation(
+                        it.copy(
+                            origin = point,
+                            currentLocation = lastKnown.point
+                        )
                     )
                 }
             }
@@ -204,10 +224,13 @@ class RouteSearchViewModel(
         cancelActiveJobs()
         savePoint(KEY_ORIGIN_PREFIX, point)
         mutableState.update {
-            it.copy(
-                origin = point,
-                status = RouteSearchStatus.Idle,
-                locationNotice = null
+            withPresentation(
+                it.copy(
+                    origin = point,
+                    status = RouteSearchStatus.Idle,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
     }
@@ -216,10 +239,13 @@ class RouteSearchViewModel(
         cancelActiveJobs()
         savePoint(KEY_DEST_PREFIX, point)
         mutableState.update {
-            it.copy(
-                destination = point,
-                status = RouteSearchStatus.Idle,
-                locationNotice = null
+            withPresentation(
+                it.copy(
+                    destination = point,
+                    status = RouteSearchStatus.Idle,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
     }
@@ -239,9 +265,12 @@ class RouteSearchViewModel(
         }
         val reqId = requestVersion
         mutableState.update {
-            it.copy(
-                status = RouteSearchStatus.Resolving,
-                locationNotice = null
+            withPresentation(
+                it.copy(
+                    status = RouteSearchStatus.Resolving,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
         locationPickJob = viewModelScope.launch {
@@ -283,11 +312,14 @@ class RouteSearchViewModel(
         savePoint(KEY_ORIGIN_PREFIX, newOrigin)
         savePoint(KEY_DEST_PREFIX, newDestination)
         mutableState.update {
-            it.copy(
-                origin = newOrigin,
-                destination = newDestination,
-                status = RouteSearchStatus.Idle,
-                locationNotice = null
+            withPresentation(
+                it.copy(
+                    origin = newOrigin,
+                    destination = newDestination,
+                    status = RouteSearchStatus.Idle,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
     }
@@ -303,9 +335,12 @@ class RouteSearchViewModel(
                 )
                 else -> status
             }
-            current.copy(
-                rankingMode = mode,
-                status = updatedStatus
+            withPresentation(
+                current.copy(
+                    rankingMode = mode,
+                    status = updatedStatus,
+                    isPlanDetailOpen = false
+                )
             )
         }
     }
@@ -314,11 +349,31 @@ class RouteSearchViewModel(
         mutableState.update { current ->
             val status = current.status
             if (status is RouteSearchStatus.Ready && index in status.plans.indices) {
-                current.copy(status = status.copy(selectedIndex = index))
+                withPresentation(current.copy(status = status.copy(selectedIndex = index)))
             } else {
                 current
             }
         }
+    }
+
+    fun openPlanDetail(index: Int) {
+        mutableState.update { current ->
+            val status = current.status
+            if (status is RouteSearchStatus.Ready && index in status.plans.indices) {
+                withPresentation(
+                    current.copy(
+                        status = status.copy(selectedIndex = index),
+                        isPlanDetailOpen = true
+                    )
+                )
+            } else {
+                current
+            }
+        }
+    }
+
+    fun closePlanDetail() {
+        mutableState.update { it.copy(isPlanDetailOpen = false) }
     }
 
     fun cancelSearch() {
@@ -354,9 +409,12 @@ class RouteSearchViewModel(
         initialArgsJob?.cancel()
         val reqId = ++requestVersion
         mutableState.update {
-            it.copy(
-                status = RouteSearchStatus.Resolving,
-                locationNotice = null
+            withPresentation(
+                it.copy(
+                    status = RouteSearchStatus.Resolving,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
 
@@ -436,8 +494,41 @@ class RouteSearchViewModel(
                 PlanResult.DestinationTooFar -> RouteSearchStatus.DestinationTooFar
                 PlanResult.WalkUnavailable -> RouteSearchStatus.WalkUnavailable
             }
-            mutableState.update { it.copy(status = nextStatus) }
+            mutableState.update { withPresentation(it.copy(status = nextStatus)) }
         }
+    }
+
+    private fun withPresentation(state: RouteSearchUiState): RouteSearchUiState {
+        val status = state.status
+        val origin = state.origin
+        val destination = state.destination
+        if (status is RouteSearchStatus.Ready && origin != null && destination != null) {
+            val selectedPlan = status.plans.getOrNull(status.selectedIndex)
+            if (selectedPlan != null) {
+                return state.copy(
+                    selectedPlanOverlay = PlanOverlayMapper.map(
+                        plan = selectedPlan,
+                        origin = origin,
+                        destination = destination,
+                        stopsById = stopsById,
+                        directionsById = directionsById
+                    ),
+                    selectedPlanTimeline = PlanTimelineMapper.map(
+                        plan = selectedPlan,
+                        origin = origin,
+                        destination = destination,
+                        stopsById = stopsById,
+                        directionsById = directionsById,
+                        routeNumbersById = state.routeNumbersById
+                    )
+                )
+            }
+        }
+        return state.copy(
+            selectedPlanOverlay = PlanOverlayMapper.mapEndpointsOnly(origin, destination),
+            selectedPlanTimeline = null,
+            isPlanDetailOpen = false
+        )
     }
 
     private suspend fun resolveFreshLocation(reqId: Long): LatLng? {
@@ -480,12 +571,15 @@ class RouteSearchViewModel(
         val keyPrefix = if (slot == PointSlot.ORIGIN) KEY_ORIGIN_PREFIX else KEY_DEST_PREFIX
         savePoint(keyPrefix, placePoint)
         mutableState.update { current ->
-            current.copy(
-                origin = if (slot == PointSlot.ORIGIN) placePoint else current.origin,
-                destination = if (slot == PointSlot.DESTINATION) placePoint else current.destination,
-                currentLocation = point,
-                status = RouteSearchStatus.Idle,
-                locationNotice = null
+            withPresentation(
+                current.copy(
+                    origin = if (slot == PointSlot.ORIGIN) placePoint else current.origin,
+                    destination = if (slot == PointSlot.DESTINATION) placePoint else current.destination,
+                    currentLocation = point,
+                    status = RouteSearchStatus.Idle,
+                    locationNotice = null,
+                    isPlanDetailOpen = false
+                )
             )
         }
     }

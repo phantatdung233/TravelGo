@@ -1,7 +1,9 @@
 package com.example.travelgo.ui.routesearch
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
@@ -46,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,16 +60,26 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.LocationPermissionState
+import com.example.travelgo.domain.OverlayLineKind
+import com.example.travelgo.domain.OverlayMarkerKind
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
+import com.example.travelgo.domain.PlanOverlay
+import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.ui.components.MapLineRole
+import com.example.travelgo.ui.components.MapMarker
+import com.example.travelgo.ui.components.MapMarkerRole
 import com.example.travelgo.ui.components.MapMode
+import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.PlacePickerSheet
 import com.example.travelgo.ui.components.PlanCard
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.Spacing
+import kotlinx.coroutines.launch
 
 private val DEFAULT_HCMC_CENTER = LatLng(10.7769, 106.7009)
 
@@ -85,7 +99,10 @@ fun RouteSearchScreen(
     onClearLocationNotice: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlanDetail: (Int) -> Unit = {},
+    onClosePlanDetail: () -> Unit = {},
     onRequestLocationPermission: (() -> Unit)? = null,
+    planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null,
     mapPinContent: @Composable (
         center: LatLng,
         onCenterChanged: (LatLng) -> Unit,
@@ -103,8 +120,17 @@ fun RouteSearchScreen(
 ) {
     var activePickerSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
     var mapPinSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val showPlanMap = state.origin != null ||
+        state.destination != null ||
+        state.status is RouteSearchStatus.Ready
+    val planMapItemIndex = 2 +
+        (if (state.status is RouteSearchStatus.Resolving) 1 else 0) +
+        (if (state.locationNotice != null) 1 else 0) +
+        1
 
     val currentMapPinSlot = mapPinSlot
     if (currentMapPinSlot != null) {
@@ -156,6 +182,7 @@ fun RouteSearchScreen(
         }
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
@@ -177,7 +204,10 @@ fun RouteSearchScreen(
                             label = "Điểm đi",
                             placeholder = "Chọn điểm đi",
                             point = state.origin,
-                            onClick = { activePickerSlot = PointSlot.ORIGIN },
+                            onClick = {
+                                onClosePlanDetail()
+                                activePickerSlot = PointSlot.ORIGIN
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("route-search-origin-field")
@@ -186,7 +216,10 @@ fun RouteSearchScreen(
                             label = "Điểm đến",
                             placeholder = "Chọn điểm đến",
                             point = state.destination,
-                            onClick = { activePickerSlot = PointSlot.DESTINATION },
+                            onClick = {
+                                onClosePlanDetail()
+                                activePickerSlot = PointSlot.DESTINATION
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("route-search-destination-field")
@@ -329,6 +362,17 @@ fun RouteSearchScreen(
                 }
             }
 
+            if (showPlanMap) {
+                item(key = "plan-map") {
+                    PlanOverlayCard(
+                        overlay = state.selectedPlanOverlay,
+                        myLocation = state.currentLocation,
+                        isLoading = state.status is RouteSearchStatus.Resolving,
+                        planMapContent = planMapContent
+                    )
+                }
+            }
+
             when (val status = state.status) {
                 RouteSearchStatus.Idle -> {
                     item(key = "idle-hint") {
@@ -429,6 +473,11 @@ fun RouteSearchScreen(
                             routeNumbersById = state.routeNumbersById,
                             selected = index == status.selectedIndex,
                             onClick = { onSelectPlan(index) },
+                            onViewDetail = {
+                                activePickerSlot = null
+                                onOpenPlanDetail(index)
+                            },
+                            detailButtonTag = "plan-card-detail-$index",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("plan-card-$index")
@@ -463,6 +512,110 @@ fun RouteSearchScreen(
                 onPickCurrentLocation(pickerSlot)
             }
         )
+    } else if (state.isPlanDetailOpen && state.selectedPlanTimeline != null) {
+        PlanDetailSheet(
+            timeline = state.selectedPlanTimeline,
+            onDismiss = onClosePlanDetail,
+            onShowOnMap = {
+                onClosePlanDetail()
+                if (showPlanMap) {
+                    scope.launch {
+                        listState.animateScrollToItem(planMapItemIndex)
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PlanOverlayCard(
+    overlay: PlanOverlay,
+    myLocation: LatLng?,
+    isLoading: Boolean,
+    planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)?
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("route-search-plan-map"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val mapModifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+            if (isLoading) {
+                Box(
+                    modifier = mapModifier
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .testTag("route-search-plan-map-loading"),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(Spacing.xxs)
+                    )
+                }
+            } else if (planMapContent != null) {
+                planMapContent(overlay, mapModifier)
+            } else {
+                val mapPolylines = overlay.polylines.map { line ->
+                    when (line.kind) {
+                        OverlayLineKind.WALK -> MapPolyline(
+                            points = line.points,
+                            role = MapLineRole.Walking,
+                            dashed = true
+                        )
+                        OverlayLineKind.BUS_SOLID -> MapPolyline(
+                            points = line.points,
+                            role = MapLineRole.Primary,
+                            dashed = false
+                        )
+                        OverlayLineKind.BUS_ILLUSTRATIVE -> MapPolyline(
+                            points = line.points,
+                            role = MapLineRole.Illustrative,
+                            dashed = true
+                        )
+                    }
+                }
+                val mapMarkers = overlay.markers.map { marker ->
+                    MapMarker(
+                        point = marker.point,
+                        role = when (marker.kind) {
+                            OverlayMarkerKind.ORIGIN -> MapMarkerRole.Secondary
+                            OverlayMarkerKind.BOARD -> MapMarkerRole.Primary
+                            OverlayMarkerKind.TRANSFER -> MapMarkerRole.Tertiary
+                            OverlayMarkerKind.ALIGHT -> MapMarkerRole.Error
+                            OverlayMarkerKind.DESTINATION -> MapMarkerRole.Neutral
+                        },
+                        label = marker.label
+                    )
+                }
+                TravelGoMap(
+                    polylines = mapPolylines,
+                    styledMarkers = mapMarkers,
+                    cameraPoints = overlay.cameraPoints,
+                    myLocation = myLocation,
+                    mode = MapMode.Preview,
+                    modifier = mapModifier
+                )
+            }
+            if (overlay.hasIllustrativeSegments) {
+                Text(
+                    text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                        .testTag("route-search-map-illustrative-caption")
+                )
+            }
+        }
     }
 }
 
