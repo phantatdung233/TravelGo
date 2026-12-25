@@ -253,7 +253,7 @@ class RouteSearchViewModel(
     fun pickCurrentLocation(slot: PointSlot) {
         cancelActiveJobs()
         if (!locationProvider.hasPermission()) {
-            mutableState.update {
+            updateWithPresentation {
                 it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
             }
             return
@@ -264,13 +264,11 @@ class RouteSearchViewModel(
             return
         }
         val reqId = requestVersion
-        mutableState.update {
-            withPresentation(
-                it.copy(
-                    status = RouteSearchStatus.Resolving,
-                    locationNotice = null,
-                    isPlanDetailOpen = false
-                )
+        updateWithPresentation {
+            it.copy(
+                status = RouteSearchStatus.Resolving,
+                locationNotice = null,
+                isPlanDetailOpen = false
             )
         }
         locationPickJob = viewModelScope.launch {
@@ -285,7 +283,7 @@ class RouteSearchViewModel(
     ) {
         if (permissionState != LocationPermissionState.Granted) {
             cancelActiveJobs()
-            mutableState.update {
+            updateWithPresentation {
                 it.copy(status = RouteSearchStatus.LocationPermissionDenied(permissionState))
             }
             return
@@ -294,7 +292,7 @@ class RouteSearchViewModel(
         if (pendingSlot != null) {
             pickCurrentLocation(pendingSlot)
         } else {
-            mutableState.update { current ->
+            updateWithPresentation { current ->
                 if (current.status is RouteSearchStatus.LocationPermissionDenied) {
                     current.copy(status = RouteSearchStatus.Idle)
                 } else {
@@ -378,7 +376,7 @@ class RouteSearchViewModel(
 
     fun cancelSearch() {
         cancelActiveJobs()
-        mutableState.update { current ->
+        updateWithPresentation { current ->
             if (current.status is RouteSearchStatus.Resolving) {
                 current.copy(status = RouteSearchStatus.Idle)
             } else {
@@ -400,7 +398,7 @@ class RouteSearchViewModel(
         val usesCurrentLocation = origin.source == PlaceSource.CurrentLocation ||
             destination.source == PlaceSource.CurrentLocation
         if (usesCurrentLocation && !locationProvider.hasPermission()) {
-            mutableState.update {
+            updateWithPresentation {
                 it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
             }
             return
@@ -451,7 +449,7 @@ class RouteSearchViewModel(
             } catch (_: Exception) {
                 ensureActive()
                 if (reqId == requestVersion) {
-                    mutableState.update { it.copy(status = RouteSearchStatus.DataUnavailable) }
+                    updateWithPresentation { it.copy(status = RouteSearchStatus.DataUnavailable) }
                 }
                 return@launch
             }
@@ -465,7 +463,7 @@ class RouteSearchViewModel(
             } catch (_: Exception) {
                 ensureActive()
                 if (reqId == requestVersion) {
-                    mutableState.update { it.copy(status = RouteSearchStatus.DataUnavailable) }
+                    updateWithPresentation { it.copy(status = RouteSearchStatus.DataUnavailable) }
                 }
                 return@launch
             }
@@ -498,6 +496,12 @@ class RouteSearchViewModel(
         }
     }
 
+    private inline fun updateWithPresentation(
+        crossinline transform: (RouteSearchUiState) -> RouteSearchUiState
+    ) {
+        mutableState.update { withPresentation(transform(it)) }
+    }
+
     private fun withPresentation(state: RouteSearchUiState): RouteSearchUiState {
         val status = state.status
         val origin = state.origin
@@ -515,7 +519,6 @@ class RouteSearchViewModel(
                     ),
                     selectedPlanTimeline = PlanTimelineMapper.map(
                         plan = selectedPlan,
-                        origin = origin,
                         destination = destination,
                         stopsById = stopsById,
                         directionsById = directionsById,
@@ -538,13 +541,13 @@ class RouteSearchViewModel(
         return when (result) {
             is LocationResult.Success -> result.fix.point
             LocationResult.PermissionDenied -> {
-                mutableState.update {
+                updateWithPresentation {
                     it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
                 }
                 null
             }
             LocationResult.Unavailable -> {
-                mutableState.update {
+                updateWithPresentation {
                     it.copy(
                         status = RouteSearchStatus.Idle,
                         locationNotice = LOCATION_UNAVAILABLE_NOTICE

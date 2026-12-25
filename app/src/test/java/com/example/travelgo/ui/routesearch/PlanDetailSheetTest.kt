@@ -110,7 +110,7 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 300.0,
             fare = normalFare(1)
         )
-        val timeline = PlanTimelineMapper.map(plan, origin, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
         var showedMap = false
         var closed = false
 
@@ -157,7 +157,7 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 190.0,
             fare = normalFare(2)
         )
-        val timeline = PlanTimelineMapper.map(plan, origin, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
 
         compose.setContent {
             TravelGoTheme {
@@ -184,7 +184,7 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 145.0,
             fare = normalFare(2)
         )
-        val crossTimeline = PlanTimelineMapper.map(crossStopPlan, origin, destination, stopsById, directionsById, routeNumbers)
+        val crossTimeline = PlanTimelineMapper.map(crossStopPlan, destination, stopsById, directionsById, routeNumbers)
 
         compose.setContent {
             TravelGoTheme {
@@ -215,7 +215,7 @@ abstract class PlanDetailSheetChecks {
             fare = normalFare(1),
             estimated = true
         )
-        val timeline = PlanTimelineMapper.map(missingPlan, origin, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(missingPlan, destination, stopsById, directionsById, routeNumbers)
 
         compose.setContent {
             TravelGoTheme {
@@ -225,9 +225,44 @@ abstract class PlanDetailSheetChecks {
 
         compose.onNodeWithTag("plan-detail-list").performScrollToNode(hasText("1 trạm · ≈ 10 phút (ước tính)"))
         compose.onNodeWithText("1 trạm · ≈ 10 phút (ước tính)").assertIsDisplayed()
+        compose.onNodeWithText("* Bổ sung từ chiều ngược").assertIsDisplayed()
         assertTrue(
             compose.onAllNodesWithText(PlanTimelineMapper.ILLUSTRATIVE_CAPTION)
                 .fetchSemanticsNodes().size >= 2
         )
+    }
+
+    @Test
+    fun modalSheetWrapperDisplaysContentAndInvokesCallbacks() {
+        val plan = Plan(
+            legs = listOf(
+                Leg.Walk(pO, pA, listOf(pO, pA), 150.0, 110),
+                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 180)
+            ),
+            totalSeconds = 890,
+            transferCount = 0,
+            walkMeters = 150.0,
+            fare = normalFare(1)
+        )
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
+        var showedMap = false
+        var dismissed = false
+
+        compose.setContent {
+            TravelGoTheme {
+                PlanDetailSheet(
+                    timeline = timeline,
+                    onDismiss = { dismissed = true },
+                    onShowOnMap = { showedMap = true }
+                )
+            }
+        }
+
+        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-show-map").performClick()
+        assertTrue(showedMap)
+        compose.onNodeWithTag("plan-detail-close").performClick()
+        assertTrue(dismissed)
     }
 }

@@ -125,7 +125,7 @@ class PlanMappersTest {
         assertEquals(pOrigin.latitude, overlay.cameraBounds!!.south, 1e-6)
         assertEquals(pDest.latitude, overlay.cameraBounds!!.north, 1e-6)
 
-        val timeline = PlanTimelineMapper.map(plan, originPoint, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
         assertFalse(timeline.hasIllustrativeSegments)
         assertEquals("Tuyến 08", timeline.routeSummary)
         assertEquals(3, timeline.steps.size)
@@ -160,7 +160,7 @@ class PlanMappersTest {
         assertEquals(pB, overlay.markers.single { it.kind == OverlayMarkerKind.TRANSFER }.point)
         assertEquals(2, overlay.polylines.count { it.kind == OverlayLineKind.WALK })
 
-        val timeline = PlanTimelineMapper.map(plan, originPoint, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
         val transferStep = timeline.steps.filterIsInstance<TimelineStep.TransferSameStop>().single()
         assertEquals("Chuyển tuyến tại Thị Nghè", transferStep.headline)
         assertTrue(timeline.steps.none { it is TimelineStep.TransferWalk })
@@ -187,7 +187,7 @@ class PlanMappersTest {
         assertEquals(3, overlay.polylines.count { it.kind == OverlayLineKind.WALK })
         assertEquals(2, overlay.markers.count { it.kind == OverlayMarkerKind.TRANSFER })
 
-        val timeline = PlanTimelineMapper.map(plan, originPoint, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
         val transferStep = timeline.steps.filterIsInstance<TimelineStep.TransferWalk>().single()
         assertEquals("Đi bộ 145 m sang trạm Cầu Thị Nghè · ≈ 110 giây", transferStep.headline)
     }
@@ -220,11 +220,12 @@ class PlanMappersTest {
         )
         assertEquals(listOf(pB, pC), overlay.polylines[2].points)
 
-        val timeline = PlanTimelineMapper.map(plan, originPoint, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
         assertTrue(timeline.hasIllustrativeSegments)
-        assertTrue(timeline.hasEstimatedDuration)
         val rideStep = timeline.steps[1] as TimelineStep.Ride
         assertTrue(rideStep.hasIllustrativeSegments)
+        assertFalse(rideStep.boardSynthesized)
+        assertTrue(rideStep.alightSynthesized)
         assertTrue(rideStep.durationLabel.contains("(ước tính)"))
     }
 
@@ -244,7 +245,7 @@ class PlanMappersTest {
         val overlay = PlanOverlayMapper.map(subMeterPlan, originPoint, destPoint, stopsById, directionsById)
         assertTrue(overlay.polylines.none { it.kind == OverlayLineKind.WALK })
 
-        val timeline = PlanTimelineMapper.map(subMeterPlan, originPoint, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(subMeterPlan, destPoint, stopsById, directionsById, routeNumbers)
         assertEquals("Tại trạm Bến Thành", (timeline.steps.first() as TimelineStep.AtStop).headline)
         assertEquals("Tại trạm Suối Tiên", (timeline.steps.last() as TimelineStep.AtStop).headline)
     }
@@ -260,5 +261,37 @@ class PlanMappersTest {
         assertTrue(both.polylines.isEmpty())
         assertNotNull(both.cameraBounds)
         assertEquals(2, both.cameraPoints.size)
+    }
+
+    @Test
+    fun crossStopTransferWithoutWalkStillEmitsTransferWalkAndEstimatedFallbackKeepsSolidLine() {
+        val crossNoWalkPlan = Plan(
+            legs = listOf(
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(pA, pB), estimated = false, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 120),
+                Leg.Ride(3, "3-0", 3, 4, 1, listOf(pB2, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 120)
+            ),
+            totalSeconds = 840,
+            transferCount = 1,
+            walkMeters = 0.0,
+            fare = summarizeFares(listOf(FareStatus.Normal(7000), FareStatus.Normal(7000)))
+        )
+        val timeline = PlanTimelineMapper.map(crossNoWalkPlan, destPoint, stopsById, directionsById, routeNumbers)
+        val transfer = timeline.steps.filterIsInstance<TimelineStep.TransferWalk>().single()
+        assertEquals("Đi bộ 0 m sang trạm Cầu Thị Nghè · ≈ 0 giây", transfer.headline)
+        assertTrue(timeline.steps.none { it is TimelineStep.TransferSameStop })
+
+        val unknownDirEstimatedPlan = Plan(
+            legs = listOf(
+                Leg.Ride(99, "missing-dir", 1, 4, 1, listOf(pA, pC), estimated = true, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 180)
+            ),
+            totalSeconds = 480,
+            transferCount = 0,
+            walkMeters = 0.0,
+            fare = summarizeFares(listOf(FareStatus.Normal(7000))),
+            estimated = true
+        )
+        val overlay = PlanOverlayMapper.map(unknownDirEstimatedPlan, originPoint, destPoint, stopsById, emptyMap())
+        assertEquals(listOf(OverlayLineKind.BUS_SOLID), overlay.polylines.map { it.kind })
+        assertFalse(overlay.hasIllustrativeSegments)
     }
 }

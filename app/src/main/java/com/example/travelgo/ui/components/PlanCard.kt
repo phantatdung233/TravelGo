@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -31,7 +32,7 @@ import com.example.travelgo.domain.formatPlanDuration
 import com.example.travelgo.domain.formatPlanFare
 import com.example.travelgo.domain.formatPlanTransfers
 import com.example.travelgo.domain.formatPlanWalk
-import com.example.travelgo.domain.routeNumbers
+import com.example.travelgo.domain.routeSummary
 import com.example.travelgo.ui.theme.Spacing
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -45,12 +46,7 @@ fun PlanCard(
     onViewDetail: (() -> Unit)? = null,
     detailButtonTag: String? = null
 ) {
-    val routeNumbers = plan.routeNumbers(routeNumbersById)
-    val routeSummary = if (routeNumbers.isEmpty()) {
-        "Tuyến xe buýt"
-    } else {
-        "Tuyến ${routeNumbers.joinToString(" → ")}"
-    }
+    val routeSummary = plan.routeSummary(routeNumbersById)
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
@@ -127,38 +123,11 @@ fun PlanCard(
                 color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            when (formattedFare) {
-                is FormattedPlanFare.Normal -> {
-                    Text(
-                        text = "Giá vé · ${formattedFare.text}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor
-                    )
-                }
-                is FormattedPlanFare.Missing -> {
-                    Text(
-                        text = formattedFare.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                is FormattedPlanFare.Conflict -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text(
-                            text = formattedFare.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(
-                                horizontal = Spacing.xs,
-                                vertical = Spacing.xxs
-                            )
-                        )
-                    }
-                }
-            }
+            PlanFareText(
+                fare = formattedFare,
+                contentColor = contentColor,
+                mutedColor = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (onViewDetail != null) {
                 TextButton(
@@ -171,6 +140,50 @@ fun PlanCard(
                 ) {
                     Text("Xem chi tiết")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlanFareText(
+    fare: FormattedPlanFare,
+    contentColor: Color,
+    mutedColor: Color,
+    modifier: Modifier = Modifier
+) {
+    when (fare) {
+        is FormattedPlanFare.Normal -> {
+            Text(
+                text = "Giá vé · ${fare.text}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                modifier = modifier
+            )
+        }
+        is FormattedPlanFare.Missing -> {
+            Text(
+                text = fare.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = mutedColor,
+                modifier = modifier
+            )
+        }
+        is FormattedPlanFare.Conflict -> {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = modifier
+            ) {
+                Text(
+                    text = fare.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(
+                        horizontal = Spacing.xs,
+                        vertical = Spacing.xxs
+                    )
+                )
             }
         }
     }

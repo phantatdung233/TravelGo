@@ -25,18 +25,16 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import com.example.travelgo.domain.FormattedPlanFare
 import com.example.travelgo.domain.PlanTimeline
 import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.TimelineStep
+import com.example.travelgo.ui.components.PlanFareText
 import com.example.travelgo.ui.theme.Spacing
 
 /**
@@ -63,9 +61,7 @@ fun PlanDetailSheet(
             timeline = timeline,
             onDismiss = onDismiss,
             onShowOnMap = onShowOnMap,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -128,38 +124,11 @@ fun PlanDetailContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                when (val fare = timeline.fare) {
-                    is FormattedPlanFare.Normal -> {
-                        Text(
-                            text = "Giá vé · ${fare.text}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    is FormattedPlanFare.Missing -> {
-                        Text(
-                            text = fare.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    is FormattedPlanFare.Conflict -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(
-                                text = fare.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.xs,
-                                    vertical = Spacing.xxs
-                                )
-                            )
-                        }
-                    }
-                }
+                PlanFareText(
+                    fare = timeline.fare,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (timeline.hasIllustrativeSegments) {
                     Text(
                         text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
@@ -281,11 +250,25 @@ private fun TimelineStepRow(step: TimelineStep) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (step.boardSynthesized) {
+                            Text(
+                                text = "* Bổ sung từ chiều ngược",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             text = "Xuống tại: ${step.alightStopName}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (step.alightSynthesized) {
+                            Text(
+                                text = "* Bổ sung từ chiều ngược",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             text = "${step.stopCount} trạm · ${step.durationLabel}",
                             style = MaterialTheme.typography.bodyMedium,

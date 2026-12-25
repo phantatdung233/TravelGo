@@ -7,8 +7,7 @@ import kotlin.math.roundToInt
 sealed interface TimelineStep {
     data class AtStop(
         val stopId: Int,
-        val stopName: String,
-        val isOrigin: Boolean
+        val stopName: String
     ) : TimelineStep {
         val headline: String get() = "Tại trạm $stopName"
     }
@@ -30,9 +29,10 @@ sealed interface TimelineStep {
         val alightStopName: String,
         val stopCount: Int,
         val durationMinutes: Int,
-        val waitMinutes: Int,
         val estimated: Boolean,
-        val hasIllustrativeSegments: Boolean
+        val hasIllustrativeSegments: Boolean,
+        val boardSynthesized: Boolean = false,
+        val alightSynthesized: Boolean = false
     ) : TimelineStep {
         val durationLabel: String
             get() = if (estimated) "≈ $durationMinutes phút (ước tính)" else "≈ $durationMinutes phút"
@@ -65,8 +65,7 @@ data class PlanTimeline(
     val walkLabel: String,
     val fare: FormattedPlanFare,
     val steps: List<TimelineStep>,
-    val hasIllustrativeSegments: Boolean,
-    val hasEstimatedDuration: Boolean
+    val hasIllustrativeSegments: Boolean
 )
 
 object PlanTimelineMapper {
@@ -74,22 +73,15 @@ object PlanTimelineMapper {
 
     fun map(
         plan: Plan,
-        origin: PlacePoint,
         destination: PlacePoint,
         stopsById: Map<Int, Stop>,
         directionsById: Map<String, RouteDirection>,
         routeNumbersById: Map<Int, String>
     ): PlanTimeline {
-        val routeNumbers = plan.routeNumbers(routeNumbersById)
-        val routeSummary = if (routeNumbers.isEmpty()) {
-            "Tuyến xe buýt"
-        } else {
-            "Tuyến ${routeNumbers.joinToString(" → ")}"
-        }
+        val routeSummary = plan.routeSummary(routeNumbersById)
 
         val steps = mutableListOf<TimelineStep>()
         var hasIllustrative = false
-        var hasEstimated = plan.estimated
 
         val rideIndices = plan.legs.indices.filter { plan.legs[it] is Leg.Ride }
         if (rideIndices.isNotEmpty()) {
@@ -108,8 +100,7 @@ object PlanTimelineMapper {
             } else {
                 steps += TimelineStep.AtStop(
                     stopId = firstRide.boardStationId,
-                    stopName = firstBoardName,
-                    isOrigin = true
+                    stopName = firstBoardName
                 )
             }
 
@@ -120,10 +111,8 @@ object PlanTimelineMapper {
                 val resolved = resolveRideSegments(ride, stopsById, directionsById)
                 val rideIllustrative = resolved.hasIllustrativeSegments
                 if (rideIllustrative) hasIllustrative = true
-                if (ride.estimated) hasEstimated = true
 
                 val durationMinutes = ((ride.seconds + ride.waitSeconds) / 60.0).roundToInt().coerceAtLeast(1)
-                val waitMinutes = (ride.waitSeconds / 60.0).roundToInt()
 
                 steps += TimelineStep.Ride(
                     routeId = ride.routeId,
@@ -138,9 +127,10 @@ object PlanTimelineMapper {
                     alightStopName = alightName,
                     stopCount = ride.stopCount,
                     durationMinutes = durationMinutes,
-                    waitMinutes = waitMinutes,
                     estimated = ride.estimated,
-                    hasIllustrativeSegments = rideIllustrative
+                    hasIllustrativeSegments = rideIllustrative,
+                    boardSynthesized = resolved.boardSynthesized,
+                    alightSynthesized = resolved.alightSynthesized
                 )
 
                 if (pos < rideIndices.lastIndex) {
@@ -156,21 +146,14 @@ object PlanTimelineMapper {
                             stationId = ride.alightStationId,
                             stopName = alightName
                         )
-                    } else if (transferWalk != null &&
-                        transferWalk.meters >= PlanOverlayMapper.MIN_DRAWABLE_WALK_METERS
-                    ) {
+                    } else {
                         steps += TimelineStep.TransferWalk(
                             fromStationId = ride.alightStationId,
                             fromStopName = alightName,
                             toStationId = nextRide.boardStationId,
                             toStopName = nextBoardName,
-                            meters = transferWalk.meters.roundToInt(),
-                            seconds = transferWalk.seconds
-                        )
-                    } else {
-                        steps += TimelineStep.TransferSameStop(
-                            stationId = nextRide.boardStationId,
-                            stopName = nextBoardName
+                            meters = (transferWalk?.meters ?: 0.0).roundToInt(),
+                            seconds = transferWalk?.seconds ?: 0
                         )
                     }
                 }
@@ -192,8 +175,7 @@ object PlanTimelineMapper {
             } else {
                 steps += TimelineStep.AtStop(
                     stopId = lastRide.alightStationId,
-                    stopName = lastAlightName,
-                    isOrigin = false
+                    stopName = lastAlightName
                 )
             }
         }
@@ -205,8 +187,7 @@ object PlanTimelineMapper {
             walkLabel = formatPlanWalk(plan.walkMeters),
             fare = formatPlanFare(plan.fare),
             steps = steps,
-            hasIllustrativeSegments = hasIllustrative,
-            hasEstimatedDuration = hasEstimated
+            hasIllustrativeSegments = hasIllustrative
         )
     }
 

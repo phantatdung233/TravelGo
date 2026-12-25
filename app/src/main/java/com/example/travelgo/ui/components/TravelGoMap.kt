@@ -198,9 +198,6 @@ fun TravelGoMap(
         canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
         return BitmapDrawable(resources, bitmap)
     }
-    val icon = remember(resources, density, colors) {
-        createDotIcon(colors.onPrimary.toArgb(), colors.primary.toArgb())
-    }
     val roleIcons = remember(resources, density, colors) {
         mapOf(
             MapMarkerRole.Primary to createDotIcon(colors.onPrimary.toArgb(), colors.primary.toArgb()),
@@ -210,6 +207,7 @@ fun TravelGoMap(
             MapMarkerRole.Neutral to createDotIcon(colors.surface.toArgb(), colors.onSurface.toArgb())
         )
     }
+    val icon = roleIcons.getValue(MapMarkerRole.Primary)
     val clickable = onPointClick != null
     val markers = remember(map, points, icon, clickable) {
         points.mapIndexed { index, point ->

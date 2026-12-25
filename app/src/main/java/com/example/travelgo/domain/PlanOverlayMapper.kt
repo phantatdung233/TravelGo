@@ -41,7 +41,9 @@ data class PlanOverlay(
 
 internal data class ResolvedRideSegments(
     val polylines: List<OverlayPolyline>,
-    val hasIllustrativeSegments: Boolean
+    val hasIllustrativeSegments: Boolean,
+    val boardSynthesized: Boolean = false,
+    val alightSynthesized: Boolean = false
 )
 
 internal fun resolveRideSegments(
@@ -104,15 +106,19 @@ internal fun resolveRideSegments(
                 }
             }
             flushSolid()
-            return ResolvedRideSegments(polylines, hasIllustrative)
+            return ResolvedRideSegments(
+                polylines = polylines,
+                hasIllustrativeSegments = hasIllustrative,
+                boardSynthesized = visits[boardIdx].synthesized,
+                alightSynthesized = visits[alightIdx].synthesized
+            )
         }
     }
 
     if (leg.geometry.size >= 2) {
-        val kind = if (leg.estimated) OverlayLineKind.BUS_ILLUSTRATIVE else OverlayLineKind.BUS_SOLID
         return ResolvedRideSegments(
-            polylines = listOf(OverlayPolyline(leg.geometry, kind)),
-            hasIllustrativeSegments = leg.estimated
+            polylines = listOf(OverlayPolyline(leg.geometry, OverlayLineKind.BUS_SOLID)),
+            hasIllustrativeSegments = false
         )
     }
 
@@ -191,14 +197,10 @@ object PlanOverlayMapper {
             for (i in 0 until rides.lastIndex) {
                 val alightId = rides[i].alightStationId
                 val nextBoardId = rides[i + 1].boardStationId
-                if (alightId == nextBoardId) {
-                    stopsById[alightId]?.let { stop ->
-                        markers += OverlayMarker(stop.location, OverlayMarkerKind.TRANSFER, stop.name)
-                    }
-                } else {
-                    stopsById[alightId]?.let { stop ->
-                        markers += OverlayMarker(stop.location, OverlayMarkerKind.TRANSFER, stop.name)
-                    }
+                stopsById[alightId]?.let { stop ->
+                    markers += OverlayMarker(stop.location, OverlayMarkerKind.TRANSFER, stop.name)
+                }
+                if (nextBoardId != alightId) {
                     stopsById[nextBoardId]?.let { stop ->
                         markers += OverlayMarker(stop.location, OverlayMarkerKind.TRANSFER, stop.name)
                     }

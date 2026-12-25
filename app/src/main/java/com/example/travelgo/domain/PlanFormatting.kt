@@ -41,3 +41,8 @@ fun formatPlanFare(fare: PlanFare): FormattedPlanFare {
 
 fun Plan.routeNumbers(routeNumbersById: Map<Int, String>): List<String> =
     legs.filterIsInstance<Leg.Ride>().map { routeNumbersById[it.routeId] ?: "#${it.routeId}" }
+
+fun Plan.routeSummary(routeNumbersById: Map<Int, String>): String {
+    val numbers = routeNumbers(routeNumbersById)
+    return if (numbers.isEmpty()) "Tuyến xe buýt" else "Tuyến ${numbers.joinToString(" → ")}"
+}

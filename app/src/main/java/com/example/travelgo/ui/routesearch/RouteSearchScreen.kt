@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
@@ -43,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -54,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -127,10 +131,15 @@ fun RouteSearchScreen(
     val showPlanMap = state.origin != null ||
         state.destination != null ||
         state.status is RouteSearchStatus.Ready
-    val planMapItemIndex = 2 +
-        (if (state.status is RouteSearchStatus.Resolving) 1 else 0) +
-        (if (state.locationNotice != null) 1 else 0) +
-        1
+    val headerKeys = buildList {
+        add("endpoints")
+        add("actions")
+        if (state.status is RouteSearchStatus.Resolving) add("loading")
+        if (state.locationNotice != null) add("location-notice")
+        add("ranking")
+        if (showPlanMap) add("plan-map")
+    }
+    val planMapItemIndex = headerKeys.indexOf("plan-map")
 
     val currentMapPinSlot = mapPinSlot
     if (currentMapPinSlot != null) {
@@ -518,7 +527,7 @@ fun RouteSearchScreen(
             onDismiss = onClosePlanDetail,
             onShowOnMap = {
                 onClosePlanDetail()
-                if (showPlanMap) {
+                if (planMapItemIndex >= 0) {
                     scope.launch {
                         listState.animateScrollToItem(planMapItemIndex)
                     }
@@ -528,6 +537,7 @@ fun RouteSearchScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanOverlayCard(
     overlay: PlanOverlay,
@@ -547,7 +557,7 @@ private fun PlanOverlayCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             val mapModifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(200.dp)
             if (isLoading) {
                 Box(
                     modifier = mapModifier
@@ -605,6 +615,25 @@ private fun PlanOverlayCard(
                     modifier = mapModifier
                 )
             }
+            if (overlay.polylines.isNotEmpty() && !isLoading) {
+                val hasTransfer = overlay.markers.any { it.kind == OverlayMarkerKind.TRANSFER }
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    MapLegendItem(MaterialTheme.colorScheme.secondary, "Điểm đi")
+                    MapLegendItem(MaterialTheme.colorScheme.primary, "Xe buýt / Trạm lên")
+                    MapLegendItem(MaterialTheme.colorScheme.tertiary, "Đi bộ (nét đứt)")
+                    if (hasTransfer) {
+                        MapLegendItem(MaterialTheme.colorScheme.tertiary, "Chuyển tuyến")
+                    }
+                    MapLegendItem(MaterialTheme.colorScheme.error, "Trạm xuống")
+                    MapLegendItem(MaterialTheme.colorScheme.onSurface, "Điểm đến")
+                }
+            }
             if (overlay.hasIllustrativeSegments) {
                 Text(
                     text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
@@ -616,6 +645,25 @@ private fun PlanOverlayCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MapLegendItem(color: Color, label: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(Spacing.xs),
+            shape = CircleShape,
+            color = color
+        ) {}
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

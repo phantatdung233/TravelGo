@@ -541,7 +541,7 @@ class RouteSearchViewModelTest {
         )
         val plan1 = Plan(
             legs = listOf(
-                Leg.Ride(2, "2-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), estimated = true, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 120)
+                Leg.Ride(2, "2-0", 1, 2, 1, emptyList(), estimated = true, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 120)
             ),
             totalSeconds = 720,
             transferCount = 1,
@@ -585,5 +585,37 @@ class RouteSearchViewModelTest {
         assertFalse(vm.state.value.isPlanDetailOpen)
         assertNull(vm.state.value.selectedPlanTimeline)
         assertTrue(vm.state.value.selectedPlanOverlay.polylines.isEmpty())
+    }
+
+    @Test
+    fun transitioningFromReadyToPermissionDeniedClearsPresentationAndClosesDetail() {
+        val plan0 = Plan(
+            legs = listOf(
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), estimated = false, fare = FareStatus.Normal(7000), seconds = 900, waitSeconds = 120)
+            ),
+            totalSeconds = 1020,
+            transferCount = 0,
+            walkMeters = 0.0,
+            fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000)))
+        )
+        val location = FakeLocationProvider(permission = true)
+        val vm = createVm(FakePlanner { _, _ -> PlanResult.Ready(listOf(plan0)) }, location = location)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+        vm.openPlanDetail(0)
+        assertTrue(vm.state.value.isPlanDetailOpen)
+
+        vm.onLocationPermissionResult(LocationPermissionState.Denied, pendingSlot = null)
+        assertEquals(
+            RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied),
+            vm.state.value.status
+        )
+        assertFalse(vm.state.value.isPlanDetailOpen)
+        assertNull(vm.state.value.selectedPlanTimeline)
+        assertTrue(vm.state.value.selectedPlanOverlay.polylines.isEmpty())
+        assertEquals(2, vm.state.value.selectedPlanOverlay.markers.size)
     }
 }
