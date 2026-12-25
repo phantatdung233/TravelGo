@@ -9,6 +9,7 @@ import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.LocationFix
+import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.LocationResult
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
@@ -337,7 +338,10 @@ class RouteSearchViewModelTest {
         vm.setDestination(pointB)
         vm.search()
         idleMain()
-        assertEquals(RouteSearchStatus.LocationPermissionDenied, vm.state.value.status)
+        assertEquals(
+            RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied),
+            vm.state.value.status
+        )
         assertEquals(0, planner.calls)
 
         vm.setOrigin(pointA)
@@ -476,5 +480,50 @@ class RouteSearchViewModelTest {
         assertEquals("Công ty", vm2.state.value.destination?.name)
         assertEquals(RankingMode.FASTEST, vm2.state.value.rankingMode)
         assertEquals(0, planner2.calls)
+    }
+
+    @Test
+    fun baselineLoadFailureAndUnexpectedPlannerErrorMapToDataUnavailable() {
+        val failingDataVm = RouteSearchViewModel(
+            dataRepository = object : DataRepository {
+                override suspend fun loadBaseline(): BaselineData = error("Corrupt JSON")
+            },
+            favoritesRepository = FakeFavoritesRepository(),
+            locationProvider = FakeLocationProvider(permission = false),
+            plannerFactory = { FakePlanner { _, _ -> PlanResult.NoRoute } },
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+        failingDataVm.setOrigin(pointA)
+        failingDataVm.setDestination(pointB)
+        failingDataVm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.DataUnavailable, failingDataVm.state.value.status)
+
+        val crashingPlannerVm = createVm(FakePlanner { _, _ -> error("Boom") })
+        idleMain()
+        crashingPlannerVm.setOrigin(pointA)
+        crashingPlannerVm.setDestination(pointB)
+        crashingPlannerVm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.DataUnavailable, crashingPlannerVm.state.value.status)
+    }
+
+    @Test
+    fun permissionResultPreservesDeniedVsPermanentlyDenied() {
+        val vm = createVm(FakePlanner { _, _ -> PlanResult.NoRoute })
+        idleMain()
+
+        vm.onLocationPermissionResult(LocationPermissionState.PermanentlyDenied, pendingSlot = PointSlot.ORIGIN)
+        assertEquals(
+            RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.PermanentlyDenied),
+            vm.state.value.status
+        )
+
+        vm.onLocationPermissionResult(LocationPermissionState.Denied, pendingSlot = PointSlot.DESTINATION)
+        assertEquals(
+            RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied),
+            vm.state.value.status
+        )
     }
 }

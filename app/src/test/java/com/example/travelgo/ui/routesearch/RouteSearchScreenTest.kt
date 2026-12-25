@@ -39,6 +39,7 @@ import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.Leg
 import com.example.travelgo.domain.LocationFix
+import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.LocationResult
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
@@ -409,8 +410,11 @@ abstract class RouteSearchScreenChecks {
 
     @Test
     fun allFiveEmptyAndErrorBranchesShowExactMessagesAndRecoveryActions() {
-        var status by mutableStateOf<RouteSearchStatus>(RouteSearchStatus.LocationPermissionDenied)
+        var status by mutableStateOf<RouteSearchStatus>(
+            RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied)
+        )
         var openedSettings = false
+        var requestedPermission = false
         var retried = false
 
         compose.setContent {
@@ -433,17 +437,27 @@ abstract class RouteSearchScreenChecks {
                     onCancelSearch = {},
                     onOpenSettings = { openedSettings = true },
                     onClearLocationNotice = {},
-                    onBack = {}
+                    onBack = {},
+                    onRequestLocationPermission = { requestedPermission = true }
                 )
             }
         }
 
-        // 1. LocationPermissionDenied
+        // 1a. LocationPermissionDenied (Denied): shows both "Cấp quyền" and "Mở cài đặt"
         compose.onNodeWithText(
             "Chưa có quyền vị trí. Chọn điểm đi bằng cách chạm bản đồ, chọn trạm, hoặc chọn địa điểm yêu thích."
         ).assertIsDisplayed()
+        compose.onNodeWithText("Cấp quyền").assertIsDisplayed().performClick()
+        assertTrue(requestedPermission)
         compose.onNodeWithText("Mở cài đặt").performClick()
         assertTrue(openedSettings)
+
+        // 1b. LocationPermissionDenied (PermanentlyDenied): hides "Cấp quyền", keeps "Mở cài đặt"
+        compose.runOnIdle {
+            status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.PermanentlyDenied)
+        }
+        compose.onNodeWithText("Cấp quyền").assertDoesNotExist()
+        compose.onNodeWithText("Mở cài đặt").assertIsDisplayed()
 
         // 2. NoRoute
         compose.runOnIdle { status = RouteSearchStatus.NoRoute }
@@ -470,6 +484,14 @@ abstract class RouteSearchScreenChecks {
         // 5. WalkUnavailable
         compose.runOnIdle { status = RouteSearchStatus.WalkUnavailable }
         compose.onNodeWithText("Chưa tính được đường đi bộ. Kiểm tra kết nối rồi thử lại.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Thử lại").performClick()
+        assertTrue(retried)
+
+        // 6. DataUnavailable (separate from WalkUnavailable)
+        retried = false
+        compose.runOnIdle { status = RouteSearchStatus.DataUnavailable }
+        compose.onNodeWithText("Không tải được dữ liệu tuyến và trạm.")
             .assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
         assertTrue(retried)

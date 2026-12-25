@@ -297,7 +297,7 @@ fun TravelGoMap(
 
     LaunchedEffect(map, myLocation, locationRequest) {
         val point = myLocation
-        if (point != null && ((!locatedOnce && !userInteracted && cameraPoints.isEmpty()) ||
+        if (point != null && ((!locatedOnce && !userInteracted && cameraPoints.isEmpty() && initialCenter == null) ||
                 locationRequest > handledLocationRequest)) {
             locatedOnce = true
             handledLocationRequest = locationRequest

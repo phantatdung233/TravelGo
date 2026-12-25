@@ -3,6 +3,8 @@ package com.example.travelgo.ui.routesearch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.RankingMode
@@ -82,6 +85,7 @@ fun RouteSearchScreen(
     onClearLocationNotice: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onRequestLocationPermission: (() -> Unit)? = null,
     mapPinContent: @Composable (
         center: LatLng,
         onCenterChanged: (LatLng) -> Unit,
@@ -343,13 +347,18 @@ fun RouteSearchScreen(
 
                 RouteSearchStatus.Resolving -> Unit
 
-                RouteSearchStatus.LocationPermissionDenied -> {
+                is RouteSearchStatus.LocationPermissionDenied -> {
                     item(key = "error-location") {
+                        val showRetryPermission =
+                            status.permissionState == LocationPermissionState.Denied &&
+                                onRequestLocationPermission != null
                         StatusMessageCard(
                             message = "Chưa có quyền vị trí. Chọn điểm đi bằng cách chạm bản đồ, chọn trạm, hoặc chọn địa điểm yêu thích.",
                             isError = true,
                             actionLabel = "Mở cài đặt",
                             onAction = onOpenSettings,
+                            secondaryActionLabel = if (showRetryPermission) "Cấp quyền" else null,
+                            onSecondaryAction = onRequestLocationPermission,
                             modifier = Modifier.testTag("route-search-error-location")
                         )
                     }
@@ -397,6 +406,18 @@ fun RouteSearchScreen(
                             actionLabel = "Thử lại",
                             onAction = onSearch,
                             modifier = Modifier.testTag("route-search-error-walk-unavailable")
+                        )
+                    }
+                }
+
+                RouteSearchStatus.DataUnavailable -> {
+                    item(key = "error-data-unavailable") {
+                        StatusMessageCard(
+                            message = "Không tải được dữ liệu tuyến và trạm.",
+                            isError = true,
+                            actionLabel = "Thử lại",
+                            onAction = onSearch,
+                            modifier = Modifier.testTag("route-search-error-data-unavailable")
                         )
                     }
                 }
@@ -484,13 +505,16 @@ private fun PlacePointField(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusMessageCard(
     message: String,
     isError: Boolean,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
 ) {
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer
@@ -516,12 +540,27 @@ private fun StatusMessageCard(
                 style = MaterialTheme.typography.bodyLarge,
                 color = textColor
             )
-            if (actionLabel != null && onAction != null) {
-                OutlinedButton(
-                    onClick = onAction,
-                    modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+            if (actionLabel != null || secondaryActionLabel != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
                 ) {
-                    Text(actionLabel)
+                    if (secondaryActionLabel != null && onSecondaryAction != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryAction,
+                            modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+                        ) {
+                            Text(secondaryActionLabel)
+                        }
+                    }
+                    if (actionLabel != null && onAction != null) {
+                        OutlinedButton(
+                            onClick = onAction,
+                            modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+                        ) {
+                            Text(actionLabel)
+                        }
+                    }
                 }
             }
         }

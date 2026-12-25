@@ -8,6 +8,7 @@ import com.example.travelgo.domain.CurrentLocationProvider
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.LocationResult
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 enum class PointSlot {
     ORIGIN,
@@ -52,7 +54,10 @@ sealed interface RouteSearchStatus {
     data object OriginTooFar : RouteSearchStatus
     data object DestinationTooFar : RouteSearchStatus
     data object WalkUnavailable : RouteSearchStatus
-    data object LocationPermissionDenied : RouteSearchStatus
+    data object DataUnavailable : RouteSearchStatus
+    data class LocationPermissionDenied(
+        val permissionState: LocationPermissionState = LocationPermissionState.Denied
+    ) : RouteSearchStatus
 }
 
 data class RouteSearchUiState(
@@ -223,7 +228,7 @@ class RouteSearchViewModel(
         cancelActiveJobs()
         if (!locationProvider.hasPermission()) {
             mutableState.update {
-                it.copy(status = RouteSearchStatus.LocationPermissionDenied)
+                it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
             }
             return
         }
@@ -240,34 +245,20 @@ class RouteSearchViewModel(
             )
         }
         locationPickJob = viewModelScope.launch {
-            val result = locationProvider.requestFreshLocation()
-            ensureActive()
-            if (reqId != requestVersion) return@launch
-            when (result) {
-                is LocationResult.Success -> assignCurrentLocation(slot, result.fix.point)
-                LocationResult.PermissionDenied -> {
-                    mutableState.update { it.copy(status = RouteSearchStatus.LocationPermissionDenied) }
-                }
-                LocationResult.Unavailable -> {
-                    mutableState.update {
-                        it.copy(
-                            status = RouteSearchStatus.Idle,
-                            locationNotice = LOCATION_UNAVAILABLE_NOTICE
-                        )
-                    }
-                }
-            }
+            val freshPoint = resolveFreshLocation(reqId) ?: return@launch
+            assignCurrentLocation(slot, freshPoint)
         }
     }
 
-    fun onLocationPermissionDenied() {
-        cancelActiveJobs()
-        mutableState.update { it.copy(status = RouteSearchStatus.LocationPermissionDenied) }
-    }
-
-    fun onLocationPermissionResult(granted: Boolean, pendingSlot: PointSlot?) {
-        if (!granted) {
-            onLocationPermissionDenied()
+    fun onLocationPermissionResult(
+        permissionState: LocationPermissionState,
+        pendingSlot: PointSlot?
+    ) {
+        if (permissionState != LocationPermissionState.Granted) {
+            cancelActiveJobs()
+            mutableState.update {
+                it.copy(status = RouteSearchStatus.LocationPermissionDenied(permissionState))
+            }
             return
         }
         refreshCachedCurrentLocation()
@@ -354,7 +345,9 @@ class RouteSearchViewModel(
         val usesCurrentLocation = origin.source == PlaceSource.CurrentLocation ||
             destination.source == PlaceSource.CurrentLocation
         if (usesCurrentLocation && !locationProvider.hasPermission()) {
-            mutableState.update { it.copy(status = RouteSearchStatus.LocationPermissionDenied) }
+            mutableState.update {
+                it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
+            }
             return
         }
 
@@ -377,33 +370,8 @@ class RouteSearchViewModel(
                 val freshPoint = if (lastKnown != null && lastKnown.isFreshAt(now)) {
                     lastKnown.point
                 } else {
-                    when (val locResult = locationProvider.requestFreshLocation()) {
-                        is LocationResult.Success -> locResult.fix.point
-                        LocationResult.PermissionDenied -> {
-                            ensureActive()
-                            if (reqId == requestVersion) {
-                                mutableState.update {
-                                    it.copy(status = RouteSearchStatus.LocationPermissionDenied)
-                                }
-                            }
-                            return@launch
-                        }
-                        LocationResult.Unavailable -> {
-                            ensureActive()
-                            if (reqId == requestVersion) {
-                                mutableState.update {
-                                    it.copy(
-                                        status = RouteSearchStatus.Idle,
-                                        locationNotice = LOCATION_UNAVAILABLE_NOTICE
-                                    )
-                                }
-                            }
-                            return@launch
-                        }
-                    }
+                    resolveFreshLocation(reqId) ?: return@launch
                 }
-                ensureActive()
-                if (reqId != requestVersion) return@launch
                 mutableState.update { it.copy(currentLocation = freshPoint) }
                 if (resolvedOrigin.source == PlaceSource.CurrentLocation) {
                     resolvedOrigin = freshPoint.toCurrentLocationPoint()
@@ -425,7 +393,7 @@ class RouteSearchViewModel(
             } catch (_: Exception) {
                 ensureActive()
                 if (reqId == requestVersion) {
-                    mutableState.update { it.copy(status = RouteSearchStatus.WalkUnavailable) }
+                    mutableState.update { it.copy(status = RouteSearchStatus.DataUnavailable) }
                 }
                 return@launch
             }
@@ -437,7 +405,11 @@ class RouteSearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                PlanResult.WalkUnavailable
+                ensureActive()
+                if (reqId == requestVersion) {
+                    mutableState.update { it.copy(status = RouteSearchStatus.DataUnavailable) }
+                }
+                return@launch
             }
 
             ensureActive()
@@ -465,6 +437,30 @@ class RouteSearchViewModel(
                 PlanResult.WalkUnavailable -> RouteSearchStatus.WalkUnavailable
             }
             mutableState.update { it.copy(status = nextStatus) }
+        }
+    }
+
+    private suspend fun resolveFreshLocation(reqId: Long): LatLng? {
+        val result = locationProvider.requestFreshLocation()
+        coroutineContext.ensureActive()
+        if (reqId != requestVersion) return null
+        return when (result) {
+            is LocationResult.Success -> result.fix.point
+            LocationResult.PermissionDenied -> {
+                mutableState.update {
+                    it.copy(status = RouteSearchStatus.LocationPermissionDenied(LocationPermissionState.Denied))
+                }
+                null
+            }
+            LocationResult.Unavailable -> {
+                mutableState.update {
+                    it.copy(
+                        status = RouteSearchStatus.Idle,
+                        locationNotice = LOCATION_UNAVAILABLE_NOTICE
+                    )
+                }
+                null
+            }
         }
     }
 

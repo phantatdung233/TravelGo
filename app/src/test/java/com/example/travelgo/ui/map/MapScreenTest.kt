@@ -184,4 +184,25 @@ abstract class MapScreenChecks {
         }
         compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
     }
+
+    @Test fun initialCenterIsNotOverriddenByMyLocation() {
+        val target = LatLng(10.866, 106.803)
+        val myLoc = LatLng(10.772, 106.698)
+        compose.setContent {
+            TravelGoTheme {
+                TravelGoMap(
+                    myLocation = myLoc,
+                    initialCenter = target,
+                    initialZoom = 15.0,
+                    offline = true
+                )
+            }
+        }
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            assertEquals(target.latitude, map.mapCenter.latitude, 0.001)
+            assertEquals(target.longitude, map.mapCenter.longitude, 0.001)
+            assertEquals(15.0, map.zoomLevelDouble, 0.01)
+        }
+    }
 }

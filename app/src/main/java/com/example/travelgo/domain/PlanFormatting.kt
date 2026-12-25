@@ -21,13 +21,7 @@ fun formatPlanWalk(walkMeters: Double): String =
     "Đi bộ ${walkMeters.roundToInt()} m"
 
 fun formatPlanFare(fare: PlanFare): FormattedPlanFare {
-    val parts = fare.legFares.map { legFare ->
-        when (legFare) {
-            is FareStatus.Normal -> formatFare(legFare)
-            is FareStatus.FareConflict -> legFare.rawText
-            FareStatus.FareMissing -> "Chưa có dữ liệu giá vé"
-        }
-    }
+    val parts = fare.legFares.map(::formatFare)
     return when {
         fare.hasConflict -> {
             val rawSummary = parts.ifEmpty { listOf("Không rõ") }.joinToString(" + ")

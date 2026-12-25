@@ -39,7 +39,7 @@ class AndroidCurrentLocationProvider(
         if (!hasPermission()) return null
         val manager = appContext.getSystemService(LocationManager::class.java) ?: return null
         return try {
-            val providers = supportedProviders(manager)
+            val providers = supportedProviders(manager, enabledOnly = false)
             providers.mapNotNull(manager::getLastKnownLocation)
                 .maxByOrNull { it.elapsedRealtimeNanos }
                 ?.toLocationFix()
@@ -52,7 +52,7 @@ class AndroidCurrentLocationProvider(
         if (!hasPermission()) return LocationResult.PermissionDenied
         val manager = appContext.getSystemService(LocationManager::class.java)
             ?: return LocationResult.Unavailable
-        val providers = supportedProviders(manager)
+        val providers = supportedProviders(manager, enabledOnly = true)
         if (providers.isEmpty()) return LocationResult.Unavailable
 
         return withContext(Dispatchers.Main.immediate) {
@@ -108,8 +108,8 @@ class AndroidCurrentLocationProvider(
         }
     }
 
-    private fun supportedProviders(manager: LocationManager): List<String> =
-        manager.getProviders(false).filter {
+    private fun supportedProviders(manager: LocationManager, enabledOnly: Boolean): List<String> =
+        manager.getProviders(enabledOnly).filter {
             it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
         }
 

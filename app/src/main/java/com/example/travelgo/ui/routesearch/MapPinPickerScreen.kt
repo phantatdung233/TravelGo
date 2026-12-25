@@ -106,7 +106,7 @@ fun MapPinPickerScreen(
                     },
                     Modifier.fillMaxSize()
                 )
-                val pinSize = Spacing.xl + Spacing.xxs
+                val pinSize = Spacing.xl
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
                     contentDescription = "Ghim tâm bản đồ",
