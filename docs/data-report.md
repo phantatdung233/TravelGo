@@ -2,9 +2,12 @@
 
 129 tuyến · 256 chiều · 4.343 trạm · 10.462 lượt trạm.
 
+**Phạm vi dữ liệu nền:** Bộ dữ liệu nền cố định (129 tuyến: 124 Tuyến phổ thông và 5 Tuyến đặc biệt), không theo dõi xe thời gian thực; mọi thời lượng di chuyển và thời gian chờ đều là ước tính.
+
 - R8 chiều 0 bổ sung trạm 535 Chợ Thủ Đức ở ô 13, đối chiếu chiều 1 ô 56.
 - R57 chiều 0 bổ sung trạm 43 Công viên Lê Văn Tám ở ô 37, đối chiếu chiều 1 ô 13.
 - R130 chiều 1 bổ sung trạm 3678 Ngã Tư 30/4 ở ô 12, đối chiếu chiều 0 ô 13.
+- 3 tuyến thiếu giãn cách: 62-4, DL02, Water Bus 01 (dùng thời gian chờ mặc định khi tìm đường cho tuyến phổ thông `62-4`).
 
 Bỏ StationCode vì toàn bộ rỗng. Bỏ StationType vì chưa rõ ý nghĩa và có 445 giá trị null.
 Số địa chỉ rỗng trong snapshot: 0 (ticket dự kiến 9). Địa chỉ lấy nguyên văn từ nguồn.

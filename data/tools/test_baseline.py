@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from normalize import normalize, parse_fare, parse_headway, parse_hours, search_key, write_assets
-from validate import validate
+from validate import validate, write_report
 
 
 class BaselineTests(unittest.TestCase):
@@ -82,3 +82,21 @@ class BaselineTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "Incorrect group"):
                 validate(directory)
+
+    def test_write_report_includes_scope_gap_fills_and_missing_headways(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "assets"
+            report_path = Path(temp) / "data-report.md"
+            write_assets(directory, self.data)
+            result = validate(directory)
+            write_report(report_path, *result)
+            text = report_path.read_text(encoding="utf-8")
+            self.assertIn("Bộ dữ liệu nền cố định", text)
+            self.assertIn("không theo dõi xe thời gian thực", text)
+            self.assertIn("ước tính", text)
+            self.assertIn("535 Chợ Thủ Đức", text)
+            self.assertIn("43 Công viên Lê Văn Tám", text)
+            self.assertIn("3678 Ngã Tư 30/4", text)
+            self.assertIn("62-4, DL02, Water Bus 01", text)
+            table_rows = [line for line in text.splitlines() if line.startswith("| ") and not line.startswith("| RouteNo |")]
+            self.assertEqual(len(table_rows), 129)

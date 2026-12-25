@@ -1,6 +1,5 @@
 package com.example.travelgo.acceptance
 
-import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.haversineMeters
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
@@ -10,8 +9,6 @@ import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -490,15 +487,8 @@ class AcceptanceCasesFixtureTest {
         @JvmStatic
         @BeforeClass
         fun setUp() {
-            val repo = AssetDataRepository { name ->
-                File("src/main/assets/baseline", name).readBytes()
-            }
-            baseline = runBlocking { repo.loadBaseline() }
-            val jsonStream = AcceptanceCasesFixtureTest::class.java.classLoader
-                ?.getResourceAsStream("acceptance/cases.json")
-                ?: error("Missing test resource acceptance/cases.json on classpath")
-            val rawJson = jsonStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            fixture = Json.decodeFromString(AcceptanceFixture.serializer(), rawJson)
+            baseline = runBlocking { loadRealBaseline() }
+            fixture = loadAcceptanceFixture()
 
             stopsById = baseline.stops.associateBy { it.id }
             routesById = baseline.routes.associateBy { it.id }
@@ -526,95 +516,3 @@ class AcceptanceCasesFixtureTest {
         }
     }
 }
-
-@Serializable
-private enum class CaseCategory {
-    DIRECT,
-    ONE_TRANSFER,
-    NO_ROUTE,
-    ORIGIN_TOO_FAR,
-    DESTINATION_TOO_FAR
-}
-
-@Serializable
-private enum class TransferType {
-    SAME_STOP,
-    DIFFERENT_STOP
-}
-
-@Serializable
-private data class AcceptanceFixture(
-    val schemaVersion: Int,
-    val datasetVersion: String,
-    val walkModel: AcceptanceWalkModel,
-    val summary: AcceptanceSummary,
-    val cases: List<AcceptanceCase>
-)
-
-@Serializable
-private data class AcceptanceWalkModel(
-    val type: String,
-    val distanceFactor: Double,
-    val candidateRadiusMeters: Int,
-    val topStops: Int,
-    val maxEndWalkMeters: Int,
-    val maxTransferWalkMeters: Int
-)
-
-@Serializable
-private data class AcceptanceSummary(
-    val total: Int,
-    val direct: Int,
-    val oneTransfer: Int,
-    val noRoute: Int,
-    val originTooFar: Int,
-    val destinationTooFar: Int
-)
-
-@Serializable
-private data class AcceptanceCase(
-    val id: String,
-    val name: String,
-    val category: CaseCategory,
-    val transferType: TransferType? = null,
-    val origin: AcceptancePoint,
-    val destination: AcceptancePoint,
-    val acceptableRoutes: List<AcceptableRoute>,
-    val notes: String
-)
-
-@Serializable
-private data class AcceptancePoint(
-    val name: String,
-    val lat: Double,
-    val lng: Double,
-    val nearestStopId: Int,
-    val nearestStopDistanceMeters: Double
-) {
-    val location: LatLng get() = LatLng(lat, lng)
-}
-
-@Serializable
-private data class AcceptableRoute(
-    val legs: List<AcceptableLeg>,
-    val transferWalk: TransferWalkInfo? = null
-)
-
-@Serializable
-private data class AcceptableLeg(
-    val routeId: Int,
-    val routeNo: String,
-    val directionId: String,
-    val boardStationId: Int,
-    val boardStationOrder: Int,
-    val alightStationId: Int,
-    val alightStationOrder: Int
-)
-
-@Serializable
-private data class TransferWalkInfo(
-    val fromStationId: Int,
-    val toStationId: Int,
-    val straightMeters: Double,
-    val estimatedWalkMeters: Double
-)
