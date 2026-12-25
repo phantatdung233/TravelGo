@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.travelgo"
-        minSdk = 31
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -22,6 +22,12 @@ android {
     }
 
     buildTypes {
+        create("spikeBenchmark") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            applicationIdSuffix = ".benchmark"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             optimization {
                 enable = true
@@ -29,6 +35,11 @@ android {
             }
         }
     }
+    sourceSets.getByName("spikeBenchmark") {
+        kotlin.directories += "src/debug/java"
+        manifest.srcFile("src/debug/AndroidManifest.xml")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -45,7 +56,7 @@ android {
 
 val verifyDomainPurity = tasks.register("verifyDomainPurity") {
     group = "verification"
-    description = "Fails if any Kotlin source in com.example.travelgo.domain references android.*"
+    description = "Checks that domain sources are independent of Android and the data and UI layers"
 
     val domainDir = layout.projectDirectory.dir("src/main/java/com/example/travelgo/domain")
     val moduleDir = layout.projectDirectory.asFile
@@ -59,7 +70,7 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
         val blockComment = Regex("""/\*[\s\S]*?\*/""")
         val lineComment = Regex("""//.*$""", RegexOption.MULTILINE)
         val stringLiteral = Regex(""""(?:\\.|[^"\\])*"""")
-        val forbiddenAndroidRef = Regex("""^\s*import\s+android\.|\bandroid\.[A-Za-z_]\w*""", RegexOption.MULTILINE)
+        val forbiddenReference = Regex("""\b(?:androidx?|com\.example\.travelgo\.(?:data|ui))\.(?:[A-Za-z_]\w*|\*)""")
         val violations = mutableListOf<String>()
 
         dirFile.walkTopDown()
@@ -75,7 +86,7 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
 
                 val rawLines = raw.lines()
                 stripped.lines().forEachIndexed { index, cleanLine ->
-                    if (forbiddenAndroidRef.containsMatchIn(cleanLine)) {
+                    if (forbiddenReference.containsMatchIn(cleanLine)) {
                         val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
                         violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
                     }
@@ -84,7 +95,7 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
 
         if (violations.isNotEmpty()) {
             throw GradleException(
-                "Domain layer must remain pure Kotlin (no android.* references):\n" +
+                "Domain must not reference android, androidx, or TravelGo data/UI packages:\n" +
                     violations.joinToString("\n") { "  - $it" }
             )
         }
@@ -143,6 +154,7 @@ tasks.named("check") {
 }
 
 dependencies {
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -169,13 +181,13 @@ dependencies {
     implementation(libs.firebase.storage)
     implementation(libs.firebase.firestore)
 
-    // Khai báo cả hai thư viện bản đồ để spike ở TASK-03 và chốt trong ADR-0008
-    implementation(libs.maplibre.android.sdk)
     implementation(libs.osmdroid.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.androidx.room.testing)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
 

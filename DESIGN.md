@@ -6,13 +6,13 @@ platform:
   target: "android-mobile-portrait"
   language: "Kotlin"
   ui_framework: "Jetpack Compose Material 3"
-  min_sdk: 31
-  color_mode: "material3-dynamic-wallpaper"
+  min_sdk: 26
+  color_mode: "material3-dynamic-wallpaper-with-legacy-fallback"
   locale: "vi-VN"
   reference_viewport: "360x800dp"
   supported_font_scales: [1.0, 1.3]
 colors:
-  source: "dynamicLightColorScheme(context) / dynamicDarkColorScheme(context)"
+  source: "API 31+ dynamicLightColorScheme / dynamicDarkColorScheme, API 26–30 lightColorScheme / darkColorScheme"
   static_hex_allowed: false
   roles:
     primary: "MaterialTheme.colorScheme.primary"
@@ -84,16 +84,16 @@ states:
 
 ## Overview
 
-TravelGo là ứng dụng tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM trên Android 12+ (`minSdk = 31`), thiết kế cho thao tác một tay và nhìn rõ ngoài trời nắng tại trạm xe buýt.
+TravelGo là ứng dụng tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM trên Android 8.0+ (`minSdk = 26`), thiết kế cho thao tác một tay và nhìn rõ ngoài trời nắng tại trạm xe buýt.
 
 Giao diện bám theo ba nguyên tắc:
 1. Đọc nhanh ngoài đường: chữ nội dung tối thiểu `14sp`, phân cấp bằng độ đậm chữ và bề mặt container thay vì mảng màu trang trí.
-2. Material You Dynamic Color: lấy bảng màu động từ hình nền thiết bị ở cả chế độ sáng và tối (`ADR-0005`).
+2. Material You Dynamic Color trên Android 12+, bảng màu Material 3 mặc định trên Android 8–11 (`ADR-0005`).
 3. Đúng thuật ngữ nghiệp vụ: giao diện tiếng Việt có dấu, dùng thuật ngữ trong `GLOSSARY.md` (ghi rõ `(ước tính)` cho thời gian, phân biệt `(chim bay)` với `Đi bộ`, tách riêng 3 trạng thái giá vé và 3 nhánh rỗng/lỗi khi tìm đường).
 
 ## Colors
 
-TravelGo lấy mọi màu giao diện qua `MaterialTheme.colorScheme.<role>` do `TravelGoTheme` cấp từ `dynamicLightColorScheme(context)` và `dynamicDarkColorScheme(context)`, không khai báo mã màu hex tĩnh:
+TravelGo lấy mọi màu giao diện qua `MaterialTheme.colorScheme.<role>` do `TravelGoTheme` cấp từ màu động trên API 31+ hoặc bảng màu Material 3 mặc định trên API 26–30, không khai báo mã màu hex tĩnh:
 
 - `primary` / `onPrimary`: Nút hành động chính (Primary CTA) trên màn hình, icon và nhãn tab đang chọn, nét liền của chặng xe buýt và marker trạm tiêu chuẩn.
 - `primaryContainer` / `onPrimaryContainer`: Khung pill của tab đang chọn trên `NavigationBar`, `FilterChip` đang bật và chip Lộ trình quen thuộc (`Nhà ↔ Nơi làm việc`).

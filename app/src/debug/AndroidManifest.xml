@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".spike.OsmSpikeActivity" android:exported="true" />
+        <activity
+            android:name=".debug.walk.DebugWalkActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="travelgo"
+                    android:host="debug"
+                    android:path="/walk" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

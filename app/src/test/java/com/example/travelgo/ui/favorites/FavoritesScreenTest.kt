@@ -1,0 +1,214 @@
+package com.example.travelgo.ui.favorites
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.HOME_LABEL
+import com.example.travelgo.domain.OTHER_GROUP
+import com.example.travelgo.domain.WORK_LABEL
+import com.example.travelgo.domain.groupFavoritePlaces
+import com.example.travelgo.ui.theme.TravelGoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@Config(sdk = [34], fontScale = 1.0f, qualifiers = "w360dp-h800dp")
+class FavoritesScreenTest : FavoritesScreenChecks()
+
+@Config(sdk = [34], fontScale = 1.3f, qualifiers = "w360dp-h800dp")
+class FavoritesScreenLargeFontTest : FavoritesScreenChecks()
+
+@RunWith(RobolectricTestRunner::class)
+abstract class FavoritesScreenChecks {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun showsLoadingState() {
+        compose.setContent {
+            TravelGoTheme {
+                FavoritesScreen(
+                    state = FavoritesScreenState(status = FavoritesUiState.Loading),
+                    onBack = {},
+                    onRetry = {},
+                    onSaveEdit = { _, _, _, _ -> },
+                    onMoveToGroup = { _, _ -> },
+                    onDelete = {},
+                    onConfirmConflict = {},
+                    onDismissConflict = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("favorites-loading").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsEmptyStateMessage() {
+        compose.setContent {
+            TravelGoTheme {
+                FavoritesScreen(
+                    state = FavoritesScreenState(status = FavoritesUiState.Empty),
+                    onBack = {},
+                    onRetry = {},
+                    onSaveEdit = { _, _, _, _ -> },
+                    onMoveToGroup = { _, _ -> },
+                    onDelete = {},
+                    onConfirmConflict = {},
+                    onDismissConflict = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun showsErrorStateAndRetryAction() {
+        var retried = false
+        compose.setContent {
+            TravelGoTheme {
+                FavoritesScreen(
+                    state = FavoritesScreenState(status = FavoritesUiState.Error("Lỗi đọc dữ liệu")),
+                    onBack = {},
+                    onRetry = { retried = true },
+                    onSaveEdit = { _, _, _, _ -> },
+                    onMoveToGroup = { _, _ -> },
+                    onDelete = {},
+                    onConfirmConflict = {},
+                    onDismissConflict = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Lỗi đọc dữ liệu").assertIsDisplayed()
+        compose.onNodeWithText("Thử lại").performClick()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun showsGroupedPlacesInExpectedOrderWithCoordinates() {
+        val places = listOf(
+            FavoritePlace(1, "Nhà riêng", HOME_LABEL, null, 10.77001, 106.69001, 1),
+            FavoritePlace(2, "Văn phòng", WORK_LABEL, null, 10.78002, 106.70002, 2),
+            FavoritePlace(3, "Quán quen", "Cà phê", null, 10.77111, 106.69111, 3),
+            FavoritePlace(4, "Quán quen", "Cà phê", null, 10.77222, 106.69222, 4),
+            FavoritePlace(5, "Điểm lẻ", null, null, 10.77333, 106.69333, 5)
+        )
+        val state = FavoritesScreenState(
+            status = FavoritesUiState.Success(
+                places = places,
+                groups = groupFavoritePlaces(places),
+                customLabels = listOf("Cà phê")
+            )
+        )
+        compose.setContent {
+            TravelGoTheme {
+                FavoritesScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onSaveEdit = { _, _, _, _ -> },
+                    onMoveToGroup = { _, _ -> },
+                    onDelete = {},
+                    onConfirmConflict = {},
+                    onDismissConflict = {}
+                )
+            }
+        }
+
+        val homeHeaderTop = compose.onNodeWithText(HOME_LABEL).fetchSemanticsNode().boundsInRoot.top
+        val workHeaderTop = compose.onNodeWithText(WORK_LABEL).fetchSemanticsNode().boundsInRoot.top
+        val customHeaderTop = compose.onNodeWithText("Cà phê").fetchSemanticsNode().boundsInRoot.top
+        val otherHeaderTop = compose.onNodeWithText(OTHER_GROUP).fetchSemanticsNode().boundsInRoot.top
+
+        assertTrue(homeHeaderTop < workHeaderTop)
+        assertTrue(workHeaderTop < customHeaderTop)
+        assertTrue(customHeaderTop < otherHeaderTop)
+        compose.onNodeWithText("10.77111, 106.69111").assertIsDisplayed()
+        compose.onNodeWithText("10.77222, 106.69222").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmsReservedLabelTransferAndDeletion() {
+        var confirmedConflict = false
+        var deletedId: Long? = null
+        val place = FavoritePlace(42, "Nhà cũ", HOME_LABEL, null, 10.77, 106.69, 1)
+        val state = FavoritesScreenState(
+            status = FavoritesUiState.Success(
+                places = listOf(place),
+                groups = groupFavoritePlaces(listOf(place)),
+                customLabels = emptyList()
+            ),
+            pendingConflict = LabelConflict(
+                label = HOME_LABEL,
+                existingPlaceName = "Nhà cũ",
+                newPlaceName = "Nhà mới",
+                action = PendingFavoriteAction.AssignLabel(99, HOME_LABEL)
+            )
+        )
+
+        compose.setContent {
+            TravelGoTheme {
+                FavoritesScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onSaveEdit = { _, _, _, _ -> },
+                    onMoveToGroup = { _, _ -> },
+                    onDelete = { deletedId = it },
+                    onConfirmConflict = { confirmedConflict = true },
+                    onDismissConflict = {}
+                )
+            }
+        }
+
+        compose.onNodeWithText("Nhãn 'Nhà' đang gắn cho Nhà cũ. Chuyển sang Nhà mới?")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Chuyển nhãn").performClick()
+        assertTrue(confirmedConflict)
+
+        compose.onNodeWithContentDescription("Tuỳ chọn cho Nhà cũ").performClick()
+        compose.onNodeWithText("Xoá").performClick()
+        compose.onNodeWithText("Xoá").performClick()
+        assertEquals(42L, deletedId)
+    }
+
+    @Test
+    fun saveSheetFallsBackToDefaultNameWhenCleared() {
+        var savedName: String? = null
+        var savedLabel: String? = null
+        compose.setContent {
+            TravelGoTheme {
+                SaveFavoriteSheet(
+                    request = SaveFavoriteRequest(
+                        defaultName = "Trạm Bến Thành",
+                        lat = 10.7721,
+                        lng = 106.6983
+                    ),
+                    onDismiss = {},
+                    onSave = { name, label, _ ->
+                        savedName = name
+                        savedLabel = label
+                    }
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("save-favorite-name").performTextClearance()
+        compose.onNodeWithText(HOME_LABEL).performScrollTo().performClick()
+        compose.onNodeWithTag("save-favorite-submit").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals("Trạm Bến Thành", savedName)
+        assertEquals(HOME_LABEL, savedLabel)
+    }
+}
