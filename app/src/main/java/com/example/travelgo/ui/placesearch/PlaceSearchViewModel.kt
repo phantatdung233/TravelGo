@@ -32,7 +32,7 @@ data class PlaceSearchUiState(
     val query: String = "",
     val status: PlaceSearchStatus = PlaceSearchStatus.Idle,
     val lastSuccessItems: List<GeocodePlace> = emptyList(),
-    val staleResultsBanner: String? = null
+    val showStaleResults: Boolean = false
 ) {
     val canSubmit: Boolean
         get() = query.trim().length >= GEOCODE_MIN_QUERY_LENGTH &&
@@ -61,6 +61,18 @@ class PlaceSearchViewModel(
         mutableState.value = PlaceSearchUiState(query = initialQuery.trim())
     }
 
+    fun cancelSearch() {
+        searchJob?.cancel()
+        requestVersion++
+        mutableState.update { current ->
+            if (current.status is PlaceSearchStatus.Loading) {
+                current.copy(status = PlaceSearchStatus.Idle)
+            } else {
+                current
+            }
+        }
+    }
+
     fun submitSearch(near: LatLng? = null) {
         val submittedQuery = mutableState.value.query.trim()
         if (submittedQuery.length < GEOCODE_MIN_QUERY_LENGTH) return
@@ -70,7 +82,7 @@ class PlaceSearchViewModel(
         mutableState.update {
             it.copy(
                 status = PlaceSearchStatus.Loading,
-                staleResultsBanner = null
+                showStaleResults = false
             )
         }
 
@@ -96,40 +108,31 @@ class PlaceSearchViewModel(
                             current.copy(
                                 status = PlaceSearchStatus.Empty,
                                 lastSuccessItems = emptyList(),
-                                staleResultsBanner = null
+                                showStaleResults = false
                             )
                         } else {
                             current.copy(
                                 status = PlaceSearchStatus.Success(capped),
                                 lastSuccessItems = capped,
-                                staleResultsBanner = null
+                                showStaleResults = false
                             )
                         }
                     }
                     GeocodeResult.Empty -> current.copy(
                         status = PlaceSearchStatus.Empty,
                         lastSuccessItems = emptyList(),
-                        staleResultsBanner = null
+                        showStaleResults = false
                     )
                     is GeocodeResult.Error -> {
-                        val banner = if (result.kind == GeocodeErrorKind.Network &&
+                        val showStale = result.kind == GeocodeErrorKind.Network &&
                             current.lastSuccessItems.isNotEmpty()
-                        ) {
-                            STALE_RESULTS_BANNER
-                        } else {
-                            null
-                        }
                         current.copy(
                             status = PlaceSearchStatus.Error(result.kind),
-                            staleResultsBanner = banner
+                            showStaleResults = showStale
                         )
                     }
                 }
             }
         }
-    }
-
-    companion object {
-        const val STALE_RESULTS_BANNER: String = "Đang dùng kết quả đã lưu"
     }
 }

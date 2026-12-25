@@ -10,7 +10,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,7 +102,7 @@ class PlaceSearchViewModelTest {
         vm.updateQuery("cho ben thanh")
         vm.submitSearch()
         idleMain()
-        assertNull(vm.state.value.staleResultsBanner)
+        assertFalse(vm.state.value.showStaleResults)
 
         next = GeocodeResult.Error(GeocodeErrorKind.Network)
         vm.submitSearch()
@@ -111,7 +110,27 @@ class PlaceSearchViewModelTest {
         assertEquals(PlaceSearchStatus.Error(GeocodeErrorKind.Network), vm.state.value.status)
         assertEquals("cho ben thanh", vm.state.value.query)
         assertEquals(listOf(samplePlace), vm.state.value.lastSuccessItems)
-        assertEquals("Đang dùng kết quả đã lưu", vm.state.value.staleResultsBanner)
+        assertTrue(vm.state.value.showStaleResults)
+    }
+
+    @Test
+    fun cancelSearchStopsLoadingKeepsQueryAndIgnoresLateResponse() {
+        val pending = CompletableDeferred<GeocodeResult>()
+        val fake = FakeGeocodingProvider { _, _ -> pending.await() }
+        val vm = PlaceSearchViewModel(fake, ioDispatcher = Dispatchers.Unconfined)
+
+        vm.updateQuery("cho ben thanh")
+        vm.submitSearch()
+        idleMain()
+        assertEquals(PlaceSearchStatus.Loading, vm.state.value.status)
+
+        vm.cancelSearch()
+        assertEquals(PlaceSearchStatus.Idle, vm.state.value.status)
+        assertEquals("cho ben thanh", vm.state.value.query)
+
+        pending.complete(GeocodeResult.Ok(listOf(samplePlace)))
+        idleMain()
+        assertEquals(PlaceSearchStatus.Idle, vm.state.value.status)
     }
 
     @Test

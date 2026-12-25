@@ -32,9 +32,18 @@ class TravelGoApplication : Application() {
     }
     val geocodeRateLimiter: GeocodeRateLimiter by lazy { GeocodeRateLimiter() }
     val geocodingProvider: GeocodingProvider by lazy {
+        val versionName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+        val userAgent = "TravelGo/$versionName (Android; github.com/phantatdung233/TravelGo)"
         CachingGeocodingProvider(
             cacheDao = database.geocodeCacheDao(),
-            remote = NominatimGeocodingProvider(rateLimiter = geocodeRateLimiter),
+            remote = NominatimGeocodingProvider(
+                rateLimiter = geocodeRateLimiter,
+                userAgent = userAgent
+            ),
             cleanupScope = appScope
         )
     }

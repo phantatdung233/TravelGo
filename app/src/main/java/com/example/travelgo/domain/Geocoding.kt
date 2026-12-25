@@ -50,15 +50,17 @@ interface GeocodingProvider {
     suspend fun search(query: String, near: LatLng?): GeocodeResult
 }
 
+fun isValidLatLng(point: LatLng): Boolean =
+    point.latitude.isFinite() &&
+        point.longitude.isFinite() &&
+        point.latitude in -90.0..90.0 &&
+        point.longitude in -180.0..180.0
+
 fun isWithinHcmcServiceArea(
     point: LatLng,
     center: LatLng = HCMC_CENTER,
     radiusMeters: Double = HCMC_SERVICE_RADIUS_METERS
-): Boolean {
-    if (!point.latitude.isFinite() || !point.longitude.isFinite()) return false
-    if (point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return false
-    return haversineMeters(center, point) <= radiusMeters
-}
+): Boolean = isValidLatLng(point) && haversineMeters(center, point) <= radiusMeters
 
 fun splitDisplayName(displayName: String): Pair<String, String> {
     val parts = displayName.split(',')
@@ -92,7 +94,7 @@ fun isGeocodeCacheExpired(
  */
 class GeocodeRateLimiter(
     private val minIntervalMillis: Long = GEOCODE_RATE_LIMIT_MILLIS,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val sleeper: suspend (Long) -> Unit = { delay(it) }
 ) {
     private val mutex = Mutex()
@@ -100,11 +102,13 @@ class GeocodeRateLimiter(
 
     suspend fun acquire() {
         mutex.withLock {
-            val now = clockMillis()
             if (lastRequestAtMillis != Long.MIN_VALUE) {
-                val waitMs = minIntervalMillis - (now - lastRequestAtMillis)
-                if (waitMs > 0L) {
+                while (true) {
+                    val before = clockMillis()
+                    val waitMs = minIntervalMillis - (before - lastRequestAtMillis)
+                    if (waitMs <= 0L) break
                     sleeper(waitMs)
+                    if (clockMillis() <= before) break
                 }
             }
             lastRequestAtMillis = clockMillis()

@@ -9,6 +9,7 @@ import com.example.travelgo.domain.GeocodeRateLimiter
 import com.example.travelgo.domain.GeocodeResult
 import com.example.travelgo.domain.GeocodingProvider
 import com.example.travelgo.domain.HCMC_VIEWBOX
+import com.example.travelgo.domain.isValidLatLng
 import com.example.travelgo.domain.isWithinHcmcServiceArea
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.splitDisplayName
@@ -122,13 +123,12 @@ class NominatimGeocodingProvider(
             val displayName = dto.displayName?.trim().orEmpty()
             val lat = dto.lat?.toDoubleOrNull()
             val lon = dto.lon?.toDoubleOrNull()
-            if (displayName.isEmpty() || lat == null || lon == null ||
-                !lat.isFinite() || !lon.isFinite() ||
-                lat !in -90.0..90.0 || lon !in -180.0..180.0
-            ) {
+            val location = lat?.let { latValue ->
+                lon?.let { lonValue -> LatLng(latValue, lonValue) }
+            }
+            if (displayName.isEmpty() || location == null || !isValidLatLng(location)) {
                 null
             } else {
-                val location = LatLng(lat, lon)
                 val (shortName, secondary) = splitDisplayName(displayName)
                 GeocodePlace(
                     shortName = shortName.ifBlank { displayName },
@@ -152,7 +152,7 @@ class NominatimGeocodingProvider(
     companion object {
         const val TAG = "NominatimGeocode"
         const val DEFAULT_BASE_URL = "https://nominatim.openstreetmap.org"
-        const val DEFAULT_USER_AGENT = "TravelGo/1.0 (android; contact travelgo-team@github.com)"
+        const val DEFAULT_USER_AGENT = "TravelGo/1.0 (Android; github.com/phantatdung233/TravelGo)"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

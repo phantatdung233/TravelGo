@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,7 +60,8 @@ fun PlaceSearchSheet(
     onSearch: () -> Unit,
     onSelect: (PlacePoint) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCancel: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -74,6 +76,7 @@ fun PlaceSearchSheet(
             onQueryChange = onQueryChange,
             onSearch = onSearch,
             onSelect = onSelect,
+            onCancel = onCancel,
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
@@ -87,7 +90,8 @@ fun PlaceSearchContent(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onSelect: (PlacePoint) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCancel: (() -> Unit)? = null
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -161,23 +165,48 @@ fun PlaceSearchContent(
             }
 
             PlaceSearchStatus.Loading -> {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(Spacing.xxs)
-                        .testTag("place-search-loading")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Spacing.xxs)
+                            .testTag("place-search-loading")
+                    )
+                    if (onCancel != null) {
+                        TextButton(
+                            onClick = onCancel,
+                            modifier = Modifier
+                                .heightIn(min = Spacing.minTouchTarget)
+                                .testTag("place-search-cancel")
+                        ) {
+                            Text("Huỷ")
+                        }
+                    }
+                }
             }
 
             PlaceSearchStatus.Empty -> {
-                Text(
-                    text = "Không tìm thấy địa chỉ phù hợp",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
                     modifier = Modifier
                         .padding(vertical = Spacing.md)
-                        .testTag("place-search-empty")
-                )
+                        .testTag("place-search-empty"),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Text(
+                        text = "Không tìm thấy địa chỉ phù hợp",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Thử từ khoá khác hoặc chọn trực tiếp trên bản đồ.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             is PlaceSearchStatus.Error -> {
@@ -212,9 +241,9 @@ fun PlaceSearchContent(
                         }
                     }
                 }
-                if (state.staleResultsBanner != null && state.lastSuccessItems.isNotEmpty()) {
+                if (state.showStaleResults && state.lastSuccessItems.isNotEmpty()) {
                     Text(
-                        text = state.staleResultsBanner,
+                        text = "Đang dùng kết quả đã lưu",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("place-search-stale-banner")

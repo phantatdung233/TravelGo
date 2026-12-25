@@ -88,13 +88,14 @@ class CachingGeocodingProvider(
                     val encoded = json.encodeToString(
                         remoteResult.items.map(CachedGeocodePlaceDto::fromDomain)
                     )
+                    val savedAt = clock()
                     withContext(ioDispatcher) {
                         cacheDao.upsert(
                             GeocodeCacheEntity(
                                 cacheKey = cacheKey,
                                 queryText = query.trim(),
                                 payloadJson = encoded,
-                                retrievedAt = now
+                                retrievedAt = savedAt
                             )
                         )
                     }

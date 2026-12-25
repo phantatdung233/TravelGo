@@ -143,6 +143,7 @@ fun RouteSearchRoute(
         placeSearchState = placeSearchState,
         onPlaceSearchQueryChange = placeSearchModel::updateQuery,
         onPlaceSearchSubmit = { placeSearchModel.submitSearch(state.currentLocation) },
+        onPlaceSearchCancel = placeSearchModel::cancelSearch,
         onPlaceSearchReset = { placeSearchModel.reset() }
     )
 }

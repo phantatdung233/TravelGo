@@ -91,6 +91,7 @@ abstract class PlaceSearchSheetChecks {
     fun showsLoadingEmptyAndErrorStatesWithRetryAndStaleItems() {
         var state by mutableStateOf(PlaceSearchUiState(query = "cho ben thanh", status = PlaceSearchStatus.Loading))
         var retries = 0
+        var cancelled = false
 
         compose.setContent {
             TravelGoTheme {
@@ -98,15 +99,19 @@ abstract class PlaceSearchSheetChecks {
                     state = state,
                     onQueryChange = {},
                     onSearch = { retries++ },
-                    onSelect = {}
+                    onSelect = {},
+                    onCancel = { cancelled = true }
                 )
             }
         }
 
         compose.onNodeWithTag("place-search-loading").assertIsDisplayed()
+        compose.onNodeWithTag("place-search-cancel").assertIsDisplayed().performClick()
+        assertTrue(cancelled)
 
         compose.runOnIdle { state = state.copy(status = PlaceSearchStatus.Empty) }
         compose.onNodeWithText("Không tìm thấy địa chỉ phù hợp").assertIsDisplayed()
+        compose.onNodeWithText("Thử từ khoá khác hoặc chọn trực tiếp trên bản đồ.").assertIsDisplayed()
 
         compose.runOnIdle {
             state = state.copy(status = PlaceSearchStatus.Error(GeocodeErrorKind.Server))
@@ -119,7 +124,7 @@ abstract class PlaceSearchSheetChecks {
             state = state.copy(
                 status = PlaceSearchStatus.Error(GeocodeErrorKind.Network),
                 lastSuccessItems = listOf(insidePlace),
-                staleResultsBanner = PlaceSearchViewModel.STALE_RESULTS_BANNER
+                showStaleResults = true
             )
         }
         compose.onNodeWithText("Tìm địa chỉ cần kết nối mạng").assertIsDisplayed()

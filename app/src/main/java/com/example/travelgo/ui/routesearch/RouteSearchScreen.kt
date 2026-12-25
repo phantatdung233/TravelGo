@@ -111,6 +111,7 @@ fun RouteSearchScreen(
     placeSearchState: PlaceSearchUiState = PlaceSearchUiState(),
     onPlaceSearchQueryChange: (String) -> Unit = {},
     onPlaceSearchSubmit: () -> Unit = {},
+    onPlaceSearchCancel: () -> Unit = {},
     onPlaceSearchReset: () -> Unit = {},
     planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null,
     mapPinContent: @Composable (
@@ -539,6 +540,7 @@ fun RouteSearchScreen(
             state = placeSearchState,
             onQueryChange = onPlaceSearchQueryChange,
             onSearch = onPlaceSearchSubmit,
+            onCancel = onPlaceSearchCancel,
             onSelect = { picked ->
                 when (targetSlot) {
                     PointSlot.ORIGIN -> onOriginSelected(picked)

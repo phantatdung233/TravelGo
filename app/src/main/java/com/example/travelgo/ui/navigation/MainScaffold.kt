@@ -365,6 +365,7 @@ fun TravelGoNavHost(
             state = placeSearchState,
             onQueryChange = placeSearchModel::updateQuery,
             onSearch = { placeSearchModel.submitSearch() },
+            onCancel = placeSearchModel::cancelSearch,
             onSelect = { point ->
                 showHomePlaceSearch = false
                 navController.navigate(

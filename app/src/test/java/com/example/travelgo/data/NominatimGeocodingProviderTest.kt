@@ -7,8 +7,10 @@ import com.example.travelgo.domain.GeocodeResult
 import com.example.travelgo.domain.HCMC_VIEWBOX
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +38,7 @@ class NominatimGeocodingProviderTest {
 
     private fun createProvider(
         rateLimiter: GeocodeRateLimiter = GeocodeRateLimiter(
-            minIntervalMillis = 1_000L,
+            minIntervalMillis = 0L,
             clockMillis = { 0L },
             sleeper = {}
         )
@@ -159,19 +161,21 @@ class NominatimGeocodingProviderTest {
 
     @Test
     fun rapidBackToBackRequestsWaitAtLeastOneSecond() = runBlocking {
-        val arrivalTimesMs = mutableListOf<Long>()
+        val arrivalTimesNs = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                arrivalTimesNs += System.nanoTime()
+                return MockResponse().setResponseCode(200).setBody("[]")
+            }
+        }
         val realLimiter = GeocodeRateLimiter(minIntervalMillis = 1_000L)
         val provider = createProvider(rateLimiter = realLimiter)
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
-        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
-
         provider.search("ben thanh", null)
-        arrivalTimesMs += System.currentTimeMillis()
         provider.search("suoi tien", null)
-        arrivalTimesMs += System.currentTimeMillis()
 
-        val deltaMs = arrivalTimesMs[1] - arrivalTimesMs[0]
-        assertTrue("Expected >= 950ms between requests, got ${deltaMs}ms", deltaMs >= 950L)
+        assertEquals(2, arrivalTimesNs.size)
+        val deltaMs = (arrivalTimesNs[1] - arrivalTimesNs[0]) / 1_000_000L
+        assertTrue("Expected >= 950ms on MockWebServer, got ${deltaMs}ms", deltaMs >= 950L)
     }
 }
