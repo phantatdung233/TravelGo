@@ -68,6 +68,7 @@ fun PlacePickerSheet(
     onPick: (PlacePoint) -> Unit,
     onDismiss: () -> Unit,
     onPickOnMap: (() -> Unit)? = null,
+    onPickCurrentLocation: (() -> Unit)? = null,
     onSearchAddress: (() -> Unit)? = null,
     addressContent: (@Composable () -> Unit)? = null
 ) {
@@ -85,6 +86,7 @@ fun PlacePickerSheet(
             currentLocation = currentLocation,
             onPick = onPick,
             onPickOnMap = onPickOnMap,
+            onPickCurrentLocation = onPickCurrentLocation,
             onSearchAddress = onSearchAddress,
             addressContent = addressContent,
             modifier = Modifier
@@ -105,6 +107,7 @@ fun PlacePickerContent(
     onPick: (PlacePoint) -> Unit,
     modifier: Modifier = Modifier,
     onPickOnMap: (() -> Unit)? = null,
+    onPickCurrentLocation: (() -> Unit)? = null,
     onSearchAddress: (() -> Unit)? = null,
     addressContent: (@Composable () -> Unit)? = null
 ) {
@@ -136,19 +139,23 @@ fun PlacePickerContent(
             color = MaterialTheme.colorScheme.onSurface
         )
 
-        if (currentLocation != null) {
+        if (onPickCurrentLocation != null || currentLocation != null) {
             ListItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        onPick(
-                            PlacePoint(
-                                name = "Vị trí hiện tại",
-                                lat = currentLocation.latitude,
-                                lng = currentLocation.longitude,
-                                source = PlaceSource.CurrentLocation
+                        if (onPickCurrentLocation != null) {
+                            onPickCurrentLocation()
+                        } else if (currentLocation != null) {
+                            onPick(
+                                PlacePoint(
+                                    name = "Vị trí hiện tại",
+                                    lat = currentLocation.latitude,
+                                    lng = currentLocation.longitude,
+                                    source = PlaceSource.CurrentLocation
+                                )
                             )
-                        )
+                        }
                     },
                 leadingContent = {
                     Icon(

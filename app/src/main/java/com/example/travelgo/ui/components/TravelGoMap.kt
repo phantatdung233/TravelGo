@@ -75,7 +75,10 @@ fun TravelGoMap(
     tileErrorMessage: String? = null,
     cameraPoints: List<LatLng> = points,
     highlightedIndex: Int = -1,
-    onPointClick: ((Int) -> Unit)? = null
+    onPointClick: ((Int) -> Unit)? = null,
+    initialCenter: LatLng? = null,
+    initialZoom: Double = 12.0,
+    onCenterChanged: ((LatLng) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -85,9 +88,10 @@ fun TravelGoMap(
     val latestPointClick by rememberUpdatedState(onPointClick)
     val latestTap by rememberUpdatedState(onTap)
     val latestTileError by rememberUpdatedState(onTileError)
-    var latitude by rememberSaveable { mutableDoubleStateOf(10.7769) }
-    var longitude by rememberSaveable { mutableDoubleStateOf(106.7009) }
-    var zoom by rememberSaveable { mutableDoubleStateOf(12.0) }
+    val latestCenterChanged by rememberUpdatedState(onCenterChanged)
+    var latitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.latitude ?: 10.7769) }
+    var longitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.longitude ?: 106.7009) }
+    var zoom by rememberSaveable { mutableDoubleStateOf(initialZoom) }
     var fittedPoints by rememberSaveable { mutableStateOf("") }
     var locatedOnce by rememberSaveable { mutableStateOf(false) }
     var userInteracted by rememberSaveable { mutableStateOf(false) }
@@ -105,12 +109,16 @@ fun TravelGoMap(
             controller.setCenter(GeoPoint(latitude, longitude))
             addMapListener(object : MapListener {
                 override fun onScroll(event: ScrollEvent?): Boolean {
-                    latitude = mapCenter.latitude
-                    longitude = mapCenter.longitude
+                    val center = mapCenter
+                    latitude = center.latitude
+                    longitude = center.longitude
+                    latestCenterChanged?.invoke(LatLng(center.latitude, center.longitude))
                     return false
                 }
                 override fun onZoom(event: ZoomEvent?): Boolean {
                     zoom = zoomLevelDouble
+                    val center = mapCenter
+                    latestCenterChanged?.invoke(LatLng(center.latitude, center.longitude))
                     return false
                 }
             })

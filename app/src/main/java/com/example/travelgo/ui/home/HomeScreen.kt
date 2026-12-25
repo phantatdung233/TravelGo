@@ -89,6 +89,7 @@ fun HomeScreen(
             HomeOverviewContent(
                 state = state,
                 onOpenMapTab = onOpenMapTab,
+                onOpenRouteSearch = onOpenRouteSearch,
                 onOpenFavorites = onOpenFavorites,
                 onTileError = onTileError,
                 onOpenCommute = onOpenCommute,
@@ -128,6 +129,7 @@ fun HomeScreen(
 private fun HomeOverviewContent(
     state: HomeUiState,
     onOpenMapTab: () -> Unit,
+    onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
     onTileError: (Boolean) -> Unit,
     onOpenCommute: (fromId: Long, toId: Long) -> Unit,
@@ -201,6 +203,15 @@ private fun HomeOverviewContent(
                     TextButton(onClick = onOpenFavorites) { Text("Địa điểm yêu thích") }
                 }
                 AssistChip(onClick = onOpenMapTab, label = { Text("Trạm gần tôi") })
+                Button(
+                    onClick = onOpenRouteSearch,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .testTag("home-route-search-cta")
+                ) {
+                    Text("Tìm đường")
+                }
             }
         }
     }

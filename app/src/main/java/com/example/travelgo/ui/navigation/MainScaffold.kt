@@ -1,15 +1,8 @@
 package com.example.travelgo.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -18,7 +11,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,8 +51,8 @@ import com.example.travelgo.ui.routes.RouteDetailScreen
 import com.example.travelgo.ui.routes.RouteDetailViewModel
 import com.example.travelgo.ui.routes.RoutesScreen
 import com.example.travelgo.ui.routes.RoutesViewModel
+import com.example.travelgo.ui.routesearch.RouteSearchRoute
 import com.example.travelgo.ui.stations.StationDetailScreen
-import com.example.travelgo.ui.theme.Spacing
 import com.example.travelgo.ui.theme.TravelGoTheme
 import kotlinx.coroutines.launch
 
@@ -95,6 +87,8 @@ fun MainScaffold(
                 TopLevelDestination.entries.forEach { destination ->
                     val selected = currentDestination?.hierarchy?.any {
                         it.route == destination.route ||
+                            (destination == TopLevelDestination.HOME &&
+                                it.route?.startsWith("routeSearch") == true) ||
                             (destination == TopLevelDestination.MORE &&
                                 (it.route == "data-version" || it.route == "favorites")) ||
                             (destination == TopLevelDestination.ROUTES && it.route == "route/{routeId}") ||
@@ -173,7 +167,7 @@ fun TravelGoNavHost(
                 when (destination) {
                     TopLevelDestination.HOME -> HomeRoute(
                         onOpenMapTab = { navController.openTab(TopLevelDestination.MAP) },
-                        onOpenRouteSearch = { navController.openTab(TopLevelDestination.ROUTES) },
+                        onOpenRouteSearch = { navController.navigate("routeSearch") },
                         onOpenFavorites = { navController.navigate("favorites") },
                         onOpenCommute = { fromId, toId ->
                             navController.navigate("routeSearch?from=$fromId&to=$toId")
@@ -291,11 +285,9 @@ fun TravelGoNavHost(
         ) { entry ->
             val fromId = entry.arguments?.getString("from")?.toLongOrNull()
             val toId = entry.arguments?.getString("to")?.toLongOrNull()
-            val fromPlace = favoritesState.places.firstOrNull { it.id == fromId }
-            val toPlace = favoritesState.places.firstOrNull { it.id == toId }
-            CommuteRouteSearchPlaceholder(
-                fromName = fromPlace?.name ?: fromId?.toString() ?: "Chưa chọn",
-                toName = toPlace?.name ?: toId?.toString() ?: "Chưa chọn",
+            RouteSearchRoute(
+                initialFromId = fromId,
+                initialToId = toId,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -344,58 +336,6 @@ fun TravelGoNavHost(
                 conflict = conflict,
                 onConfirm = favoritesModel::confirmPendingConflict,
                 onDismiss = favoritesModel::dismissPendingConflict
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CommuteRouteSearchPlaceholder(
-    fromName: String,
-    toName: String,
-    onBack: () -> Unit
-) {
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0),
-                title = { Text("Tìm đường") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Text(
-                text = "Lộ trình quen thuộc",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Điểm đi: $fromName",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Điểm đến: $toName",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Tính toán phương án tìm đường sẽ được nối ở bước tiếp theo.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

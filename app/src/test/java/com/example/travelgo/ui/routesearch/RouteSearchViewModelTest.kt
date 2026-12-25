@@ -1,0 +1,456 @@
+package com.example.travelgo.ui.routesearch
+
+import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
+import com.example.travelgo.domain.CURRENT_LOCATION_MAX_AGE_MS
+import com.example.travelgo.domain.CurrentLocationProvider
+import com.example.travelgo.domain.DataRepository
+import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.HOME_LABEL
+import com.example.travelgo.domain.LocationFix
+import com.example.travelgo.domain.LocationResult
+import com.example.travelgo.domain.PlacePoint
+import com.example.travelgo.domain.PlaceSource
+import com.example.travelgo.domain.Plan
+import com.example.travelgo.domain.PlanFare
+import com.example.travelgo.domain.PlanResult
+import com.example.travelgo.domain.RankingMode
+import com.example.travelgo.domain.RoutePlanner
+import com.example.travelgo.domain.WORK_LABEL
+import com.example.travelgo.domain.model.BaselineData
+import com.example.travelgo.domain.model.DatasetCounts
+import com.example.travelgo.domain.model.DatasetManifest
+import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.model.OperatingHours
+import com.example.travelgo.domain.model.Route
+import com.example.travelgo.domain.model.RouteGroup
+import com.example.travelgo.domain.model.Stop
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RouteSearchViewModelTest {
+
+    private fun idleMain() {
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun sampleBaseline(): BaselineData = BaselineData(
+        manifest = DatasetManifest(
+            version = "1.0.0",
+            releasedAt = "2026-12-01",
+            sizeBytes = 100L,
+            files = emptyMap(),
+            counts = DatasetCounts(routes = 2, directions = 0, stops = 2, stopVisits = 0)
+        ),
+        stops = listOf(
+            Stop(1, "Bến Thành", "Quận 1", LatLng(10.772, 106.698), "ben thanh"),
+            Stop(2, "Suối Tiên", "Thủ Đức", LatLng(10.866, 106.803), "suoi tien")
+        ),
+        directions = emptyList(),
+        routes = listOf(
+            Route(
+                id = 1,
+                routeNo = "08",
+                name = "Bến Thành - Thủ Đức",
+                type = "Phổ thông",
+                group = RouteGroup.REGULAR,
+                operator = "Test",
+                fare = FareStatus.Normal(7000),
+                headway = null,
+                operatingHours = OperatingHours.Minutes(300, 1200),
+                timeOfTrip = "",
+                totalTrip = "",
+                timetableIn = "",
+                timetableOut = "",
+                directionIds = emptyList()
+            ),
+            Route(
+                id = 2,
+                routeNo = "19",
+                name = "Bến Thành - ĐHQG",
+                type = "Phổ thông",
+                group = RouteGroup.REGULAR,
+                operator = "Test",
+                fare = FareStatus.Normal(7000),
+                headway = null,
+                operatingHours = OperatingHours.Minutes(300, 1200),
+                timeOfTrip = "",
+                totalTrip = "",
+                timetableIn = "",
+                timetableOut = "",
+                directionIds = emptyList()
+            )
+        )
+    )
+
+    private fun samplePlan(totalSeconds: Int, transferCount: Int, walkMeters: Double): Plan = Plan(
+        legs = emptyList(),
+        totalSeconds = totalSeconds,
+        transferCount = transferCount,
+        walkMeters = walkMeters,
+        fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000)))
+    )
+
+    private class FakeDataRepository(private val data: BaselineData) : DataRepository {
+        override suspend fun loadBaseline(): BaselineData = data
+    }
+
+    private class FakeFavoritesRepository(initial: List<FavoritePlace> = emptyList()) : FavoritesRepository {
+        private val flow = MutableStateFlow(initial)
+        override fun observeAll(): Flow<List<FavoritePlace>> = flow
+        override suspend fun getAll(): List<FavoritePlace> = flow.value
+        override suspend fun getById(id: Long): FavoritePlace? = flow.value.firstOrNull { it.id == id }
+        override suspend fun save(name: String, defaultName: String, label: String?, group: String?, lat: Double, lng: Double): Long = 0L
+        override suspend fun update(place: FavoritePlace) = Unit
+        override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
+        override suspend fun delete(id: Long) = Unit
+    }
+
+    private class FakeLocationProvider(
+        var permission: Boolean = true,
+        var lastKnown: LocationFix? = null,
+        var freshHandler: suspend () -> LocationResult = { LocationResult.Unavailable }
+    ) : CurrentLocationProvider {
+        var freshCalls: Int = 0
+        override fun hasPermission(): Boolean = permission
+        override fun lastKnownLocation(): LocationFix? = lastKnown
+        override suspend fun requestFreshLocation(): LocationResult {
+            freshCalls++
+            return freshHandler()
+        }
+    }
+
+    private class FakePlanner(
+        private val handler: suspend (PlacePoint, PlacePoint) -> PlanResult
+    ) : RoutePlanner {
+        var calls: Int = 0
+        val requests = mutableListOf<Pair<PlacePoint, PlacePoint>>()
+        override suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult {
+            calls++
+            requests += origin to destination
+            return handler(origin, destination)
+        }
+    }
+
+    private fun createVm(
+        planner: RoutePlanner,
+        location: CurrentLocationProvider = FakeLocationProvider(permission = false),
+        favorites: List<FavoritePlace> = emptyList(),
+        initialFromId: Long? = null,
+        initialToId: Long? = null,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        clockMillis: () -> Long = { 1_000_000L }
+    ): RouteSearchViewModel = RouteSearchViewModel(
+        dataRepository = FakeDataRepository(sampleBaseline()),
+        favoritesRepository = FakeFavoritesRepository(favorites),
+        locationProvider = location,
+        plannerFactory = { planner },
+        initialFromId = initialFromId,
+        initialToId = initialToId,
+        savedStateHandle = savedStateHandle,
+        clockMillis = clockMillis,
+        computeDispatcher = Dispatchers.Unconfined
+    )
+
+    private val pointA = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station)
+    private val pointB = PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Favorite)
+
+    @Test
+    fun idleDisablesSearchUntilBothPointsSelected() {
+        val planner = FakePlanner { _, _ -> PlanResult.NoRoute }
+        val vm = createVm(planner)
+        idleMain()
+
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+        assertFalse(vm.state.value.canSearch)
+
+        vm.setOrigin(pointA)
+        assertFalse(vm.state.value.canSearch)
+        vm.search()
+        idleMain()
+        assertEquals(0, planner.calls)
+
+        vm.setDestination(pointB)
+        assertTrue(vm.state.value.canSearch)
+    }
+
+    @Test
+    fun happyPathTransitionsToReadyCapsAtThreePlansAndSelectsIndex() {
+        val p1 = samplePlan(totalSeconds = 2400, transferCount = 0, walkMeters = 100.0)
+        val p2 = samplePlan(totalSeconds = 1200, transferCount = 1, walkMeters = 120.0)
+        val p3 = samplePlan(totalSeconds = 1800, transferCount = 0, walkMeters = 200.0)
+        val p4 = samplePlan(totalSeconds = 3000, transferCount = 1, walkMeters = 400.0)
+        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(p1, p2, p3, p4)) }
+
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+
+        val ready = vm.state.value.status as RouteSearchStatus.Ready
+        assertEquals(RankingMode.FEWEST_TRANSFERS, ready.rankingMode)
+        assertEquals(0, ready.selectedIndex)
+        assertEquals(3, ready.plans.size)
+        assertEquals(listOf(p3, p1, p2), ready.plans)
+
+        vm.selectPlan(2)
+        assertEquals(2, (vm.state.value.status as RouteSearchStatus.Ready).selectedIndex)
+    }
+
+    @Test
+    fun switchingRankingModeReordersInMemoryWithoutCallingPlannerAgain() {
+        val directSlow = samplePlan(totalSeconds = 2400, transferCount = 0, walkMeters = 100.0)
+        val transferFast = samplePlan(totalSeconds = 900, transferCount = 1, walkMeters = 150.0)
+        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(transferFast, directSlow)) }
+
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+
+        assertEquals(1, planner.calls)
+        val initialReady = vm.state.value.status as RouteSearchStatus.Ready
+        assertEquals(listOf(directSlow, transferFast), initialReady.plans)
+
+        vm.selectPlan(1)
+        vm.setRankingMode(RankingMode.FASTEST)
+        idleMain()
+
+        assertEquals(1, planner.calls)
+        val fastestReady = vm.state.value.status as RouteSearchStatus.Ready
+        assertEquals(RankingMode.FASTEST, fastestReady.rankingMode)
+        assertEquals(0, fastestReady.selectedIndex)
+        assertEquals(listOf(transferFast, directSlow), fastestReady.plans)
+
+        vm.setRankingMode(RankingMode.FEWEST_TRANSFERS)
+        assertEquals(1, planner.calls)
+        assertEquals(listOf(directSlow, transferFast), (vm.state.value.status as RouteSearchStatus.Ready).plans)
+    }
+
+    @Test
+    fun duplicateSearchWhileResolvingIsIgnored() {
+        val deferred = CompletableDeferred<PlanResult>()
+        val planner = FakePlanner { _, _ -> deferred.await() }
+
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.Resolving, vm.state.value.status)
+        assertFalse(vm.state.value.canSearch)
+
+        vm.search()
+        idleMain()
+        assertEquals(1, planner.calls)
+
+        deferred.complete(PlanResult.NoRoute)
+        idleMain()
+        assertEquals(RouteSearchStatus.NoRoute, vm.state.value.status)
+    }
+
+    @Test
+    fun editingSwappingOrCancellingDuringResolvingIgnoresStaleResult() {
+        val firstDeferred = CompletableDeferred<PlanResult>()
+        val secondDeferred = CompletableDeferred<PlanResult>()
+        var callCount = 0
+        val planner = FakePlanner { _, _ ->
+            callCount++
+            if (callCount == 1) firstDeferred.await() else secondDeferred.await()
+        }
+
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.Resolving, vm.state.value.status)
+
+        vm.setDestination(PlacePoint("Đầm Sen", 10.765, 106.636, PlaceSource.MapPin))
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+
+        firstDeferred.complete(PlanResult.Ready(listOf(samplePlan(600, 0, 50.0))))
+        idleMain()
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+
+        vm.search()
+        idleMain()
+        vm.cancelSearch()
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+        secondDeferred.complete(PlanResult.OriginTooFar)
+        idleMain()
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+    }
+
+    @Test
+    fun swapPointsExchangesNameCoordinatesAndSource() {
+        val deferred = CompletableDeferred<PlanResult>()
+        val planner = FakePlanner { _, _ -> deferred.await() }
+        val vm = createVm(planner)
+        idleMain()
+        vm.setOrigin(pointA)
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+
+        vm.swapPoints()
+        assertEquals(pointB, vm.state.value.origin)
+        assertEquals(pointA, vm.state.value.destination)
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+        deferred.complete(PlanResult.NoRoute)
+        idleMain()
+        assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
+    }
+
+    @Test
+    fun mapsAllFiveEmptyAndErrorBranchesAndAllowsRetryAfterWalkUnavailable() {
+        var nextResult: PlanResult = PlanResult.NoRoute
+        val planner = FakePlanner { _, _ -> nextResult }
+        val location = FakeLocationProvider(permission = false)
+        val vm = createVm(planner, location = location)
+        idleMain()
+
+        // Priority 1: missing permission when origin is CurrentLocation short-circuits before planner.
+        vm.setOrigin(PlacePoint("Vị trí hiện tại", 10.77, 106.69, PlaceSource.CurrentLocation))
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.LocationPermissionDenied, vm.state.value.status)
+        assertEquals(0, planner.calls)
+
+        vm.setOrigin(pointA)
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.NoRoute, vm.state.value.status)
+
+        nextResult = PlanResult.OriginTooFar
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.OriginTooFar, vm.state.value.status)
+
+        nextResult = PlanResult.DestinationTooFar
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.DestinationTooFar, vm.state.value.status)
+
+        nextResult = PlanResult.WalkUnavailable
+        vm.search()
+        idleMain()
+        assertEquals(RouteSearchStatus.WalkUnavailable, vm.state.value.status)
+
+        val expectedPlan = samplePlan(900, 0, 100.0)
+        nextResult = PlanResult.Ready(listOf(expectedPlan))
+        vm.search()
+        idleMain()
+        assertEquals(listOf(expectedPlan), (vm.state.value.status as RouteSearchStatus.Ready).plans)
+    }
+
+    @Test
+    fun currentLocationUsesLastKnownWithinFiveMinutesAndRefreshesWhenStale() {
+        var now = 1_000_000L
+        val freshPoint = LatLng(10.771, 106.691)
+        val refreshedPoint = LatLng(10.775, 106.695)
+        val location = FakeLocationProvider(
+            permission = true,
+            lastKnown = LocationFix(freshPoint, now - CURRENT_LOCATION_MAX_AGE_MS + 1_000L),
+            freshHandler = { LocationResult.Success(LocationFix(refreshedPoint, now)) }
+        )
+        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(600, 0, 50.0))) }
+        val vm = createVm(planner, location = location, clockMillis = { now })
+        idleMain()
+
+        assertEquals(freshPoint, LatLng(vm.state.value.origin!!.lat, vm.state.value.origin!!.lng))
+        assertEquals(0, location.freshCalls)
+
+        vm.setDestination(pointB)
+        vm.search()
+        idleMain()
+        assertEquals(0, location.freshCalls)
+        assertEquals(freshPoint.latitude, planner.requests.last().first.lat, 1e-6)
+
+        now += 2_000L
+        vm.pickCurrentLocation(PointSlot.ORIGIN)
+        idleMain()
+        assertEquals(1, location.freshCalls)
+        assertEquals(refreshedPoint.latitude, vm.state.value.origin!!.lat, 1e-6)
+        assertEquals(PlaceSource.CurrentLocation, vm.state.value.origin!!.source)
+    }
+
+    @Test
+    fun navigationParamsAutoRunWhenBothProvidedAndPrefillWhenSingleProvided() {
+        val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
+        val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
+        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(1000, 0, 90.0))) }
+
+        val commuteVm = createVm(planner, favorites = listOf(home, work), initialFromId = 10L, initialToId = 20L)
+        idleMain()
+        assertEquals("Nhà", commuteVm.state.value.origin?.name)
+        assertEquals("Công ty", commuteVm.state.value.destination?.name)
+        assertEquals(1, planner.calls)
+        assertTrue(commuteVm.state.value.status is RouteSearchStatus.Ready)
+
+        val singlePlanner = FakePlanner { _, _ -> PlanResult.NoRoute }
+        val singleVm = createVm(singlePlanner, favorites = listOf(home, work), initialFromId = 10L, initialToId = null)
+        idleMain()
+        assertEquals("Nhà", singleVm.state.value.origin?.name)
+        assertNull(singleVm.state.value.destination)
+        assertEquals(0, singlePlanner.calls)
+        assertEquals(RouteSearchStatus.Idle, singleVm.state.value.status)
+    }
+
+    @Test
+    fun savedStateHandleRestoresPointsAndRankingWithoutReapplyingInitialArgs() {
+        val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
+        val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
+        val savedState = SavedStateHandle()
+        val planner1 = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(1000, 0, 90.0))) }
+
+        val vm1 = createVm(
+            planner = planner1,
+            favorites = listOf(home, work),
+            initialFromId = 10L,
+            initialToId = 20L,
+            savedStateHandle = savedState
+        )
+        idleMain()
+        vm1.setOrigin(pointA)
+        vm1.setRankingMode(RankingMode.FASTEST)
+
+        val planner2 = FakePlanner { _, _ -> PlanResult.NoRoute }
+        val vm2 = createVm(
+            planner = planner2,
+            favorites = listOf(home, work),
+            initialFromId = 10L,
+            initialToId = 20L,
+            savedStateHandle = savedState
+        )
+        idleMain()
+
+        assertEquals(pointA, vm2.state.value.origin)
+        assertEquals("Công ty", vm2.state.value.destination?.name)
+        assertEquals(RankingMode.FASTEST, vm2.state.value.rankingMode)
+        assertEquals(0, planner2.calls)
+    }
+}

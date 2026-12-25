@@ -143,6 +143,10 @@ internal fun summarizeFares(fares: List<FareStatus>): PlanFare {
     )
 }
 
+fun interface RoutePlanner {
+    suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult
+}
+
 /**
  * Thuật toán tìm đường xe buýt A→B thuần Kotlin bằng Dijkstra có trạng thái (`ADR-0001`).
  * Chỉ xét các Tuyến phổ thông (`RouteGroup.REGULAR`), giới hạn tối đa [PlanningConfig.maxTransfers]
@@ -152,7 +156,7 @@ class JourneyPlanner(
     data: BaselineData,
     private val walk: WalkRouteProvider,
     val config: PlanningConfig = PlanningConfig()
-) {
+) : RoutePlanner {
     private val stopsById: Map<Int, Stop> = data.stops.associateBy { it.id }
     private val regularRoutes: Map<Int, Route> = data.routes
         .asSequence()
@@ -190,7 +194,7 @@ class JourneyPlanner(
         regularStops = regularStopIds.mapNotNull { stopsById[it] }
     }
 
-    suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult {
+    override suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult {
         val originLatLng = LatLng(origin.lat, origin.lng)
         val destLatLng = LatLng(destination.lat, destination.lng)
 
