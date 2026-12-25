@@ -323,10 +323,17 @@ fun TravelGoNavHost(
         }
         composable("data-version") {
             val model: DataVersionViewModel = viewModel(factory = viewModelFactory {
-                initializer { DataVersionViewModel(app.dataRepository) }
+                initializer { DataVersionViewModel(app.dataRepository, app.dataUpdater) }
             })
             val state by model.state.collectAsState()
-            DataVersionScreen(state, model::retry, onBack = { navController.popBackStack() })
+            DataVersionScreen(
+                state = state,
+                onRetry = model::retry,
+                onBack = { navController.popBackStack() },
+                onCheckForUpdates = model::checkForUpdates,
+                onCancelUpdateCheck = model::cancelUpdateCheck,
+                onDismissUpdateFeedback = model::dismissUpdateFeedback
+            )
         }
     }
 

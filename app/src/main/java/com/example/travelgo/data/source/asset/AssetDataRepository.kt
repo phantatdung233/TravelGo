@@ -2,41 +2,43 @@ package com.example.travelgo.data.source.asset
 
 import android.content.Context
 import com.example.travelgo.domain.DataRepository
+import com.example.travelgo.domain.SemVer
 import com.example.travelgo.domain.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import java.io.File
 import java.security.MessageDigest
 import kotlin.math.*
 
+internal val REQUIRED_BASELINE_FILES = setOf(
+    "manifest.json",
+    "stops.json",
+    "directions.json",
+    "routes.json"
+)
 
-class AssetDataRepository(
-    private val readAsset: (String) -> ByteArray
-) : DataRepository {
-    constructor(context: Context) : this({ name ->
-        context.applicationContext.assets.open("baseline/$name").use { it.readBytes() }
-    })
-
-    private val mutex = Mutex()
-    private var cached: BaselineData? = null
-
-    override suspend fun loadBaseline(): BaselineData = mutex.withLock {
-        cached ?: withContext(Dispatchers.IO) {
-            readBaseline().also { cached = it }
+internal object BaselineDataParser {
+    fun loadFromDirectory(dir: File): BaselineData {
+        require(dir.isDirectory) { "Baseline directory does not exist: ${dir.path}" }
+        for (name in REQUIRED_BASELINE_FILES) {
+            val file = File(dir, name)
+            require(file.isFile) { "Missing required baseline file: $name" }
         }
+        return parse { name -> File(dir, name).readBytes() }
     }
 
-    private fun readBaseline(): BaselineData {
-        val manifestJson = Json.parseToJsonElement(readAsset("manifest.json").decodeToString()).jsonObject
+    fun parse(readFile: (String) -> ByteArray): BaselineData {
+        val manifestJson = Json.parseToJsonElement(readFile("manifest.json").decodeToString()).jsonObject
         val files = manifestJson.getValue("files").jsonObject.mapValues { (_, value) ->
             val file = value.jsonObject
             DatasetFile(file.long("sizeBytes"), file.text("sha256"))
         }
         require(files.keys == setOf("stops.json", "directions.json", "routes.json"))
         val datasets = files.mapValues { (name, file) ->
-            val bytes = readAsset(name)
+            val bytes = readFile(name)
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02x".format(it.toInt() and 255) }
             require(bytes.size.toLong() == file.sizeBytes && hash == file.sha256) {
@@ -51,6 +53,7 @@ class AssetDataRepository(
             DatasetCounts(totals.int("routes"), totals.int("directions"), totals.int("stops"), totals.int("stopVisits")),
             manifestJson["collectedAt"]?.jsonPrimitive?.contentOrNull
         )
+        require(SemVer.parseOrNull(manifest.version) != null) { "Invalid baseline semver: ${manifest.version}" }
         require(manifest.sizeBytes == files.values.sumOf { it.sizeBytes })
         val stops = datasets.getValue("stops.json").map {
             val row = it.jsonObject
@@ -112,6 +115,7 @@ class AssetDataRepository(
                 row.text("totalTrip"), row.text("timetableIn"), row.text("timetableOut"),
                 row.getValue("directionIds").jsonArray.map { id -> id.jsonPrimitive.content })
         }
+        require(stops.isNotEmpty() && directions.isNotEmpty() && routes.isNotEmpty())
         val stopIds = stops.map { it.id }.toSet()
         val directionLookup = directions.associateBy { it.id }
         val routeIds = routes.map { it.id }.toSet()
@@ -124,6 +128,23 @@ class AssetDataRepository(
         })
         require(manifest.counts == DatasetCounts(routes.size, directions.size, stops.size, directions.sumOf { it.visits.size }))
         return BaselineData(manifest, stops, directions, routes)
+    }
+}
+
+class AssetDataRepository(
+    private val readAsset: (String) -> ByteArray
+) : DataRepository {
+    constructor(context: Context) : this({ name ->
+        context.applicationContext.assets.open("baseline/$name").use { it.readBytes() }
+    })
+
+    private val mutex = Mutex()
+    private var cached: BaselineData? = null
+
+    override suspend fun loadBaseline(): BaselineData = mutex.withLock {
+        cached ?: withContext(Dispatchers.IO) {
+            BaselineDataParser.parse(readAsset).also { cached = it }
+        }
     }
 }
 

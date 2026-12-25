@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val googleServicesFile = layout.projectDirectory.file("google-services.json").asFile
+if (googleServicesFile.isFile && googleServicesFile.readText().contains("\"project_info\"")) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.travelgo"
     compileSdk {

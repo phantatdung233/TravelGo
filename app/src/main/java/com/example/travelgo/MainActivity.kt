@@ -10,6 +10,7 @@ import com.example.travelgo.ui.theme.TravelGoTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as? TravelGoApplication)?.triggerBackgroundDataUpdateCheck()
         enableEdgeToEdge()
         setContent {
             TravelGoTheme {
