@@ -3,6 +3,7 @@ package com.example.travelgo.data.source.asset
 import android.content.Context
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.SemVer
+import com.example.travelgo.domain.bytesToHex
 import com.example.travelgo.domain.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -39,8 +40,7 @@ internal object BaselineDataParser {
         require(files.keys == setOf("stops.json", "directions.json", "routes.json"))
         val datasets = files.mapValues { (name, file) ->
             val bytes = readFile(name)
-            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
-                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val hash = bytesToHex(MessageDigest.getInstance("SHA-256").digest(bytes))
             require(bytes.size.toLong() == file.sizeBytes && hash == file.sha256) {
                 "Invalid baseline checksum: $name"
             }

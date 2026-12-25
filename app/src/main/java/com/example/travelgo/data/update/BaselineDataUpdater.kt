@@ -7,6 +7,7 @@ import com.example.travelgo.domain.DataUpdateResult
 import com.example.travelgo.domain.DataUpdater
 import com.example.travelgo.domain.RemoteDatasetMetadata
 import com.example.travelgo.domain.SemVer
+import com.example.travelgo.domain.bytesToHex
 import com.example.travelgo.domain.isNewerSemVer
 import com.example.travelgo.domain.shouldRunAutoCheck
 import kotlinx.coroutines.CancellationException
@@ -51,10 +52,15 @@ class BaselineDataUpdater(
                     is FetchOutcome.Failure -> return@withContext fetched.result
                 }
 
+                if (SemVer.parseOrNull(metadata.version) == null) {
+                    stateStore.recordLastChecked(clockMillis())
+                    logger("Bỏ qua phiên bản không đúng định dạng semver: ${metadata.version}", null)
+                    return@withContext DataUpdateResult.UpToDate(currentVersion)
+                }
+
                 if (!isValidMetadata(metadata)) {
                     stateStore.recordLastChecked(clockMillis())
-                    logger("Siêu dữ liệu bản cập nhật không hợp lệ: $metadata", null)
-                    return@withContext DataUpdateResult.Failed(
+                    return@withContext fail(
                         DataUpdateFailureReason.INVALID_METADATA,
                         "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
                     )
@@ -76,41 +82,34 @@ class BaselineDataUpdater(
             }
             FetchOutcome.Success(metadata)
         } catch (timeout: TimeoutCancellationException) {
-            logger("Hết thời gian chờ khi đọc thông tin phiên bản mới", timeout)
             FetchOutcome.Failure(
-                DataUpdateResult.Failed(
+                fail(
                     DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                    "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại."
+                    "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại.",
+                    timeout
                 )
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (invalid: IllegalStateException) {
-            stateStore.recordLastChecked(clockMillis())
-            logger("Tài liệu latest thiếu hoặc sai cấu trúc", invalid)
-            FetchOutcome.Failure(
-                DataUpdateResult.Failed(
-                    DataUpdateFailureReason.INVALID_METADATA,
-                    "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
-                )
-            )
-        } catch (invalid: IllegalArgumentException) {
-            stateStore.recordLastChecked(clockMillis())
-            logger("Tài liệu latest có giá trị không hợp lệ", invalid)
-            FetchOutcome.Failure(
-                DataUpdateResult.Failed(
-                    DataUpdateFailureReason.INVALID_METADATA,
-                    "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
-                )
-            )
         } catch (error: Exception) {
-            logger("Lỗi mạng khi kiểm tra phiên bản dữ liệu", error)
-            FetchOutcome.Failure(
-                DataUpdateResult.Failed(
-                    DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                    "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại."
+            if (error is IllegalStateException || error is IllegalArgumentException) {
+                stateStore.recordLastChecked(clockMillis())
+                FetchOutcome.Failure(
+                    fail(
+                        DataUpdateFailureReason.INVALID_METADATA,
+                        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ.",
+                        error
+                    )
                 )
-            )
+            } else {
+                FetchOutcome.Failure(
+                    fail(
+                        DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
+                        "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại.",
+                        error
+                    )
+                )
+            }
         }
     }
 
@@ -247,7 +246,7 @@ class BaselineDataUpdater(
                 digest.update(buffer, 0, read)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return bytesToHex(digest.digest())
     }
 
     private fun extractZipSafely(zipFile: File, targetDir: File): Set<String> {

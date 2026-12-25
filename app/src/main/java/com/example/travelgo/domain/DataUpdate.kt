@@ -99,6 +99,9 @@ fun shouldRunAutoCheck(
     return nowMillis - lastCheckedAtMillis >= intervalMillis
 }
 
+fun bytesToHex(bytes: ByteArray): String =
+    bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
 fun formatShortSha256(sha256: String): String =
     sha256.trim().lowercase().take(12)
 
@@ -109,7 +112,7 @@ fun computeManifestSummarySha256(files: Map<String, DatasetFile>): String? {
         val file = files.getValue(name)
         digest.update("$name:${file.sha256}\n".toByteArray(Charsets.UTF_8))
     }
-    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return bytesToHex(digest.digest())
 }
 
 fun formatActiveDataSourceLabel(

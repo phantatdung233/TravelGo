@@ -113,10 +113,15 @@ def package_baseline(
     }
 
 
-def build_latest_document(package_info: dict, bucket_name: str) -> dict:
+def clean_bucket_name(bucket_name: str) -> str:
     clean_bucket = bucket_name.strip().removeprefix("gs://").rstrip("/")
     if not clean_bucket:
         raise ValueError("Firebase Storage bucket name must not be empty")
+    return clean_bucket
+
+
+def build_latest_document(package_info: dict, bucket_name: str) -> dict:
+    clean_bucket = clean_bucket_name(bucket_name)
     return {
         "version": package_info["version"],
         "releasedAt": package_info["releasedAt"],
@@ -148,7 +153,7 @@ def publish_to_firebase(
     import firebase_admin
     from firebase_admin import credentials, firestore, storage
 
-    clean_bucket = bucket_name.strip().removeprefix("gs://").rstrip("/")
+    clean_bucket = clean_bucket_name(bucket_name)
     app = firebase_admin.initialize_app(
         credentials.Certificate(str(credentials_path)),
         {"storageBucket": clean_bucket},
@@ -181,20 +186,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if args.output_zip is not None:
-            info = package_baseline(args.assets, args.output_zip, args.version_override, args.released_at_override)
-            latest_doc = build_latest_document(info, args.bucket)
+        def run_for(zip_path: Path) -> dict:
+            info = package_baseline(args.assets, zip_path, args.version_override, args.released_at_override)
+            doc = build_latest_document(info, args.bucket)
             if not args.dry_run:
                 creds = resolve_credentials_path()
-                publish_to_firebase(args.output_zip, latest_doc, args.bucket, info["storagePath"], creds)
+                publish_to_firebase(zip_path, doc, args.bucket, info["storagePath"], creds)
+            return doc
+
+        if args.output_zip is not None:
+            latest_doc = run_for(args.output_zip)
         else:
             with tempfile.TemporaryDirectory() as tmp:
-                zip_path = Path(tmp) / "baseline.zip"
-                info = package_baseline(args.assets, zip_path, args.version_override, args.released_at_override)
-                latest_doc = build_latest_document(info, args.bucket)
-                if not args.dry_run:
-                    creds = resolve_credentials_path()
-                    publish_to_firebase(zip_path, latest_doc, args.bucket, info["storagePath"], creds)
+                latest_doc = run_for(Path(tmp) / "baseline.zip")
     except (ValueError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"Publish failed: {error}", file=sys.stderr)
         return 1

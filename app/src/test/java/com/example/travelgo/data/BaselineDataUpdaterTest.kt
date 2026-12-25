@@ -256,11 +256,13 @@ class BaselineDataUpdaterTest {
     fun ignoresEqualOlderOrMalformedSemVerAndThrottlesAutoCheck() = runBlocking {
         var fetchCalls = 0
         var remoteVersion = "1.0.0"
+        val logs = mutableListOf<String>()
         val (_, updater, _) = createFixture(
             fakeRemote(metadataBlock = {
                 fetchCalls++
                 RemoteDatasetMetadata(remoteVersion, "2026-12-16T00:00:00+07:00", 10, "a".repeat(64), "gs://b/x.zip")
-            })
+            }),
+            logs = logs
         )
 
         // First auto check runs -> equal version -> UpToDate
@@ -277,13 +279,11 @@ class BaselineDataUpdaterTest {
         assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = true))
         assertEquals(2, fetchCalls)
 
-        // Manual check with malformed semver -> Failed(INVALID_METADATA), does not crash
+        // Manual check with malformed semver -> ignored safely as UpToDate and logged
         remoteVersion = "not-semver"
-        assertEquals(
-            DataUpdateFailureReason.INVALID_METADATA,
-            (updater.checkAndApply(manual = true) as DataUpdateResult.Failed).reason
-        )
+        assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = true))
         assertEquals(3, fetchCalls)
+        assertTrue(logs.any { it.contains("not-semver") })
 
         // After 24h, auto check runs again
         nowMillis += AUTO_CHECK_INTERVAL_MILLIS

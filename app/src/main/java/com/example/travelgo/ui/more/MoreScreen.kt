@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.travelgo.domain.ActiveDataSource
 import com.example.travelgo.domain.DataUpdateFailureReason
 import com.example.travelgo.domain.formatActiveDataSourceLabel
 import com.example.travelgo.ui.theme.Spacing
@@ -193,8 +194,13 @@ fun DataVersionScreen(
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         state.shortSha256?.let { shortHash ->
+                                            val hashLabel = if (state.source is ActiveDataSource.Remote) {
+                                                "Mã kiểm tra gói (SHA-256) $shortHash"
+                                            } else {
+                                                "Mã kiểm tra bộ tệp (SHA-256) $shortHash"
+                                            }
                                             Text(
-                                                "Mã kiểm tra (SHA-256) $shortHash",
+                                                hashLabel,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

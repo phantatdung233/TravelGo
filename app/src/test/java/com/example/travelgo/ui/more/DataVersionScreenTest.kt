@@ -132,7 +132,7 @@ abstract class DataVersionScreenChecks {
         for (label in listOf(
             "Phiên bản 1.0.1",
             "Cập nhật từ xa ($expectedDate)",
-            "Mã kiểm tra (SHA-256) abcdef012345"
+            "Mã kiểm tra gói (SHA-256) abcdef012345"
         )) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()

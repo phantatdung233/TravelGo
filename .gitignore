@@ -16,3 +16,7 @@ local.properties
 !.env.example
 *service-account*.json
 *-firebase-adminsdk-*.json
+
+# Python bytecode
+__pycache__/
+*.py[cod]
