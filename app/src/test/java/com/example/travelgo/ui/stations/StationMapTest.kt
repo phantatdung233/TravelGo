@@ -5,8 +5,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.*
-import com.example.travelgo.ui.map.MapUiState
+import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.map.LOCATION_PERMISSION_MESSAGE
+import com.example.travelgo.ui.map.MapUiState
 import com.example.travelgo.ui.theme.TravelGoTheme
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,38 +43,68 @@ class StationLargeFontTest : StationChecks()
 abstract class StationChecks {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun nearbyAndSearch() {
+    @Test fun focusedStopSheetPermissionSearchExpandAndDirections() {
         val index = runBlocking {
             StationIndex(AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline())
         }
         val stop = index.stops.getValue(35)
         var map by mutableStateOf(MapUiState())
-        var radius by mutableIntStateOf(500)
-        var opened = -1
+        var stations by mutableStateOf(StationsState(index, 500))
+        var openedRoute = -1
+        var routeSearchStop: Stop? = null
+
         compose.setContent {
             TravelGoTheme {
-                StationMap(map, {}, {}, {}, {}, { opened = it }, StationsState(index, radius), { radius = it }, {})
+                StationMap(
+                    state = map,
+                    onTap = {},
+                    onOpenSettings = {},
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    data = stations,
+                    onRetry = {},
+                    onSelectStop = { stations = stations.copy(selectedStopId = it) },
+                    onRoute = { openedRoute = it },
+                    onOpenRouteSearch = { routeSearchStop = it }
+                )
             }
         }
+
+        // Chưa cấp quyền vị trí: hiện banner Chưa bật vị trí + nút Cấp quyền vị trí
         compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertExists()
         compose.onNodeWithText("Mở cài đặt").assertExists()
-        compose.onNodeWithText("chim bay", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("map-grant-location").assertExists()
+
+        // Có vị trí: bottom sheet tập trung vào 1 trạm gần nhất cùng tuyến đi qua & nút Tìm đường
         compose.runOnIdle {
             map = MapUiState(permission = LocationPermissionState.Granted, myLocation = stop.location)
         }
-        compose.onNodeWithText("Cách 0 m (chim bay)", substring = true).assertExists()
-        val nearby = nearbyStops(index.stops.values, stop.location, radius)
-        val last = nearby.last()
-        compose.onNodeWithTag("stations").performScrollToIndex(nearby.lastIndex)
-        val row = compose.onNode(hasText(last.stop.name) and hasClickAction())
-        row.performClick()
-        row.assertIsDisplayed()
+        compose.onNodeWithText(stop.name).assertExists()
+        compose.onNodeWithText("Cách bạn 0 m").assertExists()
+        compose.onNodeWithText("Tuyến đi qua").assertExists()
+        compose.onNodeWithTag("map-toggle-all-routes").performClick()
 
-        compose.onNodeWithText("500 m").performClick()
-        compose.onNodeWithText("100 m").performClick()
-        compose.runOnIdle { assertEquals(100, radius) }
-        compose.onNode(hasSetTextAction()).performTextReplacement("ben xe buyt sai gon")
-        compose.onNodeWithText(stop.name).performClick()
-        compose.runOnIdle { assertEquals(35, opened) }
+        val firstService = index.services(stop.id).first()
+        compose.onNodeWithTag("map-stop-route-${firstService.route.id}").performClick()
+        assertEquals(firstService.route.id, openedRoute)
+
+        compose.onNodeWithTag("map-stop-sheet-list")
+            .performScrollToNode(hasTestTag("map-find-route-cta"))
+        compose.onNodeWithTag("map-find-route-cta").performClick()
+        assertNotNull(routeSearchStop)
+        assertEquals(stop.id, routeSearchStop!!.id)
+
+        // Tìm trạm từ thanh tìm kiếm nổi phía trên
+        compose.onNodeWithTag("map-search-input").performTextReplacement("ben xe buyt sai gon")
+        compose.onNodeWithTag("map-search-results").assertExists()
+
+        // Mất mạng: hiển thị nhãn Offline
+        compose.runOnIdle {
+            map = map.copy(online = false)
+        }
+        compose.onNodeWithText("Không tải được nền bản đồ").assertExists()
+        compose.onNodeWithTag("map-stop-sheet-list").performScrollToIndex(0)
+        compose.onNodeWithText("Offline").assertExists()
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -68,7 +69,7 @@ fun PlaceSearchSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = modifier
     ) {
         PlaceSearchContent(
@@ -146,6 +147,7 @@ fun PlaceSearchContent(
             Button(
                 onClick = ::triggerSearch,
                 enabled = state.canSubmit,
+                shape = CircleShape,
                 modifier = Modifier
                     .heightIn(min = Spacing.minTouchTarget)
                     .testTag("place-search-submit")
@@ -293,7 +295,7 @@ private fun GeocodeResultsList(
         itemsIndexed(items) { index, place ->
             ListItem(
                 colors = ListItemDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

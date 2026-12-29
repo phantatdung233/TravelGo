@@ -2,18 +2,18 @@ package com.example.travelgo.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * Bốn đích điều hướng cấp cao cố định theo `DESIGN.md`:
- * Trang chính · Bản đồ · Tuyến · Thêm.
+ * Bốn đích điều hướng cấp cao cố định theo `DESIGN.md` & Stitch:
+ * Trang chính · Bản đồ · Tuyến · Cài đặt.
  */
 enum class TopLevelDestination(
     val route: String,
@@ -30,8 +30,8 @@ enum class TopLevelDestination(
     MAP(
         route = "map",
         label = "Bản đồ",
-        selectedIcon = Icons.Filled.Map,
-        unselectedIcon = Icons.Outlined.Map
+        selectedIcon = Icons.Filled.Explore,
+        unselectedIcon = Icons.Outlined.Explore
     ),
     ROUTES(
         route = "routes",
@@ -41,8 +41,8 @@ enum class TopLevelDestination(
     ),
     MORE(
         route = "more",
-        label = "Thêm",
-        selectedIcon = Icons.Filled.Menu,
-        unselectedIcon = Icons.Outlined.Menu
+        label = "Cài đặt",
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings
     )
 }

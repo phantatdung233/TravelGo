@@ -1,29 +1,74 @@
 package com.example.travelgo.ui.stations
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.travelgo.domain.*
-import com.example.travelgo.domain.model.*
-import com.example.travelgo.ui.map.LOCATION_PERMISSION_MESSAGE
+import com.example.travelgo.domain.LocationPermissionState
+import com.example.travelgo.domain.StationRoute
+import com.example.travelgo.domain.formatFareCompact
+import com.example.travelgo.domain.formatHeadwayPerTrip
+import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.model.Stop
+import com.example.travelgo.domain.nearbyStops
+import com.example.travelgo.ui.components.FarePill
+import com.example.travelgo.ui.components.RouteBadgePill
+import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchPillSearchField
 import com.example.travelgo.ui.map.MapScreen
 import com.example.travelgo.ui.map.MapUiState
 import com.example.travelgo.ui.theme.Spacing
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private const val MAP_VISIBLE_STOPS_RADIUS_METERS = 1_500
+private const val MAP_COLLAPSED_ROUTE_COUNT = 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,150 +80,298 @@ fun StationMap(
     onTileError: (Boolean) -> Unit,
     onStation: (Int) -> Unit,
     data: StationsState,
-    onRadius: (Int) -> Unit,
     onRetry: () -> Unit,
+    onSelectStop: (Int?) -> Unit = {},
+    onRoute: (Int) -> Unit = {},
+    onOpenRouteSearch: ((Stop?) -> Unit)? = null,
+    onRequestPermission: (() -> Unit)? = null,
     onSaveStop: ((Stop) -> Unit)? = null,
     onSavePoint: ((LatLng) -> Unit)? = null
 ) {
     val index = data.index
-    val radius = data.radius
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(index, query) { index?.search(query) }
-    val searching = results != null
-    val needsPermission = !searching && state.permission != LocationPermissionState.Granted
+    var expandedRoutes by rememberSaveable(data.selectedStopId) { mutableStateOf(false) }
+    val searchResults = remember(index, query) { index?.search(query) }
+    val searching = searchResults != null
+
     val location = state.myLocation.takeIf { state.permission == LocationPermissionState.Granted }
-    val nearby = remember(index, location, radius) {
-        if (index == null || location == null || radius == null) emptyList()
-        else nearbyStops(index.stops.values, location, radius)
-    }
-    val list = rememberLazyListState()
-    val sheet = rememberBottomSheetScaffoldState()
-    val scope = rememberCoroutineScope()
-    // Keep focus off the text field when opening the map or selecting a marker.
-    val sheetFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { sheetFocus.requestFocus() }
-    var selected by rememberSaveable { mutableStateOf<Int?>(null) }
-    val active = nearby.indexOfFirst { it.stop.id == selected }
-    val points = remember(nearby) { nearby.map { it.stop.location } }
-
-    fun changeQuery(value: String) {
-        query = value
-        scope.launch {
-            list.scrollToItem(0)
-            if (value.isNotEmpty()) sheet.bottomSheetState.expand()
+    val focusedStop = remember(data, location) { data.resolveFocusedStop(location) }
+    val markerAnchor = focusedStop?.stop?.location ?: location
+    val mapStops = remember(index, markerAnchor, focusedStop) {
+        if (index == null || markerAnchor == null) {
+            listOfNotNull(focusedStop?.stop)
+        } else {
+            val around = nearbyStops(index.stops.values, markerAnchor, MAP_VISIBLE_STOPS_RADIUS_METERS)
+                .take(25)
+                .map { it.stop }
+            val focused = focusedStop?.stop
+            if (focused != null && around.none { it.id == focused.id }) {
+                listOf(focused) + around
+            } else {
+                around
+            }
         }
     }
-
-    fun select(i: Int) {
-        selected = nearby[i].stop.id
-        sheetFocus.requestFocus()
-        scope.launch {
-            list.scrollToItem(i)
-            // Near the end, the list cannot always align this row at the top.
-            if (list.firstVisibleItemIndex == i) sheet.bottomSheetState.partialExpand()
-            else sheet.bottomSheetState.expand()
-        }
+    val activeMarkerIndex = focusedStop?.stop?.id?.let { id ->
+        mapStops.indexOfFirst { it.id == id }
+    } ?: -1
+    val mapPoints = remember(mapStops) { mapStops.map { it.location } }
+    val services = remember(index, focusedStop) {
+        if (index != null && focusedStop != null) index.services(focusedStop.stop.id) else emptyList()
     }
+    val isOffline = !state.online || state.tileError
+    val needsPermission = focusedStop == null && state.permission != LocationPermissionState.Granted
 
-    fun LazyListScope.stationRows() {
-        when {
-            data.failed -> item {
-                Text("Không tải được dữ liệu trạm.", Modifier.padding(Spacing.md))
-                TextButton(onClick = onRetry) { Text("Thử lại") }
-            }
-            needsPermission -> item {
-                Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.md)) {
-                    Column(Modifier.padding(Spacing.sm)) {
-                        Text(LOCATION_PERMISSION_MESSAGE, style = MaterialTheme.typography.bodyMedium)
-                        FilledTonalButton(onClick = onOpenSettings) { Text("Mở cài đặt") }
-                    }
-                }
-            }
-            index == null || radius == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            results != null -> {
-                if (results.isEmpty()) item { Text("Không tìm thấy trạm.", Modifier.padding(Spacing.md)) }
-                items(results, key = { it.id }) { stop ->
-                    ListItem(
-                        headlineContent = { Text(stop.name, style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = if (stop.address.isBlank()) null else ({ Text(stop.address) }),
-                        trailingContent = if (onSaveStop != null) {
-                            {
-                                IconButton(onClick = { onSaveStop(stop) }) {
+    val sheetState = rememberBottomSheetScaffoldState()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val peek = if (needsPermission) minOf(280.dp, maxHeight * 0.45f)
+        else minOf(320.dp, maxHeight * 0.5f)
+        val maxSheetHeight = maxHeight * 0.85f
+
+        BottomSheetScaffold(
+            scaffoldState = sheetState,
+            sheetPeekHeight = peek,
+            sheetShape = MaterialTheme.shapes.extraLarge,
+            sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            sheetContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxSheetHeight)
+                        .imePadding()
+                        .testTag("stations")
+                ) {
+                    when {
+                        data.failed -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Text(
+                                    text = "Không tải được dữ liệu trạm.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                TextButton(onClick = onRetry) { Text("Thử lại") }
+                            }
+                        }
+
+                        needsPermission -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(56.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.GpsFixed,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Bật vị trí để xem trạm gần",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Hoặc tìm tên trạm ở ô phía trên.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = onRequestPermission ?: onOpenSettings,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = Spacing.minTouchTarget)
+                                        .testTag("map-grant-location")
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.BookmarkAdd,
-                                        contentDescription = "Lưu ${stop.name}"
+                                        imageVector = Icons.Outlined.LocationOn,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = Spacing.xs)
+                                    )
+                                    Text("Cấp quyền vị trí")
+                                }
+                            }
+                        }
+
+                        index == null -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
+                        focusedStop == null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                if (state.locationUnavailable) {
+                                    Text(
+                                        text = "Chưa lấy được vị trí hiện tại. Hãy tìm tên trạm ở ô phía trên.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else if (location == null) {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        text = "Đang xác định vị trí...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Không có trạm gần vị trí này. Hãy tìm tên trạm ở ô phía trên.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        } else null,
-                        modifier = Modifier.clickable { onStation(stop.id) }
-                    )
-                }
-            }
-            state.locationUnavailable -> item { Text("Hãy bật dịch vụ vị trí.", Modifier.padding(Spacing.md)) }
-            location == null -> item {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(Spacing.xxs))
-                Text("Đang xác định vị trí...", Modifier.padding(Spacing.md))
-            }
-            nearby.isEmpty() -> item {
-                Text("Không có trạm nào trong bán kính $radius m quanh bạn.", Modifier.padding(Spacing.md))
-                radii.firstOrNull { it > radius }?.let { next ->
-                    TextButton(onClick = { onRadius(next) }) { Text("Tăng lên $next m") }
-                }
-            }
-            else -> nearbyRows(nearby, index, active, ::select, onStation)
-        }
-    }
+                        }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = if (needsPermission) minOf(300.dp, maxHeight * 0.6f)
-            else minOf(252.dp, maxHeight * 0.46f)
-        val sheetHeight = maxHeight * 0.9f
-        BottomSheetScaffold(
-            scaffoldState = sheet,
-            sheetPeekHeight = peek,
-            sheetContent = {
-                Column(Modifier.fillMaxWidth().heightIn(max = sheetHeight).imePadding()) {
-                    Row(Modifier.fillMaxWidth().focusRequester(sheetFocus).focusable().padding(horizontal = Spacing.md),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = ::changeQuery,
-                            modifier = Modifier.weight(1f),
-                            label = { Text("Tìm trạm") },
-                            singleLine = true,
-                            trailingIcon = {
-                                if (query.isNotEmpty()) IconButton(onClick = { changeQuery("") }) {
-                                    Icon(Icons.Default.Close, "Xóa tìm trạm")
-                                }
-                            }
-                        )
-                        if (radius != null && !searching) RadiusMenu(radius) {
-                            selected = null
-                            scope.launch { list.scrollToItem(0) }
-                            onRadius(it)
+                        else -> {
+                            FocusedStopSheetContent(
+                                stop = focusedStop.stop,
+                                distanceMeters = if (location != null) focusedStop.meters else null,
+                                services = services,
+                                isOffline = isOffline,
+                                expanded = expandedRoutes,
+                                onToggleExpand = { expandedRoutes = !expandedRoutes },
+                                onOpenStopDetail = { onStation(focusedStop.stop.id) },
+                                onRouteClick = onRoute,
+                                onSaveStop = onSaveStop?.let { cb -> { cb(focusedStop.stop) } },
+                                onFindRoute = onOpenRouteSearch?.let { cb -> { cb(focusedStop.stop) } }
+                            )
                         }
                     }
-                    if (data.saveFailed) Text("Không lưu được bán kính.", Modifier.padding(horizontal = Spacing.md))
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.fillMaxWidth().weight(1f).testTag("stations")
-                    ) { stationRows() }
                 }
             }
         ) { padding ->
-            Box(Modifier.padding(padding)) {
-                MapScreen(state, onTap, onRetryTiles, onTileError,
-                    stationPoints = if (searching) emptyList() else points,
-                    selectedStation = if (searching) -1 else active, onMarker = ::select)
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                MapScreen(
+                    state = state,
+                    onTap = { point ->
+                        onTap(point)
+                        if (index != null) {
+                            nearbyStops(index.stops.values, point, 120).firstOrNull()?.let { hit ->
+                                onSelectStop(hit.stop.id)
+                            }
+                        }
+                    },
+                    onRetryTiles = onRetryTiles,
+                    onTileError = onTileError,
+                    onOpenSettings = onOpenSettings,
+                    stationPoints = if (searching) emptyList() else mapPoints,
+                    selectedStation = if (searching) -1 else activeMarkerIndex,
+                    onMarker = { idx ->
+                        mapStops.getOrNull(idx)?.let { onSelectStop(it.id) }
+                    },
+                    topOverlay = {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            StitchPillSearchField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = "Tìm trạm, tuyến...",
+                                inputTag = "map-search-input",
+                                clearTag = "map-search-clear",
+                                clearContentDescription = "Xóa tìm trạm",
+                                trailingContent = if (onOpenRouteSearch != null && query.isEmpty()) {
+                                    {
+                                        IconButton(
+                                            onClick = { onOpenRouteSearch(focusedStop?.stop) },
+                                            modifier = Modifier.testTag("map-directions-shortcut")
+                                        ) {
+                                            Surface(
+                                                modifier = Modifier.size(36.dp),
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Directions,
+                                                        contentDescription = "Tìm đường",
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else null
+                            )
+                            if (searchResults != null) {
+                                StitchCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .testTag("map-search-results")
+                                ) {
+                                    if (searchResults.isEmpty()) {
+                                        Text(
+                                            text = "Không tìm thấy trạm.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(Spacing.md)
+                                        )
+                                    } else {
+                                        LazyColumn {
+                                            items(searchResults.take(20), key = { it.id }) { stop ->
+                                                ListItem(
+                                                    headlineContent = {
+                                                        Text(stop.name, style = MaterialTheme.typography.titleMedium)
+                                                    },
+                                                    supportingContent = if (stop.address.isNotBlank()) {
+                                                        { Text(stop.address, style = MaterialTheme.typography.bodyMedium) }
+                                                    } else null,
+                                                    trailingContent = if (onSaveStop != null) {
+                                                        {
+                                                            IconButton(onClick = { onSaveStop(stop) }) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.BookmarkAdd,
+                                                                    contentDescription = "Lưu ${stop.name}"
+                                                                )
+                                                            }
+                                                        }
+                                                    } else null,
+                                                    modifier = Modifier.clickable {
+                                                        onSelectStop(stop.id)
+                                                        query = ""
+                                                    }
+                                                )
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+
                 val pickedPoint = state.selectedPoint
                 if (pickedPoint != null && onSavePoint != null) {
                     FilledTonalButton(
                         onClick = { onSavePoint(pickedPoint) },
+                        shape = CircleShape,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = Spacing.md, bottom = Spacing.minTouchTarget)
+                            .padding(start = Spacing.md, bottom = Spacing.md)
                             .testTag("map-save-picked-point")
                     ) {
                         Icon(
@@ -194,43 +387,237 @@ fun StationMap(
     }
 }
 
-private fun LazyListScope.nearbyRows(
-    nearby: List<NearbyStop>,
-    index: StationIndex,
-    active: Int,
-    onSelect: (Int) -> Unit,
-    onStation: (Int) -> Unit
-) {
-    itemsIndexed(nearby, key = { _, row -> row.stop.id }) { i, row ->
-        ListItem(
-            headlineContent = { Text(row.stop.name, style = MaterialTheme.typography.titleMedium) },
-            supportingContent = {
-                Text("${index.routeCount(row.stop.id)} tuyến · Cách ${row.meters.roundToInt()} m (chim bay)")
-            },
-            trailingContent = { TextButton(onClick = { onStation(row.stop.id) }) { Text("Chi tiết") } },
-            colors = ListItemDefaults.colors(containerColor = if (i == active)
-                MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
-            modifier = Modifier.clickable { onSelect(i) }
-        )
-        HorizontalDivider()
-    }
-    item {
-        Text("Khoảng cách là chim bay; khi đưa vào hành trình, app sẽ kiểm tra lại bằng đường đi bộ thực tế.",
-            Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
 @Composable
-private fun RadiusMenu(radius: Int, onChange: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(selected = true, onClick = { open = true }, label = { Text("$radius m") })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            radii.forEach { value ->
-                DropdownMenuItem(text = { Text("$value m") }, onClick = {
-                    open = false
-                    onChange(value)
-                })
+private fun FocusedStopSheetContent(
+    stop: Stop,
+    distanceMeters: Double?,
+    services: List<StationRoute>,
+    isOffline: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onOpenStopDetail: () -> Unit,
+    onRouteClick: (Int) -> Unit,
+    onSaveStop: (() -> Unit)?,
+    onFindRoute: (() -> Unit)?
+) {
+    val visibleServices = if (expanded) services else services.take(MAP_COLLAPSED_ROUTE_COUNT)
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md)
+            .testTag("map-stop-sheet-list"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        item(key = "stop-header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenStopDetail),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Text(
+                        text = stop.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (distanceMeters != null) {
+                        Text(
+                            text = "Cách bạn ${distanceMeters.roundToInt()} m",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (stop.address.isNotBlank()) {
+                        Text(
+                            text = stop.address,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (isOffline) {
+                        Text(
+                            text = "Dữ liệu ngoại tuyến",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isOffline) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = "Offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(
+                                    horizontal = Spacing.sm,
+                                    vertical = Spacing.xxs
+                                )
+                            )
+                        }
+                    }
+                    if (onSaveStop != null) {
+                        Surface(
+                            onClick = onSaveStop,
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BookmarkAdd,
+                                    contentDescription = "Lưu ${stop.name}"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (services.isNotEmpty()) {
+            item(key = "routes-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tuyến đi qua",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (services.size > MAP_COLLAPSED_ROUTE_COUNT) {
+                        Surface(
+                            onClick = onToggleExpand,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.testTag("map-toggle-all-routes")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = Spacing.sm,
+                                    vertical = Spacing.xs
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Tất cả tuyến (${services.size})",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Icon(
+                                    imageVector = if (expanded) {
+                                        Icons.Default.KeyboardArrowUp
+                                    } else {
+                                        Icons.Default.KeyboardArrowDown
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            itemsIndexed(visibleServices, key = { _, service -> service.route.id }) { idx, service ->
+                val route = service.route
+                Surface(
+                    onClick = { onRouteClick(route.id) },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("map-stop-route-${route.id}")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RouteBadgePill(
+                                    label = "Tuyến ${route.routeNo}",
+                                    useTertiary = idx % 2 == 1
+                                )
+                                FarePill(
+                                    text = formatFareCompact(route.fare),
+                                    isConflict = route.fare is FareStatus.FareConflict
+                                )
+                            }
+                            Text(
+                                text = formatHeadwayPerTrip(route.headway),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = route.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onFindRoute != null) {
+            item(key = "find-route-cta") {
+                Button(
+                    onClick = onFindRoute,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Spacing.xs)
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .testTag("map-find-route-cta")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = Spacing.xs)
+                    )
+                    Text("Tìm đường")
+                }
             }
         }
     }

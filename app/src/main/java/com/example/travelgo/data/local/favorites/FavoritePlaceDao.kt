@@ -6,8 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.example.travelgo.domain.LEGACY_WORK_LABEL
 import com.example.travelgo.domain.RESERVED_FAVORITE_LABELS
-import com.example.travelgo.domain.SHORT_WORK_LABEL
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.assignReservedLabel as applyReservedLabelRule
 import com.example.travelgo.domain.normalizeFavoriteLabel
@@ -46,7 +46,7 @@ interface FavoritePlaceDao {
             // Đảm bảo không còn bản ghi cũ nào giữ nhãn dành riêng trước khi chèn bản ghi mới
             clearLabel(normalizedLabel)
             if (normalizedLabel == WORK_LABEL) {
-                clearLabel(SHORT_WORK_LABEL)
+                clearLabel(LEGACY_WORK_LABEL)
             }
         }
         return insert(entity.copy(label = normalizedLabel))
@@ -58,7 +58,7 @@ interface FavoritePlaceDao {
         if (normalizedLabel in RESERVED_FAVORITE_LABELS && normalizedLabel != null) {
             clearLabelExcept(normalizedLabel, entity.id)
             if (normalizedLabel == WORK_LABEL) {
-                clearLabelExcept(SHORT_WORK_LABEL, entity.id)
+                clearLabelExcept(LEGACY_WORK_LABEL, entity.id)
             }
         }
         update(entity.copy(label = normalizedLabel))

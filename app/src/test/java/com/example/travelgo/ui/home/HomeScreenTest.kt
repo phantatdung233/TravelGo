@@ -34,30 +34,49 @@ abstract class HomeScreenChecks {
 
     @Test fun previewAndNearbyShortcutOpenMapTab() {
         compose.setContent { TravelGoTheme { MainScaffold() } }
-        compose.onNodeWithText("TravelGo").assertIsDisplayed()
+        compose.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
+        compose.onNodeWithTag("home-overview-list")
+            .performScrollToNode(hasTestTag("home-map-preview"))
         compose.onNodeWithTag("home-map-preview").assertHeightIsEqualTo(200.dp)
-        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+        compose.onNodeWithText("© OpenStreetMap contributors").assertExists()
         compose.onNodeWithTag("home-map-preview").performTouchInput { click(center) }
         val mapTab = compose.onNode(hasText("Bản đồ") and isSelectable())
         mapTab.assertIsSelected()
         compose.onNode(hasText("Trang chính") and isSelectable()).performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Trạm gần tôi"))
-        compose.onNodeWithText("Trạm gần tôi").performClick()
+        compose.onNodeWithTag("home-overview-list")
+            .performScrollToNode(hasTestTag("home-nearby-shortcut"))
+        compose.onNodeWithTag("home-nearby-shortcut").performClick()
         mapTab.assertIsSelected()
     }
 
-    @Test fun swipeFromPreviewScrollsToLastShortcut() {
+    @Test fun swipeFromPreviewScrollsToNearestStopAndShortcuts() {
         compose.setContent {
             TravelGoTheme {
                 Box(Modifier.height(350.dp)) {
-                    HomeScreen(HomeUiState(initializing = false), {}, {}, {}, {})
+                    HomeScreen(
+                        state = HomeUiState(
+                            initializing = false,
+                            nearestStop = HomeNearestStop(
+                                stationId = 35,
+                                name = "Công trường Quách Thị Trang",
+                                distanceMeters = 140.0,
+                                routeNumbers = listOf("01", "19", "53", "152")
+                            )
+                        ),
+                        onOpenMapTab = {},
+                        onOpenRouteSearch = {},
+                        onOpenFavorites = {},
+                        onTileError = {}
+                    )
                 }
             }
         }
         compose.onNodeWithTag("home-map-preview").performTouchInput {
             swipe(Offset(center.x, center.y + 40f), Offset(center.x, center.y - 180f))
         }
-        compose.onNodeWithText("Trạm gần tôi").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("home-nearest-stop"))
+        compose.onNodeWithText("Công trường Quách Thị Trang").assertIsDisplayed()
+        compose.onNodeWithText("140 m").assertIsDisplayed()
     }
 
     @Test fun tileErrorKeepsAttributionAndShortcuts() {
@@ -68,10 +87,10 @@ abstract class HomeScreenChecks {
         }
         compose.onNodeWithText("Không tải được bản đồ.").assertIsDisplayed()
         compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
-        compose.onNodeWithText("Trạm gần tôi").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("home-nearby-shortcut").assertIsDisplayed()
     }
 
-    @Test fun commuteChipsShownOnlyWhenBothReservedLabelsExist() {
+    @Test fun commuteCardsShownOnlyWhenBothReservedLabelsExist() {
         val home = FavoritePlace(10L, "Nhà tôi", HOME_LABEL, null, 10.77, 106.69, 1)
         val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
         val navigated = mutableListOf<Pair<Long, Long>>()
@@ -89,22 +108,24 @@ abstract class HomeScreenChecks {
             }
         }
 
-        compose.onNodeWithTag("commute-home-to-work").performScrollTo().assertIsDisplayed().performClick()
-        compose.onNodeWithTag("commute-work-to-home").performScrollTo().assertIsDisplayed().performClick()
-        compose.onNodeWithText("Quản lý địa điểm yêu thích").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("commute-home-to-work"))
+        compose.onNodeWithTag("commute-home-to-work").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("commute-work-to-home").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Sửa").assertIsDisplayed()
         assertEquals(listOf(10L to 20L, 20L to 10L), navigated)
     }
 
-    @Test fun missingReservedLabelShowsGuideTextInsteadOfChips() {
+    @Test fun missingReservedLabelShowsGuideTextInsteadOfCommuteCards() {
         compose.setContent {
             TravelGoTheme {
                 HomeScreen(HomeUiState(initializing = false, commutePair = null), {}, {}, {}, {})
             }
         }
 
-        compose.onNodeWithText("Gán Nhà và Nơi làm việc để dùng lộ trình quen thuộc.")
-            .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Địa điểm yêu thích").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Địa điểm yêu thích"))
+        compose.onNodeWithText("Gán Nhà và Nơi làm để dùng lộ trình quen thuộc.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Địa điểm yêu thích").assertIsDisplayed()
         compose.onNodeWithTag("commute-home-to-work").assertDoesNotExist()
         compose.onNodeWithTag("commute-work-to-home").assertDoesNotExist()
     }
@@ -228,9 +249,9 @@ abstract class HomeScreenChecks {
 
         val routesTop = compose.onNodeWithTag("search-group-Tuyến").fetchSemanticsNode().boundsInRoot.top
         val stopsTop = compose.onNodeWithTag("search-group-Trạm").fetchSemanticsNode().boundsInRoot.top
-        val favsTop = compose.onNodeWithTag("search-group-Địa điểm yêu thích")
+        val favsTop = compose.onNodeWithTag("search-group-Yêu thích")
             .fetchSemanticsNode().boundsInRoot.top
-        assertTrue("Expected Tuyến < Trạm < Địa điểm yêu thích", routesTop < stopsTop && stopsTop < favsTop)
+        assertTrue("Expected Tuyến < Trạm < Yêu thích", routesTop < stopsTop && stopsTop < favsTop)
 
         compose.onNodeWithTag("search-route-1").performClick()
         assertEquals(1, openedRoute)
@@ -280,7 +301,7 @@ abstract class HomeScreenChecks {
 
         compose.onNodeWithTag("search-group-Tuyến").assertIsDisplayed()
         compose.onNodeWithTag("search-group-Trạm").assertDoesNotExist()
-        compose.onNodeWithTag("search-group-Địa điểm yêu thích").assertDoesNotExist()
+        compose.onNodeWithTag("search-group-Yêu thích").assertDoesNotExist()
         compose.onNodeWithTag("search-find-address").assertIsDisplayed()
     }
 }

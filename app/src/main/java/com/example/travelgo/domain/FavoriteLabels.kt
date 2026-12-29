@@ -4,8 +4,8 @@ import java.text.Collator
 import java.util.Locale
 
 const val HOME_LABEL = "Nhà"
-const val WORK_LABEL = "Nơi làm việc"
-const val SHORT_WORK_LABEL = "Nơi làm"
+const val WORK_LABEL = "Nơi làm"
+const val LEGACY_WORK_LABEL = "Nơi làm việc"
 const val OTHER_GROUP = "Khác"
 
 val RESERVED_FAVORITE_LABELS: Set<String> = setOf(HOME_LABEL, WORK_LABEL)
@@ -45,7 +45,7 @@ fun normalizeFavoriteLabel(raw: String?): String? {
     return when (cleaned.lowercase(vietnameseLocale)) {
         HOME_LABEL.lowercase(vietnameseLocale) -> HOME_LABEL
         WORK_LABEL.lowercase(vietnameseLocale),
-        SHORT_WORK_LABEL.lowercase(vietnameseLocale) -> WORK_LABEL
+        LEGACY_WORK_LABEL.lowercase(vietnameseLocale) -> WORK_LABEL
         else -> cleaned
     }
 }

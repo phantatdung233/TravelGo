@@ -1,64 +1,214 @@
 package com.example.travelgo.ui.stations
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.travelgo.domain.formatFareCompact
+import com.example.travelgo.domain.formatHeadwayPerTrip
+import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Stop
+import com.example.travelgo.ui.components.FarePill
+import com.example.travelgo.ui.components.RouteBadgePill
+import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StationDetailScreen(
     id: Int?,
     onBack: () -> Unit,
     onRoute: (Int) -> Unit,
     model: StationsViewModel,
-    onSaveStop: ((Stop) -> Unit)? = null
+    onSaveStop: ((Stop) -> Unit)? = null,
+    onFindRouteToStop: ((Stop) -> Unit)? = null
 ) {
     val state by model.state.collectAsState()
     val index = state.index
     val stop = index?.stops?.get(id)
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Chi tiết trạm") },
-            navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") }
-            },
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        StitchSubHeader(
+            title = "Chi tiết trạm",
+            onBack = onBack,
             actions = {
                 if (stop != null && onSaveStop != null) {
                     IconButton(onClick = { onSaveStop(stop) }) {
-                        Icon(Icons.Outlined.BookmarkAdd, contentDescription = "Lưu địa điểm")
+                        Icon(
+                            imageVector = Icons.Outlined.BookmarkAdd,
+                            contentDescription = "Lưu địa điểm",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
                     }
                 }
-            }
-        )
-    }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize()) {
-            when {
-                state.failed -> item { TextButton(onClick = model::load) { Text("Thử lại") } }
-                index == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                stop == null -> item { Text("Không tìm thấy trạm.", Modifier.padding(Spacing.md)) }
-                else -> {
-                    item {
-                        Column(Modifier.padding(Spacing.md)) {
-                            Text(stop.name, style = MaterialTheme.typography.headlineSmall)
-                            if (stop.address.isNotBlank()) Text(stop.address)
+            },
+            bottomContent = if (stop != null) {
+                {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                        Text(
+                            text = stop.name,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        if (stop.address.isNotBlank()) {
+                            Text(
+                                text = stop.address,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
                         }
                     }
-                    items(index.services(stop.id), key = { it.route.id }) { service ->
-                        ListItem(
-                            headlineContent = { Text("Tuyến ${service.route.routeNo}", style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Column { service.directions.forEach { Text(it) } } },
-                            modifier = Modifier.clickable { onRoute(service.route.id) }
+                }
+            } else null
+        )
+
+        when {
+            state.failed -> {
+                Column(modifier = Modifier.padding(Spacing.md)) {
+                    Text(
+                        text = "Không tải được thông tin trạm.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = model::load) { Text("Thử lại") }
+                }
+            }
+            index == null -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            stop == null -> {
+                Text(
+                    text = "Không tìm thấy trạm.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(Spacing.md)
+                )
+            }
+            else -> {
+                val services = index.services(stop.id)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    item(key = "section-header") {
+                        Text(
+                            text = "Tuyến đi qua (${services.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        HorizontalDivider()
+                    }
+                    itemsIndexed(services, key = { _, s -> s.route.id }) { idx, service ->
+                        val route = service.route
+                        StitchCard(
+                            onClick = { onRoute(route.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RouteBadgePill(
+                                            label = "Tuyến ${route.routeNo}",
+                                            useTertiary = idx % 2 == 1
+                                        )
+                                        FarePill(
+                                            text = formatFareCompact(route.fare),
+                                            isConflict = route.fare is FareStatus.FareConflict
+                                        )
+                                    }
+                                    Text(
+                                        text = formatHeadwayPerTrip(route.headway),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = route.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        service.directions.forEach { dir ->
+                                            Text(
+                                                text = dir,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (onFindRouteToStop != null) {
+                        item(key = "find-route-to-stop") {
+                            Button(
+                                onClick = { onFindRouteToStop(stop) },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Spacing.minTouchTarget)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Directions,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = Spacing.xs)
+                                )
+                                Text("Tìm đường")
+                            }
+                        }
                     }
                 }
             }

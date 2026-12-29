@@ -8,11 +8,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -51,18 +53,18 @@ abstract class MainScaffoldNavigationChecks {
         val homeTab = composeRule.onNode(navTab("Trang chính"))
         val mapTab = composeRule.onNode(navTab("Bản đồ"))
         val routesTab = composeRule.onNode(navTab("Tuyến"))
-        val moreTab = composeRule.onNode(navTab("Thêm"))
+        val settingsTab = composeRule.onNode(navTab("Cài đặt"))
 
         homeTab.assertExists().assertIsSelected()
         mapTab.assertExists().assertIsNotSelected()
         routesTab.assertExists().assertIsNotSelected()
-        moreTab.assertExists().assertIsNotSelected()
+        settingsTab.assertExists().assertIsNotSelected()
 
-        val leftPositions = listOf(homeTab, mapTab, routesTab, moreTab).map {
+        val leftPositions = listOf(homeTab, mapTab, routesTab, settingsTab).map {
             it.fetchSemanticsNode().boundsInRoot.left
         }
         assertTrue(
-            "Expected fixed tab order Trang chính < Bản đồ < Tuyến < Thêm, got left bounds $leftPositions",
+            "Expected fixed tab order Trang chính < Bản đồ < Tuyến < Cài đặt, got left bounds $leftPositions",
             leftPositions.zipWithNext().all { (a, b) -> a < b }
         )
     }
@@ -75,21 +77,19 @@ abstract class MainScaffoldNavigationChecks {
             }
         }
 
-        // Mở tab không phải startDestination (Tuyến) và cuộn tới mục cuối
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule
             .onNodeWithTag("routes-list")
-            .performScrollToNode(hasText("20"))
-        composeRule.onNodeWithText("20").assertIsDisplayed()
+            .performScrollToNode(hasText("Tuyến 20"))
+        composeRule.onNodeWithText("Tuyến 20").assertIsDisplayed()
 
-        // Chuyển qua Bản đồ -> Thêm -> Trang chính rồi quay lại Tuyến: vị trí cuộn được khôi phục
         composeRule.onNode(navTab("Bản đồ")).performClick()
         composeRule.onNode(navTab("Bản đồ")).assertIsSelected()
 
-        composeRule.onNode(navTab("Thêm")).performClick()
-        composeRule.onNode(navTab("Thêm")).assertIsSelected()
+        composeRule.onNode(navTab("Cài đặt")).performClick()
+        composeRule.onNode(navTab("Cài đặt")).assertIsSelected()
 
         composeRule.onNode(navTab("Trang chính")).performClick()
         composeRule.onNode(navTab("Trang chính")).assertIsSelected()
@@ -97,11 +97,10 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNodeWithText("20").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuyến 20").assertIsDisplayed()
 
-        // Chạm lại chính tab Tuyến đang chọn: không pop/tạo lại màn, vị trí cuộn giữ nguyên
         composeRule.onNode(navTab("Tuyến")).performClick()
-        composeRule.onNodeWithText("20").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuyến 20").assertIsDisplayed()
     }
 
     @Test
@@ -121,7 +120,7 @@ abstract class MainScaffoldNavigationChecks {
 
         composeRule.onNode(navTab("Tuyến")).assertIsSelected()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNodeWithText("01").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuyến 01").assertIsDisplayed()
     }
 
     @Test
@@ -139,35 +138,46 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule
             .onNodeWithTag("routes-list")
-            .performScrollToNode(hasText("20"))
+            .performScrollToNode(hasText("Tuyến 20"))
 
-        composeRule.onNode(navTab("Thêm")).performClick()
-        composeRule.onNode(navTab("Thêm")).assertIsSelected()
+        composeRule.onNode(navTab("Cài đặt")).performClick()
+        composeRule.onNode(navTab("Cài đặt")).assertIsSelected()
 
-        // Bấm Back từ một tab phụ quay trực tiếp về Trang chính (popUpTo startDestination)
         composeRule.runOnIdle {
             backDispatcher!!.onBackPressed()
         }
         composeRule.onNode(navTab("Trang chính")).assertIsSelected()
 
-        // Mở lại Bản đồ: trạng thái cuộn trước đó vẫn còn
         composeRule.onNode(navTab("Tuyến")).performClick()
-        composeRule.onNodeWithText("20").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuyến 20").assertIsDisplayed()
     }
 
     @Test
-    fun opensFavoritesScreenFromMoreTabAndKeepsMoreSelected() {
+    fun hidesBottomBarOnDeepSubScreensAndKeepsItOnRouteDetail() {
         composeRule.setContent {
             TravelGoTheme {
                 MainScaffold()
             }
         }
 
-        composeRule.onNode(navTab("Thêm")).performClick()
-        composeRule.onNode(navTab("Thêm")).assertIsSelected()
-        composeRule.onNodeWithText("Địa điểm yêu thích").assertIsDisplayed().performClick()
-        composeRule.onNode(navTab("Thêm")).assertIsSelected()
-        composeRule.onNodeWithText("Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại.")
-            .assertIsDisplayed()
+        // Mở Chi tiết tuyến từ tab Tuyến: vẫn giữ NavigationBar với tab Tuyến đang chọn
+        composeRule.onNode(navTab("Tuyến")).performClick()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Tuyến 01").performClick()
+        composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(navTab("Tuyến")).assertExists().assertIsSelected()
+        composeRule.onNodeWithContentDescription("Quay lại").performClick()
+
+        // Mở Địa điểm yêu thích từ tab Cài đặt: ẩn NavigationBar trên màn con chuyên sâu
+        composeRule.onNode(navTab("Cài đặt")).performClick()
+        composeRule.onNode(navTab("Cài đặt")).assertIsSelected()
+        composeRule.onNodeWithTag("settings-favorites").performClick()
+        composeRule.waitUntil(10000) {
+            composeRule.onAllNodesWithText("Cố định").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(navTab("Cài đặt")).assertDoesNotExist()
+        composeRule.onNodeWithText("Chưa có địa điểm").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Quay lại").performClick()
+        composeRule.onNode(navTab("Cài đặt")).assertIsDisplayed().assertIsSelected()
     }
 }

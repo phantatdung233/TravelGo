@@ -5,10 +5,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.detail
+import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.theme.TravelGoTheme
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +28,7 @@ class RouteDetailLargeFontTest : RouteDetailChecks()
 abstract class RouteDetailChecks {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun checksDirectionsFaresAndIllustrations() {
+    @Test fun checksDirectionsFaresIllustrationsBookmarkAndFindRoute() {
         val data = runBlocking {
             AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
         }
@@ -39,32 +42,60 @@ abstract class RouteDetailChecks {
 
         var state by mutableStateOf(ready("08"))
         var station = -1
+        var toggledBookmark = false
+        var routeTarget: Stop? = null
+
         compose.setContent {
             TravelGoTheme {
-                RouteDetailScreen(state, {}, { state = state.copy(selected = it) },
-                    { state = state.copy(showIllustrativeSegments = it) }, { station = it }, {})
+                RouteDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onSelect = { state = state.copy(selected = it) },
+                    onIllustrations = { state = state.copy(showIllustrativeSegments = it) },
+                    onStation = { station = it },
+                    onRetry = {},
+                    onToggleSaved = {
+                        toggledBookmark = true
+                        state = state.copy(isSaved = !state.isSaved)
+                    },
+                    onFindRouteToStop = { routeTarget = it }
+                )
             }
         }
         val list = compose.onNodeWithTag("route-detail")
-        compose.onAllNodes(isSelectable()).assertCountEquals(2)
-        compose.onNodeWithText("Giá vé · 7.000đ").assertIsDisplayed()
-        val second = compose.onNodeWithText(state.directions[1].title)
-        second.performClick().assertIsSelected()
+        compose.onNodeWithText("Giá vé: 7.000đ").assertIsDisplayed()
+        compose.onNodeWithTag("route-detail-bookmark").performClick()
+        assertTrue(toggledBookmark)
+
+        list.performScrollToNode(hasTestTag("route-direction-tab-1"))
+        compose.onNodeWithTag("route-direction-tab-1").performClick().assertIsSelected()
         compose.onNodeWithTag("illustrations").assertDoesNotExist()
-        compose.onNodeWithText(state.directions[0].title).performClick()
+        list.performScrollToNode(hasTestTag("route-direction-tab-0"))
+        compose.onNodeWithTag("route-direction-tab-0").performClick()
         list.performScrollToNode(hasTestTag("illustrations"))
         compose.onNodeWithTag("illustrations").assertIsOn().performClick().assertIsOff()
+
         val label = "* Bổ sung từ chiều ngược"
         list.performScrollToNode(hasText(label))
         compose.onNodeWithText(label).performClick()
         assertEquals(state.directions.first().visits.single { it.synthesized }.stop.id, station)
+
+        list.performScrollToNode(hasTestTag("route-detail-find-route"))
+        compose.onNodeWithTag("route-detail-find-route").performClick()
+        assertNotNull(routeTarget)
+        assertEquals(state.directions.first().visits.last().stop.id, routeTarget!!.id)
+
         list.performScrollToIndex(0)
         compose.runOnIdle { state = ready("DL01") }
-        compose.onAllNodes(isSelectable()).assertCountEquals(1)
-        compose.onNodeWithText("330000 VND · Dữ liệu giá vé chưa thống nhất").assertExists()
+        compose.onNodeWithText("Đặc biệt").assertIsDisplayed()
+        list.performScrollToNode(hasText("Chỉ có 1 chiều"))
+        compose.onNodeWithText("Chỉ có 1 chiều").assertExists()
+        compose.onNodeWithText("Giá vé: 330000 VND (chưa thống nhất)").assertExists()
+        compose.onNodeWithTag("route-detail-find-route").assertDoesNotExist()
+
         compose.runOnIdle { state = ready("DL02") }
-        compose.onAllNodes(isSelectable()).assertCountEquals(1)
         compose.onNodeWithText("Chưa có dữ liệu giá vé").assertExists()
+
         compose.runOnIdle { state = ready("62-4") }
         compose.onNodeWithText("Chưa có dữ liệu giãn cách").assertExists()
     }

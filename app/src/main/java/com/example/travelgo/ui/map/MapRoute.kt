@@ -43,6 +43,8 @@ fun MapRoute(
     model: MapViewModel = viewModel(),
     stations: StationsViewModel = viewModel(),
     onStation: (Int) -> Unit = {},
+    onRoute: (Int) -> Unit = {},
+    onOpenRouteSearch: ((Stop?) -> Unit)? = null,
     onSaveStop: ((Stop) -> Unit)? = null,
     onSavePoint: ((LatLng) -> Unit)? = null
 ) {
@@ -169,11 +171,26 @@ fun MapRoute(
     val data by stations.state.collectAsState()
     StationMap(
         data = data,
-        onRadius = stations::setRadius,
+        onSelectStop = stations::selectStop,
         onRetry = stations::load,
         onStation = onStation,
+        onRoute = onRoute,
+        onOpenRouteSearch = onOpenRouteSearch,
         state = state,
         onTap = model::selectPoint,
+        onRequestPermission = {
+            if (state.permission == LocationPermissionState.PermanentlyDenied || activity == null) {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                )
+            } else {
+                preferences.edit().putBoolean("requested", true).apply()
+                requestPermission.launch(arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ))
+            }
+        },
         onOpenSettings = {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
         },

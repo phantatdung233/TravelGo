@@ -1,18 +1,22 @@
 package com.example.travelgo.ui.favorites
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.OTHER_GROUP
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.groupFavoritePlaces
+import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.ui.theme.TravelGoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,7 +57,8 @@ abstract class FavoritesScreenChecks {
     }
 
     @Test
-    fun showsEmptyStateMessage() {
+    fun showsPinnedSlotsEmptyCardAndAddButton() {
+        var presetRequested: String? = "unset"
         compose.setContent {
             TravelGoTheme {
                 FavoritesScreen(
@@ -64,12 +69,21 @@ abstract class FavoritesScreenChecks {
                     onMoveToGroup = { _, _ -> },
                     onDelete = {},
                     onConfirmConflict = {},
-                    onDismissConflict = {}
+                    onDismissConflict = {},
+                    onAddPlace = { presetRequested = it }
                 )
             }
         }
-        compose.onNodeWithText("Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại.")
-            .assertIsDisplayed()
+        compose.onNodeWithText("Cố định").assertIsDisplayed()
+        compose.onNodeWithTag("favorites-slot-home").assertIsDisplayed()
+        compose.onNodeWithTag("favorites-slot-work").assertIsDisplayed()
+        compose.onNodeWithText("Chưa có địa điểm").assertIsDisplayed()
+        compose.onNodeWithTag("favorites-slot-home").performClick()
+        assertEquals(HOME_LABEL, presetRequested)
+        compose.onNodeWithTag("favorites-list")
+            .performScrollToNode(hasTestTag("favorites-add-button"))
+        compose.onNodeWithTag("favorites-add-button").performClick()
+        assertEquals(null, presetRequested)
     }
 
     @Test
@@ -95,21 +109,26 @@ abstract class FavoritesScreenChecks {
     }
 
     @Test
-    fun showsGroupedPlacesInExpectedOrderWithCoordinates() {
+    fun showsPinnedPlacesGroupedSavedPlacesAndSavedRoutes() {
         val places = listOf(
             FavoritePlace(1, "Nhà riêng", HOME_LABEL, null, 10.77001, 106.69001, 1),
             FavoritePlace(2, "Văn phòng", WORK_LABEL, null, 10.78002, 106.70002, 2),
             FavoritePlace(3, "Quán quen", "Cà phê", null, 10.77111, 106.69111, 3),
-            FavoritePlace(4, "Quán quen", "Cà phê", null, 10.77222, 106.69222, 4),
-            FavoritePlace(5, "Điểm lẻ", null, null, 10.77333, 106.69333, 5)
+            FavoritePlace(4, "Điểm lẻ", null, null, 10.77333, 106.69333, 5)
+        )
+        val savedRoutes = listOf(
+            SavedRouteSummary(19, "19", "Bến Thành - ĐH Quốc Gia", FareStatus.Normal(7000), OperatingHours.Minutes(300, 1260), false)
         )
         val state = FavoritesScreenState(
             status = FavoritesUiState.Success(
                 places = places,
                 groups = groupFavoritePlaces(places),
                 customLabels = listOf("Cà phê")
-            )
+            ),
+            savedRoutes = savedRoutes
         )
+        var openedRoute = -1
+
         compose.setContent {
             TravelGoTheme {
                 FavoritesScreen(
@@ -120,21 +139,24 @@ abstract class FavoritesScreenChecks {
                     onMoveToGroup = { _, _ -> },
                     onDelete = {},
                     onConfirmConflict = {},
-                    onDismissConflict = {}
+                    onDismissConflict = {},
+                    onOpenRoute = { openedRoute = it }
                 )
             }
         }
 
-        val homeHeaderTop = compose.onNodeWithText(HOME_LABEL).fetchSemanticsNode().boundsInRoot.top
-        val workHeaderTop = compose.onNodeWithText(WORK_LABEL).fetchSemanticsNode().boundsInRoot.top
-        val customHeaderTop = compose.onNodeWithText("Cà phê").fetchSemanticsNode().boundsInRoot.top
-        val otherHeaderTop = compose.onNodeWithText(OTHER_GROUP).fetchSemanticsNode().boundsInRoot.top
+        val list = compose.onNodeWithTag("favorites-list")
+        val homeTop = compose.onNodeWithTag("favorites-slot-home").fetchSemanticsNode().boundsInRoot.top
+        val workTop = compose.onNodeWithTag("favorites-slot-work").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(homeTop < workTop)
+        compose.onNodeWithText("Nhà riêng").assertIsDisplayed()
+        compose.onNodeWithText("Văn phòng").assertIsDisplayed()
 
-        assertTrue(homeHeaderTop < workHeaderTop)
-        assertTrue(workHeaderTop < customHeaderTop)
-        assertTrue(customHeaderTop < otherHeaderTop)
-        compose.onNodeWithText("10.77111, 106.69111").assertIsDisplayed()
-        compose.onNodeWithText("10.77222, 106.69222").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("saved-route-19"))
+        compose.onNodeWithText("Tuyến đã lưu").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến 19").assertIsDisplayed()
+        compose.onNodeWithTag("saved-route-19").performClick()
+        assertEquals(19, openedRoute)
     }
 
     @Test

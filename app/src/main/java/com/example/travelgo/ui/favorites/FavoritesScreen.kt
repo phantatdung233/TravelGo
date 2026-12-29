@@ -1,5 +1,6 @@
 package com.example.travelgo.ui.favorites
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,23 +8,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,25 +39,36 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.OTHER_GROUP
 import com.example.travelgo.domain.WORK_LABEL
+import com.example.travelgo.domain.formatFareCompact
+import com.example.travelgo.domain.formatHours
+import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.ui.components.FarePill
+import com.example.travelgo.ui.components.RouteBadgePill
+import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchEmptyCard
+import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
     state: FavoritesScreenState,
@@ -62,157 +80,299 @@ fun FavoritesScreen(
     onConfirmConflict: () -> Unit,
     onDismissConflict: () -> Unit,
     onClearActionError: () -> Unit = {},
-    onSelectPlace: ((FavoritePlace) -> Unit)? = null
+    onSelectPlace: ((FavoritePlace) -> Unit)? = null,
+    onAddPlace: ((presetLabel: String?) -> Unit)? = null,
+    onOpenRoute: ((routeId: Int) -> Unit)? = null,
+    onToggleSavedRoute: ((routeId: Int) -> Unit)? = null
 ) {
     var editingPlace by remember { mutableStateOf<FavoritePlace?>(null) }
     var movingGroupPlace by remember { mutableStateOf<FavoritePlace?>(null) }
     var deletingPlace by remember { mutableStateOf<FavoritePlace?>(null) }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0),
-                title = { Text("Địa điểm yêu thích") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        StitchSubHeader(
+            title = "Địa điểm yêu thích",
+            onBack = onBack,
+            actions = {
+                if (onAddPlace != null) {
+                    IconButton(
+                        onClick = { onAddPlace(null) },
+                        modifier = Modifier.testTag("favorites-add-top")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Thêm địa điểm",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        )
+
+        if (!state.actionError.isNullOrBlank()) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = state.actionError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                },
+                trailingContent = {
+                    TextButton(onClick = onClearActionError) {
+                        Text("Đóng")
                     }
                 }
             )
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
-            if (!state.actionError.isNullOrBlank()) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = state.actionError,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    },
-                    trailingContent = {
-                        TextButton(onClick = onClearActionError) {
-                            Text("Đóng")
-                        }
-                    }
+
+        when (val status = state.status) {
+            FavoritesUiState.Loading -> {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(Spacing.xxs)
+                        .testTag("favorites-loading")
                 )
             }
 
-            when (val status = state.status) {
-                FavoritesUiState.Loading -> {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(Spacing.xxs)
-                            .testTag("favorites-loading")
+            is FavoritesUiState.Error -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Text(
+                        text = status.message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error
                     )
-                }
-
-                FavoritesUiState.Empty -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        Text(
-                            text = "Chưa có địa điểm yêu thích. Lưu một trạm hoặc địa chỉ để dùng lại.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Bạn có thể lưu từ kết quả tìm kiếm trạm, trang chi tiết trạm hoặc điểm chọn trên bản đồ.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    TextButton(onClick = onRetry) {
+                        Text("Thử lại")
                     }
                 }
+            }
 
-                is FavoritesUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        Text(
-                            text = status.message,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        TextButton(onClick = onRetry) {
-                            Text("Thử lại")
-                        }
-                    }
+            FavoritesUiState.Empty,
+            is FavoritesUiState.Success -> {
+                val successGroups = (status as? FavoritesUiState.Success)?.groups.orEmpty()
+                val availableGroupSuggestions = remember(successGroups) {
+                    successGroups
+                        .map { it.title }
+                        .filter { it != HOME_LABEL && it != WORK_LABEL && it != OTHER_GROUP }
+                        .distinct()
+                }
+                val otherGroups = remember(successGroups) {
+                    successGroups.filter { it.title != HOME_LABEL && it.title != WORK_LABEL }
                 }
 
-                is FavoritesUiState.Success -> {
-                    val availableGroupSuggestions = remember(status.groups) {
-                        status.groups
-                            .map { it.title }
-                            .filter { it != HOME_LABEL && it != WORK_LABEL && it != OTHER_GROUP }
-                            .distinct()
-                    }
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("favorites-list"),
-                        contentPadding = PaddingValues(bottom = Spacing.lg)
-                    ) {
-                        status.groups.forEach { group ->
-                            item(key = "header_${group.title}") {
-                                Text(
-                                    text = group.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(
-                                        start = Spacing.md,
-                                        end = Spacing.md,
-                                        top = Spacing.md,
-                                        bottom = Spacing.xs
-                                    )
-                                )
-                            }
-                            items(
-                                items = group.items,
-                                key = { place -> "place_${place.id}" }
-                            ) { place ->
-                                FavoritePlaceRow(
-                                    place = place,
-                                    groupTitle = group.title,
-                                    onClick = {
-                                        if (onSelectPlace != null) {
-                                            onSelectPlace(place)
-                                        } else {
-                                            editingPlace = place
-                                        }
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("favorites-list"),
+                    contentPadding = PaddingValues(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    item(key = "section-pinned") {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Text(
+                                text = "Cố định",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            StitchCard(modifier = Modifier.fillMaxWidth()) {
+                                PinnedSlotRow(
+                                    slotLabel = HOME_LABEL,
+                                    icon = Icons.Outlined.Home,
+                                    iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    place = state.homePlace,
+                                    onAdd = { onAddPlace?.invoke(HOME_LABEL) },
+                                    onEdit = { editingPlace = it },
+                                    onMoveGroup = { movingGroupPlace = it },
+                                    onDelete = { deletingPlace = it },
+                                    onClick = { place ->
+                                        if (onSelectPlace != null) onSelectPlace(place)
+                                        else editingPlace = place
                                     },
-                                    onEdit = { editingPlace = place },
-                                    onMoveGroup = { movingGroupPlace = place },
-                                    onDelete = { deletingPlace = place }
+                                    modifier = Modifier.testTag("favorites-slot-home")
                                 )
-                                HorizontalDivider()
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                PinnedSlotRow(
+                                    slotLabel = WORK_LABEL,
+                                    icon = Icons.Outlined.WorkOutline,
+                                    iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    place = state.workPlace,
+                                    onAdd = { onAddPlace?.invoke(WORK_LABEL) },
+                                    onEdit = { editingPlace = it },
+                                    onMoveGroup = { movingGroupPlace = it },
+                                    onDelete = { deletingPlace = it },
+                                    onClick = { place ->
+                                        if (onSelectPlace != null) onSelectPlace(place)
+                                        else editingPlace = place
+                                    },
+                                    modifier = Modifier.testTag("favorites-slot-work")
+                                )
                             }
                         }
                     }
 
-                    movingGroupPlace?.let { place ->
-                        MoveGroupDialog(
-                            place = place,
-                            groupSuggestions = availableGroupSuggestions,
-                            onConfirm = { newGroup ->
-                                movingGroupPlace = null
-                                onMoveToGroup(place, newGroup)
-                            },
-                            onDismiss = { movingGroupPlace = null }
-                        )
+                    if (otherGroups.isNotEmpty()) {
+                        item(key = "section-saved-header") {
+                            Text(
+                                text = "Đã lưu",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        otherGroups.forEach { group ->
+                            item(key = "group_${group.title}") {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    Text(
+                                        text = group.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    StitchCard(modifier = Modifier.fillMaxWidth()) {
+                                        group.items.forEachIndexed { idx, place ->
+                                            if (idx > 0) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
+                                            FavoritePlaceRow(
+                                                place = place,
+                                                groupTitle = group.title,
+                                                onClick = {
+                                                    if (onSelectPlace != null) onSelectPlace(place)
+                                                    else editingPlace = place
+                                                },
+                                                onEdit = { editingPlace = place },
+                                                onMoveGroup = { movingGroupPlace = place },
+                                                onDelete = { deletingPlace = place }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state.places.isEmpty() && state.savedRoutes.isEmpty()) {
+                        item(key = "empty-card") {
+                            StitchEmptyCard(
+                                icon = Icons.Outlined.Bookmark,
+                                title = "Chưa có địa điểm",
+                                subtitle = "Lưu trạm hoặc địa chỉ hay đi.",
+                                modifier = Modifier.testTag("favorites-empty")
+                            )
+                        }
                     }
+
+                    if (state.savedRoutes.isNotEmpty()) {
+                        item(key = "section-saved-routes") {
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Text(
+                                    text = "Tuyến đã lưu",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                StitchCard(modifier = Modifier.fillMaxWidth()) {
+                                    state.savedRoutes.forEachIndexed { idx, route ->
+                                        if (idx > 0) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenRoute?.invoke(route.routeId) }
+                                                .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                                                .testTag("saved-route-${route.routeId}"),
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                            ) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    RouteBadgePill(
+                                                        label = "Tuyến ${route.routeNo}",
+                                                        useTertiary = route.special
+                                                    )
+                                                    FarePill(
+                                                        text = formatFareCompact(route.fare),
+                                                        isConflict = route.fare is FareStatus.FareConflict
+                                                    )
+                                                }
+                                                Text(
+                                                    text = route.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = formatHours(route.operatingHours),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (onToggleSavedRoute != null) {
+                                                IconButton(
+                                                    onClick = { onToggleSavedRoute(route.routeId) }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Bookmark,
+                                                        contentDescription = "Bỏ lưu tuyến ${route.routeNo}",
+                                                        tint = MaterialTheme.colorScheme.tertiary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (onAddPlace != null) {
+                        item(key = "add-button") {
+                            Button(
+                                onClick = { onAddPlace(null) },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Spacing.minTouchTarget)
+                                    .testTag("favorites-add-button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AddLocationAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = Spacing.xs)
+                                )
+                                Text("Thêm địa điểm")
+                            }
+                        }
+                    }
+                }
+
+                movingGroupPlace?.let { place ->
+                    MoveGroupDialog(
+                        place = place,
+                        groupSuggestions = availableGroupSuggestions,
+                        onConfirm = { newGroup ->
+                            movingGroupPlace = null
+                            onMoveToGroup(place, newGroup)
+                        },
+                        onDismiss = { movingGroupPlace = null }
+                    )
                 }
             }
         }
@@ -260,61 +420,81 @@ fun FavoritesScreen(
 }
 
 @Composable
-private fun FavoritePlaceRow(
-    place: FavoritePlace,
-    groupTitle: String,
-    onClick: () -> Unit,
-    onEdit: () -> Unit,
-    onMoveGroup: () -> Unit,
-    onDelete: () -> Unit
+private fun PinnedSlotRow(
+    slotLabel: String,
+    icon: ImageVector,
+    iconContainer: Color,
+    iconTint: Color,
+    place: FavoritePlace?,
+    onAdd: () -> Unit,
+    onEdit: (FavoritePlace) -> Unit,
+    onMoveGroup: (FavoritePlace) -> Unit,
+    onDelete: (FavoritePlace) -> Unit,
+    onClick: (FavoritePlace) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val leadingIcon = when (place.label) {
-        HOME_LABEL -> Icons.Outlined.Home
-        WORK_LABEL -> Icons.Outlined.WorkOutline
-        else -> Icons.Outlined.Bookmark
-    }
 
-    ListItem(
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        leadingContent = {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = place.label ?: "Địa điểm yêu thích",
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        headlineContent = {
+            .clickable {
+                if (place != null) onClick(place) else onAdd()
+            }
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = iconContainer,
+            contentColor = iconTint
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(imageVector = icon, contentDescription = null)
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
             Text(
-                text = place.name,
+                text = slotLabel,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                if (!place.label.isNullOrBlank() && place.label != groupTitle) {
-                    Text(
-                        text = "Nhãn: ${place.label}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            if (place != null) {
                 Text(
-                    text = place.formattedCoordinates(),
+                    text = place.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    text = "Chưa gán",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        },
-        trailingContent = {
+        }
+        if (place == null) {
+            IconButton(onClick = onAdd) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Gán $slotLabel",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else {
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Tuỳ chọn cho ${place.name}"
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Tuỳ chọn cho ${place.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 DropdownMenu(
@@ -325,32 +505,123 @@ private fun FavoritePlaceRow(
                         text = { Text("Sửa tên hoặc nhãn") },
                         onClick = {
                             menuExpanded = false
-                            onEdit()
+                            onEdit(place)
                         }
                     )
                     DropdownMenuItem(
                         text = { Text("Chuyển nhóm") },
                         onClick = {
                             menuExpanded = false
-                            onMoveGroup()
+                            onMoveGroup(place)
                         }
                     )
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Xoá",
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
+                        text = { Text("Xoá", color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             menuExpanded = false
-                            onDelete()
+                            onDelete(place)
                         }
                     )
                 }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun FavoritePlaceRow(
+    place: FavoritePlace,
+    groupTitle: String,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onMoveGroup: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.primary
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Place,
+                    contentDescription = place.label ?: "Địa điểm yêu thích"
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            Text(
+                text = place.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!place.label.isNullOrBlank() && place.label != groupTitle) {
+                Text(
+                    text = "Nhãn: ${place.label}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = place.formattedCoordinates(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Tuỳ chọn cho ${place.name}"
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Sửa tên hoặc nhãn") },
+                    onClick = {
+                        menuExpanded = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Chuyển nhóm") },
+                    onClick = {
+                        menuExpanded = false
+                        onMoveGroup()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Xoá",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    }
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

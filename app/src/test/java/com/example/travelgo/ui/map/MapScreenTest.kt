@@ -47,13 +47,22 @@ abstract class MapScreenChecks {
         var settings = 0
         compose.setContent {
             TravelGoTheme {
-                StationMap(state.value, {}, { settings++ }, {}, {}, {}, StationsState(), {}, {})
+                StationMap(
+                    state = state.value,
+                    onTap = {},
+                    onOpenSettings = { settings++ },
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    data = StationsState(),
+                    onRetry = {}
+                )
             }
         }
         for (permission in listOf(LocationPermissionState.Denied, LocationPermissionState.PermanentlyDenied)) {
             compose.runOnIdle { state.value = MapUiState(permission = permission) }
             compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertIsDisplayed()
-            compose.onNodeWithText("Mở cài đặt").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithText("Mở cài đặt").assertIsDisplayed().performClick()
         }
         assertEquals(2, settings)
         compose.runOnIdle { state.value = MapUiState(permission = LocationPermissionState.Granted) }
@@ -79,7 +88,7 @@ abstract class MapScreenChecks {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bản đồ TP.HCM")
         )
         compose.runOnIdle { state.value = state.value.copy(online = false, myLocation = LatLng(10.7, 106.7)) }
-        compose.onNodeWithText("Không tải được bản đồ. Kiểm tra kết nối mạng.").assertIsDisplayed()
+        compose.onNodeWithText("Không tải được nền bản đồ").assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
         assertEquals(1, retries)
         compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()

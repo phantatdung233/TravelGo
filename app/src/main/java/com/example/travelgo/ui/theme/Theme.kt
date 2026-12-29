@@ -1,32 +1,24 @@
 package com.example.travelgo.ui.theme
 
-import android.os.Build
-
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import com.example.travelgo.domain.ThemeMode
 
 /**
- * Màu động trên Android 12+, bảng màu Material 3 mặc định trên Android 8–11.
+ * Giao diện thương hiệu TravelGo (Stitch Light/Dark ColorScheme + Be Vietnam Pro).
  */
 @Composable
 fun TravelGoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    darkTheme: Boolean = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    },
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colorScheme = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        if (darkTheme) darkColorScheme() else lightColorScheme()
-    } else if (darkTheme) {
-        dynamicDarkColorScheme(context)
-    } else {
-        dynamicLightColorScheme(context)
-    }
+    val colorScheme = if (darkTheme) TravelGoDarkColorScheme else TravelGoLightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

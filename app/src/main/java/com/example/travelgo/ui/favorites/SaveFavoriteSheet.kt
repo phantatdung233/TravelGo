@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,7 +90,7 @@ fun SaveFavoriteSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Column(
             modifier = Modifier
@@ -232,6 +233,7 @@ fun SaveFavoriteSheet(
                         )
                         onSave(resolvedName, chosenLabel, groupInput.trim().ifEmpty { null })
                     },
+                    shape = CircleShape,
                     modifier = Modifier.testTag("save-favorite-submit")
                 ) {
                     Text("Lưu")

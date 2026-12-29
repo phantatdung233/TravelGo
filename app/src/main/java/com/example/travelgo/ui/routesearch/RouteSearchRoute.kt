@@ -34,6 +34,7 @@ fun RouteSearchRoute(
     initialFromId: Long?,
     initialToId: Long?,
     onBack: () -> Unit,
+    initialOriginPoint: PlacePoint? = null,
     initialDestinationPoint: PlacePoint? = null
 ) {
     val context = LocalContext.current
@@ -49,7 +50,9 @@ fun RouteSearchRoute(
                     plannerFactory = { data -> JourneyPlanner(data, app.walkRouteProvider) },
                     initialFromId = initialFromId,
                     initialToId = initialToId,
+                    initialOriginPoint = initialOriginPoint,
                     initialDestinationPoint = initialDestinationPoint,
+                    searchHistoryRepository = app.searchHistoryRepository,
                     savedStateHandle = createSavedStateHandle()
                 )
             }

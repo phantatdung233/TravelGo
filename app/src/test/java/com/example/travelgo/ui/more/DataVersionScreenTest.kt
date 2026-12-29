@@ -50,13 +50,11 @@ abstract class DataVersionScreenChecks {
                 DatasetCounts(129, 256, 4343, 10462)
             ))
         }
-        for (label in listOf("Phiên bản 1.0.0", "129 Tuyến", "256 Chiều tuyến",
-            "4.343 Trạm", "10.462 Lượt trạm", "Chưa rõ ngày thu thập gốc")) {
+        for (label in listOf("Phiên bản 1.0.0", "129", "4.343", "Chưa rõ ngày thu thập gốc")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
     }
-
 
     @Test
     fun blankCollectionDateShowsFallback() {
@@ -78,19 +76,19 @@ abstract class DataVersionScreenChecks {
     }
 
     @Test
-    fun opensVersionFromMoreAndReturns() {
+    fun opensVersionFromSettingsAndReturns() {
         compose.setContent { TravelGoTheme { MainScaffold() } }
-        compose.onNode(hasText("Thêm") and hasClickAction()).performClick()
-        compose.onNodeWithText("Phiên bản dữ liệu").performClick()
+        compose.onNode(hasText("Cài đặt") and hasClickAction()).performClick()
+        compose.onNodeWithTag("settings-data-version").performClick()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithText("Bản nhúng sẵn").fetchSemanticsNodes().isNotEmpty()
         }
-        for (label in listOf("Bản nhúng sẵn", "129 Tuyến", "256 Chiều tuyến",
-            "4.343 Trạm", "10.462 Lượt trạm")) {
+        for (label in listOf("Bản nhúng sẵn", "129", "4.343")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
         compose.onNodeWithContentDescription("Quay lại").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Nguồn dữ liệu"))
         compose.onNodeWithText("Nguồn dữ liệu").assertIsDisplayed()
     }
 
@@ -128,11 +126,10 @@ abstract class DataVersionScreenChecks {
             }
         }
 
-        // Success with remote label & short SHA-256
         for (label in listOf(
             "Phiên bản 1.0.1",
             "Cập nhật từ xa ($expectedDate)",
-            "Mã kiểm tra gói (SHA-256) abcdef012345"
+            "abcdef012345"
         )) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
@@ -141,34 +138,25 @@ abstract class DataVersionScreenChecks {
         compose.onNodeWithText("Kiểm tra cập nhật").assertIsEnabled().performClick()
         assertEquals(1, checks)
 
-        // Checking state keeps data visible, shows progress + cancel, disables CTA
         compose.runOnIdle {
             state.value = state.value.copy(updateStatus = UpdateCheckStatus.Checking)
         }
-        compose.onNode(SemanticsMatcher.keyIsDefined(
-            androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo
-        )).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Đang kiểm tra..."))
         compose.onNodeWithText("Huỷ").assertIsDisplayed().performClick()
         assertEquals(1, cancels)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Kiểm tra cập nhật"))
         compose.onNodeWithText("Kiểm tra cập nhật").assertIsNotEnabled()
 
-        // Error state shows message & retry while keeping previous version card
         compose.runOnIdle {
             state.value = state.value.copy(
                 updateStatus = UpdateCheckStatus.Error(DataUpdateFailureReason.CHECKSUM_MISMATCH)
             )
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Thử lại"))
-        compose.onNodeWithText(
-            "Mã kiểm tra SHA-256 không khớp. Đã từ chối gói mới và giữ nguyên bản dữ liệu hiện tại."
-        ).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Cập nhật thất bại"))
+        compose.onNodeWithText("Giữ nguyên bản v1.0.1").assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
         assertEquals(2, checks)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Phiên bản 1.0.1"))
-        compose.onNodeWithText("Phiên bản 1.0.1").assertIsDisplayed()
 
-        // UpToDate shows snackbar
         compose.runOnIdle {
             state.value = state.value.copy(updateStatus = UpdateCheckStatus.UpToDate)
         }

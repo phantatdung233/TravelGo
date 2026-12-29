@@ -1,9 +1,12 @@
 package com.example.travelgo.ui.routesearch
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -12,6 +15,8 @@ import com.example.travelgo.domain.Leg
 import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.Plan
+import com.example.travelgo.domain.PlanFare
+import com.example.travelgo.domain.PlanOverlayMapper
 import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
@@ -20,7 +25,6 @@ import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
 import com.example.travelgo.domain.model.SynthesizedFrom
-import com.example.travelgo.domain.PlanFare
 import com.example.travelgo.ui.theme.TravelGoTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -98,11 +102,11 @@ abstract class PlanDetailSheetChecks {
     )
 
     @Test
-    fun directPlanShowsTimelineAndActions() {
+    fun directPlanMapDetailShowsMapTimelineAndNoFakeTrackingButton() {
         val plan = Plan(
             legs = listOf(
                 Leg.Walk(pO, pA, listOf(pO, pA), 180.0, 130),
-                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 180),
+                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 180, distanceMeters = 2700.0),
                 Leg.Walk(pC, pD, listOf(pC, pD), 120.0, 90)
             ),
             totalSeconds = 1000,
@@ -111,36 +115,36 @@ abstract class PlanDetailSheetChecks {
             fare = normalFare(1)
         )
         val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
-        var showedMap = false
-        var closed = false
+        val overlay = PlanOverlayMapper.map(plan, origin, destination, stopsById, directionsById)
+        var backPressed = false
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(
+                PlanMapDetailScreen(
                     timeline = timeline,
-                    onDismiss = { closed = true },
-                    onShowOnMap = { showedMap = true }
+                    overlay = overlay,
+                    myLocation = null,
+                    onBack = { backPressed = true },
+                    planMapContent = { _, modifier -> Box(modifier) { Text("Map Preview") } }
                 )
             }
         }
 
         val list = compose.onNodeWithTag("plan-detail-list")
-        compose.onNodeWithText("Tuyến 08").assertIsDisplayed()
-        compose.onNodeWithText("Giá vé · 7.000đ").assertIsDisplayed()
-        list.performScrollToNode(hasText("Đi bộ 180 m · ≈ 130 giây"))
-        compose.onNodeWithText("Đi bộ 180 m · ≈ 130 giây").assertIsDisplayed()
-        list.performScrollToNode(hasText("2 trạm · ≈ 13 phút"))
-        compose.onNodeWithText("2 trạm · ≈ 13 phút").assertIsDisplayed()
-        list.performScrollToNode(hasText("Đi bộ 120 m · ≈ 90 giây"))
-        compose.onNodeWithText("Đi bộ 120 m · ≈ 90 giây").assertIsDisplayed()
-        val listBounds = list.fetchSemanticsNode().boundsInRoot
-        val lastWalkBounds = compose.onNodeWithText("Đi bộ 120 m · ≈ 90 giây").fetchSemanticsNode().boundsInRoot
-        assertTrue(lastWalkBounds.right <= listBounds.right)
+        compose.onNodeWithText("08").assertIsDisplayed()
+        compose.onNodeWithText("≈ 17 phút").assertIsDisplayed()
+        compose.onNodeWithText("Map Preview").assertIsDisplayed()
+        compose.onNodeWithText("Bắt đầu theo dõi").assertDoesNotExist()
 
-        compose.onNodeWithTag("plan-detail-show-map").performClick()
-        assertTrue(showedMap)
-        compose.onNodeWithTag("plan-detail-close").performClick()
-        assertTrue(closed)
+        list.performScrollToNode(hasText("Đi bộ 180 m"))
+        compose.onNodeWithText("Đi bộ 180 m").assertIsDisplayed()
+        list.performScrollToNode(hasText("Giá vé 7.000đ"))
+        compose.onNodeWithText("Giá vé 7.000đ").assertIsDisplayed()
+        list.performScrollToNode(hasText("Đi bộ 120 m"))
+        compose.onNodeWithText("Đi bộ 120 m").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Quay lại").performClick()
+        assertTrue(backPressed)
     }
 
     @Test
@@ -161,7 +165,7 @@ abstract class PlanDetailSheetChecks {
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(timeline = timeline, onDismiss = {}, onShowOnMap = {})
+                PlanDetailContent(timeline = timeline)
             }
         }
 
@@ -188,21 +192,19 @@ abstract class PlanDetailSheetChecks {
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(timeline = crossTimeline, onDismiss = {}, onShowOnMap = {})
+                PlanDetailContent(timeline = crossTimeline)
             }
         }
 
         val list = compose.onNodeWithTag("plan-detail-list")
         list.performScrollToNode(hasText("Tại trạm Bến Thành — Trung tâm Quận 1"))
         compose.onNodeWithText("Tại trạm Bến Thành — Trung tâm Quận 1").assertIsDisplayed()
-        list.performScrollToNode(hasText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức · ≈ 110 giây"))
-        compose.onNodeWithText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức · ≈ 110 giây").assertIsDisplayed()
-        list.performScrollToNode(hasText("Tại trạm Khu Du Lịch Văn Hoá Suối Tiên Rất Dài"))
-        compose.onNodeWithText("Tại trạm Khu Du Lịch Văn Hoá Suối Tiên Rất Dài").assertIsDisplayed()
+        list.performScrollToNode(hasText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức"))
+        compose.onNodeWithText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức").assertIsDisplayed()
     }
 
     @Test
-    fun missingShapePlanShowsIllustrativeCaptionAndEstimatedDuration() {
+    fun missingShapePlanShowsIllustrativeCaptionAndSynthesizedLabel() {
         val missingPlan = Plan(
             legs = listOf(
                 Leg.Walk(pO, pA, listOf(pO, pA), 100.0, 75),
@@ -219,50 +221,15 @@ abstract class PlanDetailSheetChecks {
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(timeline = timeline, onDismiss = {}, onShowOnMap = {})
+                PlanDetailContent(timeline = timeline)
             }
         }
 
-        compose.onNodeWithTag("plan-detail-list").performScrollToNode(hasText("1 trạm · ≈ 10 phút (ước tính)"))
-        compose.onNodeWithText("1 trạm · ≈ 10 phút (ước tính)").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-list").performScrollToNode(hasText("* Bổ sung từ chiều ngược"))
         compose.onNodeWithText("* Bổ sung từ chiều ngược").assertIsDisplayed()
         assertTrue(
             compose.onAllNodesWithText(PlanTimelineMapper.ILLUSTRATIVE_CAPTION)
-                .fetchSemanticsNodes().size >= 2
+                .fetchSemanticsNodes().isNotEmpty()
         )
-    }
-
-    @Test
-    fun modalSheetWrapperDisplaysContentAndInvokesCallbacks() {
-        val plan = Plan(
-            legs = listOf(
-                Leg.Walk(pO, pA, listOf(pO, pA), 150.0, 110),
-                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 180)
-            ),
-            totalSeconds = 890,
-            transferCount = 0,
-            walkMeters = 150.0,
-            fare = normalFare(1)
-        )
-        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
-        var showedMap = false
-        var dismissed = false
-
-        compose.setContent {
-            TravelGoTheme {
-                PlanDetailSheet(
-                    timeline = timeline,
-                    onDismiss = { dismissed = true },
-                    onShowOnMap = { showedMap = true }
-                )
-            }
-        }
-
-        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
-        compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
-        compose.onNodeWithTag("plan-detail-show-map").performClick()
-        assertTrue(showedMap)
-        compose.onNodeWithTag("plan-detail-close").performClick()
-        assertTrue(dismissed)
     }
 }

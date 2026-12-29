@@ -137,7 +137,7 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         // Bước 1: Mở ứng dụng tại tab Trang chính.
         compose.onNode(navTab("Trang chính")).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodesWithTag("commute-home-to-work").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("home-overview-list").fetchSemanticsNodes().isNotEmpty()
         }
 
         // Bước 2: Tra tuyến "60" và mở chi tiết tuyến 60-1.
@@ -145,16 +145,16 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Tìm số hiệu hoặc tên tuyến").performTextInput("60")
-        compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodesWithText("60-1").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("60-1").performClick()
+        compose.onNodeWithTag("routes-search-input").performTextInput("60")
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithText("Tuyến 60-1").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("Tuyến 60-1").performClick()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Quay lại").performClick()
-        compose.onNodeWithContentDescription("Xóa từ khóa").performClick()
+        compose.onNodeWithTag("routes-search-clear").performClick()
 
         // Bước 3: Xem trạm trung tâm khu vực Bến Thành (Bến xe buýt Sài Gòn — Trạm 35).
         compose.onNode(navTab("Trang chính")).performClick()
@@ -175,11 +175,10 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("home-search-clear").performClick()
 
-        // Bước 6: Bấm chip một chạm Nhà → Nơi làm việc rồi quay lại Trang chính.
-        compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodesWithTag("commute-home-to-work").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("commute-home-to-work").performScrollTo().performClick()
+        // Bước 6: Bấm thẻ một chạm Nhà → Nơi làm rồi quay lại Trang chính.
+        compose.onNodeWithTag("home-overview-list")
+            .performScrollToNode(hasTestTag("commute-home-to-work"))
+        compose.onNodeWithTag("commute-home-to-work").performClick()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithContentDescription("Quay lại").fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithText("Nhà mẫu").fetchSemanticsNodes().isNotEmpty() &&
@@ -241,9 +240,9 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             }
         }
 
-        assertPlanCardAndDetailSheet(vm, acc01, "Xem chi tiết")
+        assertPlanCardAndDetailSheet(vm, acc01, "Đi thẳng")
         compose.runOnIdle { vm.closePlanDetail() }
-        assertPlanCardAndDetailSheet(vm, acc13, "1 lần chuyển tuyến")
+        assertPlanCardAndDetailSheet(vm, acc13, "1 lần chuyển")
     }
 
     private fun assertPlanCardAndDetailSheet(
@@ -261,10 +260,10 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         }
         compose.onNodeWithTag("route-search-list")
             .performScrollToNode(hasText(expectedTextSubstring, substring = true))
-        compose.onNodeWithTag("plan-card-detail-0").performClick()
+        compose.onNodeWithTag("plan-card-0").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Chi tiết phương án").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("plan-map-detail-screen").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Chi tiết phương án").assertIsDisplayed()
+        compose.onNodeWithTag("plan-detail-list").assertIsDisplayed()
     }
 }

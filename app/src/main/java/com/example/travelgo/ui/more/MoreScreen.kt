@@ -1,66 +1,424 @@
 package com.example.travelgo.ui.more
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Copyright
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.ActiveDataSource
 import com.example.travelgo.domain.DataUpdateFailureReason
+import com.example.travelgo.domain.ThemeMode
 import com.example.travelgo.domain.formatActiveDataSourceLabel
+import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchHeader
+import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val DATETIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
+
+fun ThemeMode.displayLabel(): String = when (this) {
+    ThemeMode.SYSTEM -> "Theo hệ thống"
+    ThemeMode.LIGHT -> "Sáng"
+    ThemeMode.DARK -> "Tối"
+}
 
 @Composable
 fun MoreScreen(
     onDataVersion: () -> Unit,
-    onFavorites: () -> Unit = {}
+    onFavorites: () -> Unit = {},
+    onSearchHistory: () -> Unit = {},
+    onFareGuide: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    datasetSummary: String = "129 tuyến, 4.343 trạm",
+    datasetVersion: String = "v1.0.0"
 ) {
     var information by remember { mutableStateOf<String?>(null) }
-    LazyColumn {
-        item { Text("Thêm", Modifier.padding(Spacing.md), style = MaterialTheme.typography.headlineSmall) }
-        item {
-            ListItem(
-                headlineContent = { Text("Địa điểm yêu thích") },
-                supportingContent = { Text("Quản lý Nhà, Nơi làm việc và nhãn tuỳ chỉnh") },
-                modifier = Modifier.clickable(onClick = onFavorites)
-            )
-            HorizontalDivider()
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        StitchHeader {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Cài đặt",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = null
+                        )
+                    }
+                }
+            }
         }
-        item {
-            ListItem(headlineContent = { Text("Giới thiệu TravelGo") },
-                modifier = Modifier.clickable {
-                    information = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
-                })
-            HorizontalDivider()
-        }
-        item {
-            ListItem(headlineContent = { Text("Nguồn dữ liệu") },
-                modifier = Modifier.clickable { information = "Bộ dữ liệu nền được đóng gói cùng ứng dụng. Chưa rõ ngày thu thập gốc." })
-            HorizontalDivider()
-        }
-        item {
-            ListItem(headlineContent = { Text("Phiên bản dữ liệu") }, modifier = Modifier.clickable(onClick = onDataVersion))
-            HorizontalDivider()
-        }
-        item {
-            ListItem(headlineContent = { Text("Ghi công OpenStreetMap") },
-                supportingContent = { Text("© OpenStreetMap contributors") },
-                modifier = Modifier.clickable { information = "© OpenStreetMap contributors · https://www.openstreetmap.org/copyright" })
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("settings-list"),
+            contentPadding = PaddingValues(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            item(key = "offline-data-card") {
+                StitchCard(
+                    onClick = onDataVersion,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings-data-version")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(imageVector = Icons.Outlined.Storage, contentDescription = null)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                        ) {
+                            Text(
+                                text = "Dữ liệu tuyến ngoại tuyến",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = datasetSummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = datasetVersion,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(
+                                    horizontal = Spacing.sm,
+                                    vertical = Spacing.xxs
+                                )
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item(key = "shortcuts-card") {
+                StitchCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = Icons.Outlined.Bookmark,
+                        iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        title = "Địa điểm yêu thích",
+                        subtitle = "Nhà, nơi làm và trạm đã lưu",
+                        onClick = onFavorites,
+                        modifier = Modifier.testTag("settings-favorites")
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsRow(
+                        icon = Icons.Outlined.History,
+                        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        title = "Lịch sử tìm đường",
+                        subtitle = "Xem lại các lộ trình đã tìm gần đây",
+                        onClick = onSearchHistory,
+                        modifier = Modifier.testTag("settings-search-history")
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsRow(
+                        icon = Icons.Outlined.ConfirmationNumber,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        title = "Giá vé & hướng dẫn đi buýt",
+                        subtitle = "Biểu giá và cách ước tính thời gian",
+                        onClick = onFareGuide,
+                        modifier = Modifier.testTag("settings-fare-guide")
+                    )
+                }
+            }
+
+            item(key = "preferences-and-info-card") {
+                StitchCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = Icons.Outlined.Contrast,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconTint = MaterialTheme.colorScheme.onSurface,
+                        title = "Giao diện",
+                        trailingValue = themeMode.displayLabel(),
+                        showChevron = false,
+                        onClick = { showThemeDialog = true },
+                        modifier = Modifier.testTag("settings-theme")
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsRow(
+                        icon = Icons.Outlined.Info,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Giới thiệu TravelGo",
+                        onClick = {
+                            information = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsRow(
+                        icon = Icons.Outlined.Storage,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Nguồn dữ liệu",
+                        onClick = {
+                            information = "Bộ dữ liệu nền được đóng gói cùng ứng dụng. Chưa rõ ngày thu thập gốc."
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsRow(
+                        icon = Icons.Outlined.Copyright,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Ghi công OpenStreetMap",
+                        subtitle = "© OpenStreetMap contributors",
+                        onClick = {
+                            information = "© OpenStreetMap contributors · https://www.openstreetmap.org/copyright"
+                        }
+                    )
+                }
+            }
+
+            item(key = "footer") {
+                Text(
+                    text = "TravelGo $datasetVersion - Dữ liệu bản đồ © OpenStreetMap contributors",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Spacing.xs)
+                )
+            }
         }
     }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Chọn giao diện") },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Spacing.minTouchTarget)
+                                .clickable {
+                                    onThemeModeChange(mode)
+                                    showThemeDialog = false
+                                }
+                                .padding(horizontal = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            RadioButton(
+                                selected = themeMode == mode,
+                                onClick = {
+                                    onThemeModeChange(mode)
+                                    showThemeDialog = false
+                                }
+                            )
+                            Text(
+                                text = mode.displayLabel(),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text("Đóng")
+                }
+            }
+        )
+    }
+
     information?.let { message ->
-        AlertDialog(onDismissRequest = { information = null }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { information = null }) { Text("Đóng") } })
+        AlertDialog(
+            onDismissRequest = { information = null },
+            shape = MaterialTheme.shapes.extraLarge,
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { information = null }) {
+                    Text("Đóng")
+                }
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    iconContainer: Color,
+    iconTint: Color,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailingValue: String? = null,
+    showChevron: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = Spacing.minTouchTarget)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = iconContainer,
+            contentColor = iconTint
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (trailingValue != null) {
+            Text(
+                text = trailingValue,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 fun DataVersionScreen(
     state: DataVersionUiState,
@@ -88,174 +446,173 @@ fun DataVersionScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Phiên bản dữ liệu") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại")
-                    }
-                }
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         val isChecking = (state as? DataVersionUiState.Success)?.updateStatus is UpdateCheckStatus.Checking
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (isChecking) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(Spacing.xxs))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Đang kiểm tra cập nhật dữ liệu...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = onCancelUpdateCheck) {
-                        Text("Huỷ")
-                    }
-                }
-            }
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+            StitchSubHeader(
+                title = "Phiên bản dữ liệu",
+                onBack = onBack
+            )
+
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 when (state) {
                     DataVersionUiState.Loading -> item {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().height(Spacing.xxs))
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(Spacing.xxs)
+                        )
                     }
                     DataVersionUiState.Empty -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text("Chưa có dữ liệu nền", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Quay lại mục Thêm và mở lại Phiên bản dữ liệu để tải lại.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        StitchCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Text("Chưa có dữ liệu nền", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Quay lại mục Cài đặt và mở lại Phiên bản dữ liệu để tải lại.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                     DataVersionUiState.Error -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text("Không đọc được bộ dữ liệu nền", style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = onRetry) { Text("Thử lại") }
+                        StitchCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Text(
+                                    "Không đọc được bộ dữ liệu nền",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                TextButton(onClick = onRetry) { Text("Thử lại") }
+                            }
                         }
                     }
                     is DataVersionUiState.Success -> {
                         val manifest = state.manifest
                         val numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
 
-                        item {
-                            Card(
-                                shape = MaterialTheme.shapes.large,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                )
-                            ) {
-                                val itemColors = ListItemDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                )
-                                Column(
-                                    Modifier.padding(vertical = Spacing.xs),
-                                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                        if (isChecking) {
+                            item(key = "checking-card") {
+                                StitchCard(
+                                    selected = true,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    ListItem(
-                                        headlineContent = {
-                                            Text(
-                                                "Phiên bản ${manifest.version}",
-                                                style = MaterialTheme.typography.titleMedium
-                                            )
-                                        },
-                                        supportingContent = {
-                                            Text(
-                                                formatActiveDataSourceLabel(state.source),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        },
-                                        colors = itemColors
-                                    )
                                     Column(
-                                        Modifier.padding(horizontal = Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(Spacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
-                                        Text(
-                                            "Ngày phát hành ${manifest.releasedAt}",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            "Kích thước ${numbers.format(manifest.sizeBytes)} byte",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        state.shortSha256?.let { shortHash ->
-                                            val hashLabel = if (state.source is ActiveDataSource.Remote) {
-                                                "Mã kiểm tra gói (SHA-256) $shortHash"
-                                            } else {
-                                                "Mã kiểm tra bộ tệp (SHA-256) $shortHash"
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Refresh,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "Đang kiểm tra...",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
                                             }
-                                            Text(
-                                                hashLabel,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            FilledTonalButton(
+                                                onClick = onCancelUpdateCheck,
+                                                shape = CircleShape,
+                                                modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+                                            ) {
+                                                Text("Huỷ")
+                                            }
                                         }
-                                        Text(
-                                            manifest.collectedAt?.takeUnless { it.isBlank() }
-                                                ?: "Chưa rõ ngày thu thập gốc",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(Spacing.xxs)
                                         )
-                                        HorizontalDivider(Modifier.padding(vertical = Spacing.xxs))
-                                        Text(
-                                            "${numbers.format(manifest.counts.routes)} Tuyến",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            "${numbers.format(manifest.counts.directions)} Chiều tuyến",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            "${numbers.format(manifest.counts.stops)} Trạm",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            "${numbers.format(manifest.counts.stopVisits)} Lượt trạm",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Spacer(Modifier.height(Spacing.xs))
                                     }
                                 }
                             }
                         }
 
                         if (state.updateStatus is UpdateCheckStatus.Error) {
-                            item {
+                            item(key = "error-card") {
                                 Card(
-                                    shape = MaterialTheme.shapes.medium,
+                                    shape = MaterialTheme.shapes.large,
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.errorContainer,
                                         contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                    )
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                                 ) {
                                     Column(
-                                        Modifier.fillMaxWidth().padding(Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(Spacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                                     ) {
-                                        Text(
-                                            text = updateFailureMessage(state.updateStatus.reason),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        TextButton(
-                                            onClick = onCheckForUpdates,
-                                            colors = ButtonDefaults.textButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
                                             )
+                                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                                                Text(
+                                                    text = "Cập nhật thất bại",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                                Text(
+                                                    text = "Giữ nguyên bản v${manifest.version}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                                Text(
+                                                    text = updateFailureMessage(state.updateStatus.reason),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            }
+                                        }
+                                        Button(
+                                            onClick = onCheckForUpdates,
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.error,
+                                                contentColor = MaterialTheme.colorScheme.onError
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = Spacing.minTouchTarget)
                                         ) {
                                             Text("Thử lại")
                                         }
@@ -264,24 +621,151 @@ fun DataVersionScreen(
                             }
                         }
 
-                        item {
+                        item(key = "version-summary-card") {
+                            StitchCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Spacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Phiên bản ${manifest.version}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        ) {
+                                            Text(
+                                                text = formatActiveDataSourceLabel(state.source),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(
+                                                    horizontal = Spacing.sm,
+                                                    vertical = Spacing.xxs
+                                                )
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                        ) {
+                                            Text(
+                                                text = numbers.format(manifest.counts.routes),
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = "Tuyến xe",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(44.dp)
+                                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                        ) {
+                                            Text(
+                                                text = numbers.format(manifest.counts.stops),
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = "Trạm dừng",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${numbers.format(manifest.counts.directions)} Chiều tuyến · ${numbers.format(manifest.counts.stopVisits)} Lượt trạm",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "metadata-card") {
+                            StitchCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    MetadataRow("Phát hành", formatReleasedAt(manifest.releasedAt))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    MetadataRow("Dung lượng", formatMegabytes(manifest.sizeBytes))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    MetadataRow(
+                                        "Kiểm tra gần nhất",
+                                        formatLastChecked(state.lastCheckedAtEpochMillis)
+                                    )
+                                    state.shortSha256?.let { shortHash ->
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        val hashLabel = if (state.source is ActiveDataSource.Remote) {
+                                            "Mã kiểm tra gói (SHA-256)"
+                                        } else {
+                                            "Mã kiểm tra bộ tệp (SHA-256)"
+                                        }
+                                        MetadataRow(hashLabel, shortHash)
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    MetadataRow(
+                                        "Thu thập gốc",
+                                        manifest.collectedAt?.takeUnless { it.isBlank() }
+                                            ?: "Chưa rõ ngày thu thập gốc"
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "check-update-button") {
                             Button(
                                 onClick = onCheckForUpdates,
                                 enabled = !isChecking,
+                                shape = CircleShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = Spacing.minTouchTarget)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = Spacing.xs)
+                                )
                                 Text("Kiểm tra cập nhật")
                             }
                         }
                     }
                 }
-                item {
+
+                item(key = "osm-footer") {
                     Text(
-                        "© OpenStreetMap contributors",
+                        text = "© OpenStreetMap contributors",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -289,19 +773,64 @@ fun DataVersionScreen(
     }
 }
 
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = Spacing.sm)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+private fun formatReleasedAt(raw: String): String {
+    return try {
+        val instant = Instant.parse(raw)
+        DATE_FORMATTER.format(instant.atZone(ZoneId.systemDefault()).toLocalDate())
+    } catch (_: Exception) {
+        raw.take(10)
+    }
+}
+
+private fun formatMegabytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return "%.2f MB".format(Locale.ROOT, mb).replace('.', ',')
+}
+
+private fun formatLastChecked(epochMillis: Long?): String {
+    if (epochMillis == null) return "Chưa kiểm tra"
+    val instant = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+    return DATETIME_FORMATTER.format(instant)
+}
+
 private fun updateFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {
     DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
-        "Không thể kiểm tra cập nhật do mất mạng hoặc quá thời gian chờ. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Không thể kiểm tra cập nhật do mất mạng hoặc quá thời gian chờ."
     DataUpdateFailureReason.INVALID_METADATA ->
-        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
     DataUpdateFailureReason.DOWNLOAD_FAILED ->
-        "Không tải được gói dữ liệu mới. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Không tải được gói dữ liệu mới."
     DataUpdateFailureReason.CHECKSUM_MISMATCH ->
-        "Mã kiểm tra SHA-256 không khớp. Đã từ chối gói mới và giữ nguyên bản dữ liệu hiện tại."
+        "Mã kiểm tra SHA-256 không khớp. Đã từ chối gói mới."
     DataUpdateFailureReason.EXTRACT_FAILED ->
-        "Gói nén dữ liệu bị lỗi khi giải nén. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Gói nén dữ liệu bị lỗi khi giải nén."
     DataUpdateFailureReason.VALIDATION_FAILED ->
-        "Gói dữ liệu mới thiếu tệp hoặc không hợp lệ. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Gói dữ liệu mới thiếu tệp hoặc không hợp lệ."
     DataUpdateFailureReason.ACTIVATION_FAILED ->
-        "Không thể chuyển sang bản dữ liệu mới. Đang giữ nguyên bản dữ liệu hiện tại."
+        "Không thể chuyển sang bản dữ liệu mới."
 }

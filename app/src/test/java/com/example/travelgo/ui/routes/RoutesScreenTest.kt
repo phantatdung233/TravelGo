@@ -22,34 +22,43 @@ class RoutesLargeFontTest : RoutesChecks()
 abstract class RoutesChecks {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun filtersActualBaselineClearsAndOpensDetail() {
+    @Test fun filtersActualBaselineByCategorySearchClearsAndOpensDetail() {
         compose.setContent { TravelGoTheme { MainScaffold() } }
         compose.onNode(
             hasText("Tuyến") and hasClickAction() and
                 SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         ).performClick()
         compose.waitUntil(30000) { compose.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
-        val search = compose.onNode(hasSetTextAction())
-        compose.onNodeWithText("01").assertIsDisplayed()
+        val search = compose.onNodeWithTag("routes-search-input")
+
+        compose.onNodeWithText("Tuyến 01").assertIsDisplayed()
         search.performTextReplacement("60")
-        compose.onNodeWithText("60-1").assertIsDisplayed()
-        compose.onNodeWithText("01").assertDoesNotExist()
+        compose.onNodeWithText("Tuyến 60-1").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến 01").assertDoesNotExist()
+
         search.performTextReplacement("ben thanh")
-        compose.onNodeWithText("01").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến 01").assertIsDisplayed()
+
         search.performTextReplacement("zzzzzz")
-        compose.onNodeWithText("Không tìm thấy tuyến — thử số khác").assertIsDisplayed()
-        compose.onNodeWithText("Xóa từ khóa").performClick()
-        search.performTextReplacement("x")
-        compose.onNodeWithText("01").assertIsDisplayed()
-        search.performTextReplacement("62-4")
-        compose.onNode(hasText("62-4") and hasAnyAncestor(hasTestTag("routes-list"))).assertIsDisplayed()
-        search.performTextReplacement("DL01")
-        compose.onNodeWithText("Tuyến đặc biệt — không tham gia tìm đường").assertIsDisplayed()
+        compose.onNodeWithText("Không có tuyến phù hợp").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Xoá bộ lọc").performScrollTo().performClick()
+
+        // Lọc theo danh mục Đặc biệt & VinBus trên dữ liệu thật
+        compose.onNodeWithTag("routes-filter-special").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến DL01"))
+        compose.onNodeWithText("Tuyến DL01").assertIsDisplayed()
+
+        compose.onNodeWithTag("routes-filter-vinbus").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến D4"))
+        compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
+
+        compose.onNodeWithTag("routes-filter-all").performScrollTo().performClick()
         search.performTextReplacement("water   bus")
-        compose.onNodeWithText("Water Bus 01").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến Water Bus 01").assertIsDisplayed()
+
         search.performTextReplacement("D2")
-        compose.onNode(hasText("D2") and hasAnyAncestor(hasTestTag("routes-list"))).performClick()
-        compose.waitUntil(30000) { compose.onAllNodesWithText("Tuyến D2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Tuyến D2").performClick()
+        compose.waitUntil(30000) { compose.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Tuyến D2").assertIsDisplayed()
     }
 }
