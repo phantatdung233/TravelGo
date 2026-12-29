@@ -136,8 +136,7 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.example.tra
 - Khung tham chiếu: điện thoại dọc (Compact Portrait `360 × 800 dp`), một `Activity` duy nhất bật `enableEdgeToEdge()`.
 - Lưới khoảng cách (`Spacing.kt`): `xxs = 4.dp`, `xs = 8.dp`, `sm = 12.dp`, `md = 16.dp`, `lg = 24.dp`, `xl = 32.dp`, `minTouchTarget = 48.dp`.
 - Khung điều hướng (`MainScaffold`):
-  - `NavigationBar` cố định dưới đáy gồm 4 tab theo thứ tự `Trang chính` · `Bản đồ` · `Tuyến` · `Cài đặt`.
-  - Thanh `NavigationBar` hiển thị ở 4 tab chính và màn `Chi tiết tuyến`; tự ẩn ở các màn con chuyên sâu (`Tìm đường`, `Xem bản đồ phương án`, `Chọn điểm trên bản đồ`, `Địa điểm yêu thích`, `Phiên bản dữ liệu`, `Lịch sử tìm đường`, `Giá vé & hướng dẫn đi buýt`, `Chi tiết trạm`).
+  - `NavigationBar` cố định dưới đáy gồm 4 tab theo thứ tự `Trang chính` · `Bản đồ` · `Tuyến` · `Cài đặt` và hiển thị xuyên suốt trên mọi màn hình (kể cả các màn con như `Tìm đường`, `Địa điểm yêu thích`, `Phiên bản dữ liệu`, `Chi tiết tuyến`, `Chi tiết trạm`).
 - Tối đa 1 Primary CTA: mỗi màn hình hoặc bottom sheet chỉ đặt tối đa 1 nút `Button` (filled, bo tròn `CircleShape`) cho hành động chính.
 
 ## Elevation & Depth

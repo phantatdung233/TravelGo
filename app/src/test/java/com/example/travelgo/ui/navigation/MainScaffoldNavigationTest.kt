@@ -153,31 +153,35 @@ abstract class MainScaffoldNavigationChecks {
     }
 
     @Test
-    fun hidesBottomBarOnDeepSubScreensAndKeepsItOnRouteDetail() {
+    fun keepsBottomBarVisibleAcrossSubScreensAndAllowsTabSwitch() {
         composeRule.setContent {
             TravelGoTheme {
                 MainScaffold()
             }
         }
 
-        // Mở Chi tiết tuyến từ tab Tuyến: vẫn giữ NavigationBar với tab Tuyến đang chọn
+        // Mở Chi tiết tuyến từ tab Tuyến: giữ NavigationBar với tab Tuyến đang chọn
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("Tuyến 01").performClick()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNode(navTab("Tuyến")).assertExists().assertIsSelected()
+        composeRule.onNode(navTab("Tuyến")).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithContentDescription("Quay lại").performClick()
 
-        // Mở Địa điểm yêu thích từ tab Cài đặt: ẩn NavigationBar trên màn con chuyên sâu
+        // Mở Địa điểm yêu thích từ tab Cài đặt: vẫn giữ NavigationBar ở màn con
         composeRule.onNode(navTab("Cài đặt")).performClick()
         composeRule.onNode(navTab("Cài đặt")).assertIsSelected()
         composeRule.onNodeWithTag("settings-favorites").performClick()
         composeRule.waitUntil(10000) {
             composeRule.onAllNodesWithText("Cố định").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNode(navTab("Cài đặt")).assertDoesNotExist()
-        composeRule.onNodeWithText("Chưa có địa điểm").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Quay lại").performClick()
         composeRule.onNode(navTab("Cài đặt")).assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("favorites-list").performScrollToNode(hasText("Chưa có địa điểm"))
+        composeRule.onNodeWithText("Chưa có địa điểm").assertIsDisplayed()
+
+        // Chạm tab Trang chính trực tiếp từ màn con quay về Trang chính
+        composeRule.onNode(navTab("Trang chính")).performClick()
+        composeRule.onNode(navTab("Trang chính")).assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
     }
 }

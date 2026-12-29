@@ -35,6 +35,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,10 +135,13 @@ fun MainScaffold(
     val currentRoute = navBackStackEntry?.destination?.route
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableStateOf(initialDestination) }
+    var tabSwitchSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val isOnMainTabs = currentRoute == null || currentRoute == MAIN_TABS_ROUTE
-    val selectedTab = when {
-        currentRoute == "route/{routeId}" -> TopLevelDestination.ROUTES
+    val selectedTab = when (currentRoute) {
+        "route/{routeId}" -> TopLevelDestination.ROUTES
+        "station/{stationId}" -> TopLevelDestination.MAP
+        "data-version", "search-history", "fare-guide" -> TopLevelDestination.MORE
         else -> activeTab
     }
 
@@ -159,31 +163,29 @@ fun MainScaffold(
         controller.isAppearanceLightNavigationBars = lightNavBars
     }
 
-    val showBottomBar = isOnMainTabs || currentRoute == "route/{routeId}"
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showBottomBar) {
-                StitchBottomBar(
-                    selectedDestination = selectedTab,
-                    onSelectDestination = { destination ->
-                        activeTab = destination
-                        if (!isOnMainTabs) {
-                            navController.popBackStack(MAIN_TABS_ROUTE, inclusive = false)
-                        }
+            StitchBottomBar(
+                selectedDestination = selectedTab,
+                onSelectDestination = { destination ->
+                    activeTab = destination
+                    tabSwitchSignal++
+                    if (!isOnMainTabs) {
+                        navController.popBackStack(MAIN_TABS_ROUTE, inclusive = false)
                     }
-                )
-            }
+                }
+            )
         }
     ) { innerPadding ->
         TravelGoNavHost(
             navController = navController,
             currentRoute = currentRoute,
             activeTab = activeTab,
+            tabSwitchSignal = tabSwitchSignal,
             onSelectTab = { destination ->
                 activeTab = destination
                 if (navController.currentDestination?.route != MAIN_TABS_ROUTE) {
@@ -307,6 +309,7 @@ fun TravelGoNavHost(
     modifier: Modifier = Modifier,
     currentRoute: String? = null,
     activeTab: TopLevelDestination = TopLevelDestination.HOME,
+    tabSwitchSignal: Int = 0,
     onSelectTab: (TopLevelDestination) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -392,6 +395,16 @@ fun TravelGoNavHost(
     var showAddFavoriteAddressSearch by rememberSaveable { mutableStateOf(false) }
     var showAddFavoriteMapPin by rememberSaveable { mutableStateOf(false) }
     var addFavoritePresetLabel by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(tabSwitchSignal) {
+        if (tabSwitchSignal > 0) {
+            showAddFavoriteMapPin = false
+            showAddFavoritePicker = false
+            showAddFavoriteAddressSearch = false
+            showHomePlaceSearch = false
+            addFavoritePresetLabel = null
+        }
+    }
 
     fun navigateToRouteSearch(
         dest: Stop? = null,
