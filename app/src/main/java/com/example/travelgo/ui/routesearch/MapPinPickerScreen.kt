@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.LocationOn
@@ -37,6 +36,7 @@ import com.example.travelgo.domain.PlacePoint
 import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.components.MapMode
+import com.example.travelgo.ui.components.StitchSheetTopShape
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.Spacing
 import java.util.Locale
@@ -141,7 +141,7 @@ fun MapPinPickerScreen(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = StitchSheetTopShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {

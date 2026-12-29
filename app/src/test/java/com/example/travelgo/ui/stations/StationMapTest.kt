@@ -44,14 +44,17 @@ abstract class StationChecks {
     @get:Rule val compose = createComposeRule()
 
     @Test fun focusedStopSheetPermissionSearchExpandAndDirections() {
-        val index = runBlocking {
-            StationIndex(AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline())
+        val baseline = runBlocking {
+            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
         }
+        val index = StationIndex(baseline)
+        val searchIdx = SearchIndex.from(data = baseline)
         val stop = index.stops.getValue(35)
         var map by mutableStateOf(MapUiState())
-        var stations by mutableStateOf(StationsState(index, 500))
+        var stations by mutableStateOf(StationsState(index = index, radius = 500, searchIndex = searchIdx))
         var openedRoute = -1
         var routeSearchStop: Stop? = null
+        var searchedAddress = ""
 
         compose.setContent {
             TravelGoTheme {
@@ -66,7 +69,8 @@ abstract class StationChecks {
                     onRetry = {},
                     onSelectStop = { stations = stations.copy(selectedStopId = it) },
                     onRoute = { openedRoute = it },
-                    onOpenRouteSearch = { routeSearchStop = it }
+                    onOpenRouteSearch = { routeSearchStop = it },
+                    onFindAddress = { searchedAddress = it }
                 )
             }
         }
@@ -95,9 +99,14 @@ abstract class StationChecks {
         assertNotNull(routeSearchStop)
         assertEquals(stop.id, routeSearchStop!!.id)
 
-        // Tìm trạm từ thanh tìm kiếm nổi phía trên
-        compose.onNodeWithTag("map-search-input").performTextReplacement("ben xe buyt sai gon")
+        // Tìm trạm, tuyến và địa chỉ từ thanh tìm kiếm nổi phía trên
+        compose.onNodeWithTag("map-search-input").performTextReplacement("60")
         compose.onNodeWithTag("map-search-results").assertExists()
+        compose.onNodeWithText("Tuyến").assertExists()
+        compose.onNodeWithTag("map-search-results")
+            .performScrollToNode(hasTestTag("map-search-find-address"))
+        compose.onNodeWithTag("map-search-find-address").performClick()
+        assertEquals("60", searchedAddress)
 
         // Mất mạng: hiển thị nhãn Offline
         compose.runOnIdle {

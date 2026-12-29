@@ -713,7 +713,7 @@ private fun RouteStatusCard(
                     }
                 }
                 if (primaryActionLabel != null && onPrimaryAction != null) {
-                    Button(
+                    FilledTonalButton(
                         onClick = onPrimaryAction,
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = Spacing.minTouchTarget)

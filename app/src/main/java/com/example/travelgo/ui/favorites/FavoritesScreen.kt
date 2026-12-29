@@ -497,32 +497,13 @@ private fun PinnedSlotRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                DropdownMenu(
+                FavoriteActionsMenu(
                     expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Sửa tên hoặc nhãn") },
-                        onClick = {
-                            menuExpanded = false
-                            onEdit(place)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Chuyển nhóm") },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveGroup(place)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Xoá", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete(place)
-                        }
-                    )
-                }
+                    onDismiss = { menuExpanded = false },
+                    onEdit = { onEdit(place) },
+                    onMoveGroup = { onMoveGroup(place) },
+                    onDelete = { onDelete(place) }
+                )
             }
         }
     }
@@ -589,38 +570,55 @@ private fun FavoritePlaceRow(
                     contentDescription = "Tuỳ chọn cho ${place.name}"
                 )
             }
-            DropdownMenu(
+            FavoriteActionsMenu(
                 expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Sửa tên hoặc nhãn") },
-                    onClick = {
-                        menuExpanded = false
-                        onEdit()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Chuyển nhóm") },
-                    onClick = {
-                        menuExpanded = false
-                        onMoveGroup()
-                    }
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Xoá",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    }
-                )
-            }
+                onDismiss = { menuExpanded = false },
+                onEdit = onEdit,
+                onMoveGroup = onMoveGroup,
+                onDelete = onDelete
+            )
         }
+    }
+}
+
+@Composable
+private fun FavoriteActionsMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onMoveGroup: () -> Unit,
+    onDelete: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss
+    ) {
+        DropdownMenuItem(
+            text = { Text("Sửa tên hoặc nhãn") },
+            onClick = {
+                onDismiss()
+                onEdit()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("Chuyển nhóm") },
+            onClick = {
+                onDismiss()
+                onMoveGroup()
+            }
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Xoá",
+                    color = MaterialTheme.colorScheme.error
+                )
+            },
+            onClick = {
+                onDismiss()
+                onDelete()
+            }
+        )
     }
 }
 

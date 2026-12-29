@@ -5,11 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.RouteFilter
-import com.example.travelgo.domain.isSubsidized
-import com.example.travelgo.domain.isVinBus
+import com.example.travelgo.domain.matchesFilter
 import com.example.travelgo.domain.matchesWordPrefix
 import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.OperatingHours
+import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.naturalCompare
 import com.example.travelgo.domain.normalizeQuery
@@ -26,8 +26,6 @@ data class RouteRow(
     val special: Boolean,
     val fare: FareStatus = FareStatus.FareMissing,
     val operatingHours: OperatingHours = OperatingHours.RawText(""),
-    val subsidized: Boolean = false,
-    val vinBus: Boolean = false,
     val saved: Boolean = false
 ) {
     private val code = normalizeQuery(number)
@@ -36,14 +34,6 @@ data class RouteRow(
 
     fun matches(query: String) = code.startsWith(query) ||
         matchesWordPrefix(normalizedName, query) || matchesWordPrefix(normalizedEndpoints, query)
-
-    fun matchesFilter(filter: RouteFilter): Boolean = when (filter) {
-        RouteFilter.ALL -> true
-        RouteFilter.SAVED -> saved
-        RouteFilter.SUBSIDIZED -> subsidized
-        RouteFilter.VINBUS -> vinBus
-        RouteFilter.SPECIAL -> special
-    }
 }
 
 data class RoutesUiState(
@@ -62,7 +52,7 @@ class RoutesViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(RoutesUiState())
     val state = mutableState.asStateFlow()
-    private var all = emptyList<RouteRow>()
+    private var entries = emptyList<Pair<Route, RouteRow>>()
     private var savedIds = emptySet<Int>()
 
     init {
@@ -76,7 +66,7 @@ class RoutesViewModel(
             try {
                 repo.observeSavedRouteIds().collect { ids ->
                     savedIds = ids
-                    all = all.map { it.copy(saved = it.id in ids) }
+                    entries = entries.map { (route, row) -> route to row.copy(saved = route.id in ids) }
                     val current = mutableState.value
                     mutableState.value = current.copy(
                         savedRouteIds = ids,
@@ -102,13 +92,13 @@ class RoutesViewModel(
                 val data = repository.loadBaseline()
                 val stops = data.stops.associateBy { it.id }
                 val directions = data.directions.associateBy { it.id }
-                all = data.routes.map { route ->
+                entries = data.routes.map { route ->
                     val visits = directions[route.directionIds.firstOrNull()]?.visits.orEmpty()
                     val ends = listOfNotNull(
                         stops[visits.firstOrNull()?.stopId]?.name,
                         stops[visits.lastOrNull()?.stopId]?.name
                     ).joinToString(" → ")
-                    RouteRow(
+                    route to RouteRow(
                         id = route.id,
                         number = route.routeNo,
                         name = route.name,
@@ -116,17 +106,15 @@ class RoutesViewModel(
                         special = route.group == RouteGroup.SPECIAL,
                         fare = route.fare,
                         operatingHours = route.operatingHours,
-                        subsidized = route.isSubsidized(),
-                        vinBus = route.isVinBus(),
                         saved = route.id in savedIds
                     )
-                }.sortedWith { a, b -> naturalCompare(a.number, b.number) }
+                }.sortedWith { a, b -> naturalCompare(a.second.number, b.second.number) }
                 val current = mutableState.value
                 mutableState.value = current.copy(
                     rows = filteredRows(current.query, current.filter),
                     loading = false,
                     error = false,
-                    totalCount = all.size,
+                    totalCount = entries.size,
                     savedRouteIds = savedIds
                 )
             } catch (e: CancellationException) {
@@ -175,7 +163,9 @@ class RoutesViewModel(
     }
 
     private fun filteredRows(input: String, filter: RouteFilter): List<RouteRow> {
-        val byCategory = all.filter { it.matchesFilter(filter) }
+        val byCategory = entries
+            .filter { (route, _) -> route.matchesFilter(filter, savedIds) }
+            .map { it.second }
         val key = normalizeQuery(input)
         return if (key.length < 2) byCategory else byCategory.filter { it.matches(key) }
     }

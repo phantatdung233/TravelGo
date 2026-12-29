@@ -33,7 +33,8 @@ data class StationsState(
     val radius: Int? = null,
     val failed: Boolean = false,
     val saveFailed: Boolean = false,
-    val selectedStopId: Int? = null
+    val selectedStopId: Int? = null,
+    val searchIndex: SearchIndex? = null
 ) {
     fun resolveFocusedStop(center: LatLng?): NearbyStop? {
         val currentIndex = index ?: return null
@@ -60,8 +61,10 @@ class StationsViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val radius = readRadius(store.data)
                 val data = getApplication<TravelGoApplication>().dataRepository.loadBaseline()
-                val index = withContext(Dispatchers.Default) { StationIndex(data) }
-                mutableState.value = StationsState(index, radius)
+                val (index, searchIdx) = withContext(Dispatchers.Default) {
+                    StationIndex(data) to SearchIndex.from(data = data)
+                }
+                mutableState.value = StationsState(index = index, radius = radius, searchIndex = searchIdx)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

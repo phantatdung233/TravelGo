@@ -45,6 +45,7 @@ fun MapRoute(
     onStation: (Int) -> Unit = {},
     onRoute: (Int) -> Unit = {},
     onOpenRouteSearch: ((Stop?) -> Unit)? = null,
+    onFindAddress: ((String) -> Unit)? = null,
     onSaveStop: ((Stop) -> Unit)? = null,
     onSavePoint: ((LatLng) -> Unit)? = null
 ) {
@@ -176,6 +177,7 @@ fun MapRoute(
         onStation = onStation,
         onRoute = onRoute,
         onOpenRouteSearch = onOpenRouteSearch,
+        onFindAddress = onFindAddress,
         state = state,
         onTap = model::selectPoint,
         onRequestPermission = {

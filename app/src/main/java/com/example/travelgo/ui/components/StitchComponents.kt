@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,13 @@ private val StitchHeaderShape = RoundedCornerShape(
     topEnd = 0.dp,
     bottomStart = 28.dp,
     bottomEnd = 28.dp
+)
+
+val StitchSheetTopShape = RoundedCornerShape(
+    topStart = 28.dp,
+    topEnd = 28.dp,
+    bottomStart = 0.dp,
+    bottomEnd = 0.dp
 )
 
 @Composable
@@ -408,10 +416,10 @@ fun StitchErrorBanner(
                     )
                 }
             }
-            Button(
+            FilledTonalButton(
                 onClick = onAction,
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
+                colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ),

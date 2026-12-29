@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.LocationPermissionState
+import com.example.travelgo.domain.SearchIndex
 import com.example.travelgo.domain.StationRoute
 import com.example.travelgo.domain.formatFareCompact
 import com.example.travelgo.domain.formatHeadwayPerTrip
@@ -58,6 +62,7 @@ import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.nearbyStops
+import com.example.travelgo.domain.normalizeQuery
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
@@ -65,6 +70,7 @@ import com.example.travelgo.ui.components.StitchPillSearchField
 import com.example.travelgo.ui.map.MapScreen
 import com.example.travelgo.ui.map.MapUiState
 import com.example.travelgo.ui.theme.Spacing
+import androidx.compose.material.icons.outlined.Search
 import kotlin.math.roundToInt
 
 private const val MAP_VISIBLE_STOPS_RADIUS_METERS = 1_500
@@ -84,6 +90,7 @@ fun StationMap(
     onSelectStop: (Int?) -> Unit = {},
     onRoute: (Int) -> Unit = {},
     onOpenRouteSearch: ((Stop?) -> Unit)? = null,
+    onFindAddress: ((String) -> Unit)? = null,
     onRequestPermission: (() -> Unit)? = null,
     onSaveStop: ((Stop) -> Unit)? = null,
     onSavePoint: ((LatLng) -> Unit)? = null
@@ -91,8 +98,14 @@ fun StationMap(
     val index = data.index
     var query by rememberSaveable { mutableStateOf("") }
     var expandedRoutes by rememberSaveable(data.selectedStopId) { mutableStateOf(false) }
-    val searchResults = remember(index, query) { index?.search(query) }
-    val searching = searchResults != null
+    val normalizedQuery = remember(query) { normalizeQuery(query) }
+    val searching = normalizedQuery.length >= SearchIndex.MIN_QUERY_LENGTH
+    val searchResults = remember(index, query, searching) {
+        if (searching) index?.search(query).orEmpty() else null
+    }
+    val routeResults = remember(data.searchIndex, query, searching) {
+        if (searching) data.searchIndex?.search(query)?.routes.orEmpty() else emptyList()
+    }
 
     val location = state.myLocation.takeIf { state.permission == LocationPermissionState.Granted }
     val focusedStop = remember(data, location) { data.resolveFocusedStop(location) }
@@ -283,84 +296,7 @@ fun StationMap(
                         mapStops.getOrNull(idx)?.let { onSelectStop(it.id) }
                     },
                     topOverlay = {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            StitchPillSearchField(
-                                value = query,
-                                onValueChange = { query = it },
-                                placeholder = "Tìm trạm, tuyến...",
-                                inputTag = "map-search-input",
-                                clearTag = "map-search-clear",
-                                clearContentDescription = "Xóa tìm trạm",
-                                trailingContent = if (onOpenRouteSearch != null && query.isEmpty()) {
-                                    {
-                                        IconButton(
-                                            onClick = { onOpenRouteSearch(focusedStop?.stop) },
-                                            modifier = Modifier.testTag("map-directions-shortcut")
-                                        ) {
-                                            Surface(
-                                                modifier = Modifier.size(36.dp),
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Directions,
-                                                        contentDescription = "Tìm đường",
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else null
-                            )
-                            if (searchResults != null) {
-                                StitchCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                        .testTag("map-search-results")
-                                ) {
-                                    if (searchResults.isEmpty()) {
-                                        Text(
-                                            text = "Không tìm thấy trạm.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(Spacing.md)
-                                        )
-                                    } else {
-                                        LazyColumn {
-                                            items(searchResults.take(20), key = { it.id }) { stop ->
-                                                ListItem(
-                                                    headlineContent = {
-                                                        Text(stop.name, style = MaterialTheme.typography.titleMedium)
-                                                    },
-                                                    supportingContent = if (stop.address.isNotBlank()) {
-                                                        { Text(stop.address, style = MaterialTheme.typography.bodyMedium) }
-                                                    } else null,
-                                                    trailingContent = if (onSaveStop != null) {
-                                                        {
-                                                            IconButton(onClick = { onSaveStop(stop) }) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.BookmarkAdd,
-                                                                    contentDescription = "Lưu ${stop.name}"
-                                                                )
-                                                            }
-                                                        }
-                                                    } else null,
-                                                    modifier = Modifier.clickable {
-                                                        onSelectStop(stop.id)
-                                                        query = ""
-                                                    }
-                                                )
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(60.dp))
                     }
                 )
 
@@ -380,6 +316,176 @@ fun StationMap(
                             modifier = Modifier.padding(end = Spacing.xs)
                         )
                         Text("Lưu điểm đã chọn")
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            StitchPillSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Tìm trạm, tuyến, địa chỉ...",
+                inputTag = "map-search-input",
+                clearTag = "map-search-clear",
+                clearContentDescription = "Xóa tìm trạm",
+                trailingContent = if (onOpenRouteSearch != null && query.isEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { onOpenRouteSearch(focusedStop?.stop) },
+                            modifier = Modifier.testTag("map-directions-shortcut")
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(36.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Directions,
+                                        contentDescription = "Tìm đường",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else null
+            )
+            if (searching) {
+                val stopsFound = searchResults.orEmpty()
+                StitchCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                ) {
+                    LazyColumn(modifier = Modifier.testTag("map-search-results")) {
+                        if (routeResults.isNotEmpty()) {
+                            item(key = "map-routes-header") {
+                                Text(
+                                    text = "Tuyến",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = Spacing.md,
+                                        end = Spacing.md,
+                                        top = Spacing.sm,
+                                        bottom = Spacing.xxs
+                                    )
+                                )
+                            }
+                            items(routeResults.take(5), key = { "route-${it.routeId}" }) { route ->
+                                ListItem(
+                                    leadingContent = {
+                                        RouteBadgePill(
+                                            label = "Tuyến ${route.routeNo}",
+                                            useTertiary = route.special,
+                                            showBusIcon = false
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = route.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .clickable {
+                                            query = ""
+                                            onRoute(route.routeId)
+                                        }
+                                        .testTag("map-search-route-${route.routeId}")
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                        if (stopsFound.isNotEmpty()) {
+                            item(key = "map-stops-header") {
+                                Text(
+                                    text = "Trạm",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = Spacing.md,
+                                        end = Spacing.md,
+                                        top = Spacing.sm,
+                                        bottom = Spacing.xxs
+                                    )
+                                )
+                            }
+                            items(stopsFound.take(15), key = { "stop-${it.id}" }) { stop ->
+                                ListItem(
+                                    headlineContent = {
+                                        Text(stop.name, style = MaterialTheme.typography.titleMedium)
+                                    },
+                                    supportingContent = if (stop.address.isNotBlank()) {
+                                        { Text(stop.address, style = MaterialTheme.typography.bodyMedium) }
+                                    } else null,
+                                    trailingContent = if (onSaveStop != null) {
+                                        {
+                                            IconButton(onClick = { onSaveStop(stop) }) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.BookmarkAdd,
+                                                    contentDescription = "Lưu ${stop.name}"
+                                                )
+                                            }
+                                        }
+                                    } else null,
+                                    modifier = Modifier.clickable {
+                                        onSelectStop(stop.id)
+                                        query = ""
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                        if (routeResults.isEmpty() && stopsFound.isEmpty()) {
+                            item(key = "map-search-empty") {
+                                Text(
+                                    text = "Không tìm thấy trạm hoặc tuyến phù hợp.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(Spacing.md)
+                                )
+                            }
+                        }
+                        if (onFindAddress != null) {
+                            item(key = "map-search-address") {
+                                ListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = "Tìm địa chỉ \"${query.trim()}\"",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .clickable {
+                                            val trimmed = query.trim()
+                                            query = ""
+                                            onFindAddress(trimmed)
+                                        }
+                                        .testTag("map-search-find-address")
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -418,6 +524,7 @@ private fun FocusedStopSheetContent(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = Spacing.minTouchTarget)
                         .clickable(onClick = onOpenStopDetail),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
                 ) {

@@ -91,7 +91,8 @@ abstract class RouteDetailChecks {
         list.performScrollToNode(hasText("Chỉ có 1 chiều"))
         compose.onNodeWithText("Chỉ có 1 chiều").assertExists()
         compose.onNodeWithText("Giá vé: 330000 VND (chưa thống nhất)").assertExists()
-        compose.onNodeWithTag("route-detail-find-route").assertDoesNotExist()
+        list.performScrollToNode(hasTestTag("route-detail-find-route"))
+        compose.onNodeWithTag("route-detail-find-route").assertIsDisplayed()
 
         compose.runOnIdle { state = ready("DL02") }
         compose.onNodeWithText("Chưa có dữ liệu giá vé").assertExists()

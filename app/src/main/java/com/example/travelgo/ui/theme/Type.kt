@@ -15,8 +15,15 @@ val BeVietnamProFontFamily = FontFamily(
     Font(R.font.be_vietnam_pro_bold, FontWeight.Bold)
 )
 
-// Hệ chữ 5 cấp Material 3 dùng Be Vietnam Pro theo DESIGN.md & Stitch
+private val BaseTypography = Typography()
+
+// Toàn bộ các slot Material 3 dùng Be Vietnam Pro, với 5 cấp chuẩn Stitch trong DESIGN.md
 val Typography = Typography(
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = BeVietnamProFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = BeVietnamProFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = BeVietnamProFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = BeVietnamProFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = BeVietnamProFontFamily),
     headlineSmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -24,6 +31,7 @@ val Typography = Typography(
         lineHeight = 32.sp,
         letterSpacing = (-0.25).sp
     ),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = BeVietnamProFontFamily, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -31,6 +39,7 @@ val Typography = Typography(
         lineHeight = 24.sp,
         letterSpacing = 0.sp
     ),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = BeVietnamProFontFamily, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Normal,
@@ -45,6 +54,9 @@ val Typography = Typography(
         lineHeight = 20.sp,
         letterSpacing = 0.15.sp
     ),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = BeVietnamProFontFamily),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = BeVietnamProFontFamily, fontWeight = FontWeight.SemiBold),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = BeVietnamProFontFamily, fontWeight = FontWeight.Medium),
     labelSmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Medium,

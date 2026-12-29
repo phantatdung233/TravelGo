@@ -693,6 +693,7 @@ private fun UnifiedSearchResultsList(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = Spacing.minTouchTarget)
                                             .clickable { onOpenRoute(route.routeId) }
                                             .padding(horizontal = Spacing.md, vertical = Spacing.xs)
                                             .testTag("search-route-${route.routeId}"),
@@ -739,6 +740,7 @@ private fun UnifiedSearchResultsList(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = Spacing.minTouchTarget)
                                             .clickable { onOpenStation(stop.stationId) }
                                             .padding(horizontal = Spacing.md, vertical = Spacing.xs)
                                             .testTag("search-stop-${stop.stationId}"),
@@ -792,6 +794,7 @@ private fun UnifiedSearchResultsList(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = Spacing.minTouchTarget)
                                             .clickable { onPickFavorite(favorite) }
                                             .padding(horizontal = Spacing.md, vertical = Spacing.xs)
                                             .testTag("search-favorite-${favorite.placeId}"),

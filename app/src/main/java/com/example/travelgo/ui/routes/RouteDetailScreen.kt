@@ -469,7 +469,7 @@ private fun DirectionContent(
             }
         }
 
-        if (state.route.group == RouteGroup.REGULAR && onFindRouteToStop != null) {
+        if (onFindRouteToStop != null) {
             val terminalStop = direction.visits.lastOrNull()?.stop
             if (terminalStop != null) {
                 item(key = "find-route-cta") {

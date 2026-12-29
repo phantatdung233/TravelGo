@@ -41,11 +41,6 @@ import com.example.travelgo.ui.components.StitchCard
 import com.example.travelgo.ui.components.StitchEmptyCard
 import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-
-private val HISTORY_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
 
 @Composable
 fun SearchHistoryScreen(
@@ -183,10 +178,7 @@ fun SearchHistoryScreen(
                                         )
                                     }
                                     val timeLabel = remember(entry.searchedAtMillis) {
-                                        HISTORY_TIME_FORMATTER.format(
-                                            Instant.ofEpochMilli(entry.searchedAtMillis)
-                                                .atZone(ZoneId.systemDefault())
-                                        )
+                                        formatVietnamDateTime(entry.searchedAtMillis)
                                     }
                                     Text(
                                         text = timeLabel,

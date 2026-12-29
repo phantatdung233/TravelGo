@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -75,6 +77,9 @@ import java.util.Locale
 
 private val DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val DATETIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
+
+internal fun formatVietnamDateTime(epochMillis: Long): String =
+    DATETIME_FORMATTER.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
 fun ThemeMode.displayLabel(): String = when (this) {
     ThemeMode.SYSTEM -> "Theo hệ thống"
@@ -446,6 +451,7 @@ fun DataVersionScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
@@ -603,12 +609,12 @@ fun DataVersionScreen(
                                                 )
                                             }
                                         }
-                                        Button(
+                                        OutlinedButton(
                                             onClick = onCheckForUpdates,
                                             shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.error,
-                                                contentColor = MaterialTheme.colorScheme.onError
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -814,8 +820,7 @@ private fun formatMegabytes(bytes: Long): String {
 
 private fun formatLastChecked(epochMillis: Long?): String {
     if (epochMillis == null) return "Chưa kiểm tra"
-    val instant = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-    return DATETIME_FORMATTER.format(instant)
+    return formatVietnamDateTime(epochMillis)
 }
 
 private fun updateFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {

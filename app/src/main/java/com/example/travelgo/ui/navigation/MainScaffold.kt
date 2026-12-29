@@ -1,7 +1,9 @@
 package com.example.travelgo.ui.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +57,10 @@ import com.example.travelgo.ui.favorites.SaveFavoriteSheet
 import com.example.travelgo.ui.home.HomeRoute
 import com.example.travelgo.ui.map.MapRoute
 import com.example.travelgo.ui.more.DataVersionScreen
+import com.example.travelgo.ui.more.DataVersionUiState
 import com.example.travelgo.ui.more.DataVersionViewModel
+import java.text.NumberFormat
+import java.util.Locale
 import com.example.travelgo.ui.more.FareGuideScreen
 import com.example.travelgo.ui.more.FareGuideViewModel
 import com.example.travelgo.ui.more.MoreScreen
@@ -100,6 +105,7 @@ fun MainScaffold(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -179,6 +185,20 @@ fun TravelGoNavHost(
     val stationsModel: StationsViewModel = viewModel(sharedOwner)
     val stationsState by stationsModel.state.collectAsState()
 
+    val dataVersionModel: DataVersionViewModel = viewModel(
+        viewModelStoreOwner = sharedOwner,
+        factory = viewModelFactory {
+            initializer {
+                DataVersionViewModel(
+                    repository = app.dataRepository,
+                    updater = app.dataUpdater,
+                    stateStore = app.dataUpdateStateStore
+                )
+            }
+        }
+    )
+    val dataVersionState by dataVersionModel.state.collectAsState()
+
     val favoritesModel: FavoritesViewModel = viewModel(
         viewModelStoreOwner = sharedOwner,
         factory = viewModelFactory {
@@ -235,279 +255,291 @@ fun TravelGoNavHost(
         navController.navigate(route)
     }
 
-    if (showAddFavoriteMapPin) {
-        MapPinPickerScreen(
-            title = "Chọn địa điểm cần lưu",
-            initialCenter = DEFAULT_PIN_CENTER,
-            myLocation = null,
-            onConfirm = { picked ->
-                showAddFavoriteMapPin = false
-                pendingSave = SaveFavoriteRequest(
-                    defaultName = picked.name,
-                    initialLabel = addFavoritePresetLabel,
-                    lat = picked.lat,
-                    lng = picked.lng
-                )
-            },
-            onBack = { showAddFavoriteMapPin = false }
-        )
-        return
-    }
+    Box(modifier = modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination.route,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            TopLevelDestination.entries.forEach { destination ->
+                composable(destination.route) {
+                    when (destination) {
+                        TopLevelDestination.HOME -> HomeRoute(
+                            onOpenMapTab = { navController.openTab(TopLevelDestination.MAP) },
+                            onOpenRouteSearch = { navController.navigate("routeSearch") },
+                            onOpenFavorites = { navController.navigate("favorites") },
+                            onOpenRoutesTab = { navController.openTab(TopLevelDestination.ROUTES) },
+                            onOpenCommute = { fromId, toId ->
+                                navController.navigate("routeSearch?from=$fromId&to=$toId")
+                            },
+                            onOpenRoute = { routeId ->
+                                navController.navigate("route/$routeId")
+                            },
+                            onOpenStation = { stationId ->
+                                navController.navigate("station/$stationId")
+                            },
+                            onUseFavoriteAsOrigin = { placeId ->
+                                navController.navigate("routeSearch?from=$placeId")
+                            },
+                            onUseFavoriteAsDestination = { placeId ->
+                                navController.navigate("routeSearch?to=$placeId")
+                            },
+                            onFindAddress = { query ->
+                                placeSearchModel.reset(initialQuery = query)
+                                showHomePlaceSearch = true
+                            }
+                        )
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination.route,
-        modifier = modifier.fillMaxSize()
-    ) {
-        TopLevelDestination.entries.forEach { destination ->
-            composable(destination.route) {
-                when (destination) {
-                    TopLevelDestination.HOME -> HomeRoute(
-                        onOpenMapTab = { navController.openTab(TopLevelDestination.MAP) },
-                        onOpenRouteSearch = { navController.navigate("routeSearch") },
-                        onOpenFavorites = { navController.navigate("favorites") },
-                        onOpenRoutesTab = { navController.openTab(TopLevelDestination.ROUTES) },
-                        onOpenCommute = { fromId, toId ->
-                            navController.navigate("routeSearch?from=$fromId&to=$toId")
-                        },
-                        onOpenRoute = { routeId ->
-                            navController.navigate("route/$routeId")
-                        },
-                        onOpenStation = { stationId ->
-                            navController.navigate("station/$stationId")
-                        },
-                        onUseFavoriteAsOrigin = { placeId ->
-                            navController.navigate("routeSearch?from=$placeId")
-                        },
-                        onUseFavoriteAsDestination = { placeId ->
-                            navController.navigate("routeSearch?to=$placeId")
-                        },
-                        onFindAddress = { query ->
-                            placeSearchModel.reset(initialQuery = query)
-                            showHomePlaceSearch = true
-                        }
-                    )
-
-                    TopLevelDestination.MORE -> MoreScreen(
-                        onDataVersion = { navController.navigate("data-version") },
-                        onFavorites = { navController.navigate("favorites") },
-                        onSearchHistory = { navController.navigate("search-history") },
-                        onFareGuide = { navController.navigate("fare-guide") },
-                        themeMode = themeMode,
-                        onThemeModeChange = onThemeModeChange
-                    )
-
-                    TopLevelDestination.MAP -> MapRoute(
-                        stations = stationsModel,
-                        onStation = { navController.navigate("station/$it") },
-                        onRoute = { navController.navigate("route/$it") },
-                        onOpenRouteSearch = { stop -> navigateToRouteSearch(dest = stop) },
-                        onSaveStop = { stop ->
-                            pendingSave = SaveFavoriteRequest(
-                                defaultName = stop.name,
-                                lat = stop.location.latitude,
-                                lng = stop.location.longitude
-                            )
-                        },
-                        onSavePoint = { point ->
-                            pendingSave = SaveFavoriteRequest(
-                                defaultName = "Điểm đã chọn",
-                                lat = point.latitude,
-                                lng = point.longitude
+                        TopLevelDestination.MORE -> {
+                            val successManifest = (dataVersionState as? DataVersionUiState.Success)?.manifest
+                            val numbers = remember {
+                                NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
+                            }
+                            val datasetSummary = if (successManifest != null) {
+                                "${numbers.format(successManifest.counts.routes)} tuyến, ${numbers.format(successManifest.counts.stops)} trạm"
+                            } else {
+                                "Đang tải dữ liệu nền..."
+                            }
+                            val datasetVersion = successManifest?.let { "v${it.version}" } ?: "—"
+                            MoreScreen(
+                                onDataVersion = { navController.navigate("data-version") },
+                                onFavorites = { navController.navigate("favorites") },
+                                onSearchHistory = { navController.navigate("search-history") },
+                                onFareGuide = { navController.navigate("fare-guide") },
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
+                                datasetSummary = datasetSummary,
+                                datasetVersion = datasetVersion
                             )
                         }
-                    )
 
-                    TopLevelDestination.ROUTES -> {
-                        val model: RoutesViewModel = viewModel(factory = viewModelFactory {
-                            initializer {
-                                RoutesViewModel(
-                                    repository = app.dataRepository,
-                                    favoriteRoutesRepository = app.favoriteRoutesRepository
+                        TopLevelDestination.MAP -> MapRoute(
+                            stations = stationsModel,
+                            onStation = { navController.navigate("station/$it") },
+                            onRoute = { navController.navigate("route/$it") },
+                            onOpenRouteSearch = { stop -> navigateToRouteSearch(dest = stop) },
+                            onFindAddress = { query ->
+                                placeSearchModel.reset(initialQuery = query)
+                                showHomePlaceSearch = true
+                            },
+                            onSaveStop = { stop ->
+                                pendingSave = SaveFavoriteRequest(
+                                    defaultName = stop.name,
+                                    lat = stop.location.latitude,
+                                    lng = stop.location.longitude
+                                )
+                            },
+                            onSavePoint = { point ->
+                                pendingSave = SaveFavoriteRequest(
+                                    defaultName = "Điểm đã chọn",
+                                    lat = point.latitude,
+                                    lng = point.longitude
                                 )
                             }
-                        })
-                        val state by model.state.collectAsState()
-                        RoutesScreen(
-                            state = state,
-                            onQuery = model::setQuery,
-                            onRetry = model::retry,
-                            onFilter = model::setFilter,
-                            onClearFilters = model::clearFilters,
-                            onToggleSaved = model::toggleSaved,
-                            onOpenMap = { navController.openTab(TopLevelDestination.MAP) },
-                            onRoute = { route -> navController.navigate("route/${route.id}") }
                         )
+
+                        TopLevelDestination.ROUTES -> {
+                            val model: RoutesViewModel = viewModel(factory = viewModelFactory {
+                                initializer {
+                                    RoutesViewModel(
+                                        repository = app.dataRepository,
+                                        favoriteRoutesRepository = app.favoriteRoutesRepository
+                                    )
+                                }
+                            })
+                            val state by model.state.collectAsState()
+                            RoutesScreen(
+                                state = state,
+                                onQuery = model::setQuery,
+                                onRetry = model::retry,
+                                onFilter = model::setFilter,
+                                onClearFilters = model::clearFilters,
+                                onToggleSaved = model::toggleSaved,
+                                onOpenMap = { navController.openTab(TopLevelDestination.MAP) },
+                                onRoute = { route -> navController.navigate("route/${route.id}") }
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        composable("route/{routeId}") { entry ->
-            val model: RouteDetailViewModel = viewModel(factory = viewModelFactory {
-                initializer {
-                    RouteDetailViewModel(
-                        repository = app.dataRepository,
-                        routeId = entry.arguments?.getString("routeId")?.toIntOrNull(),
-                        favoriteRoutesRepository = app.favoriteRoutesRepository
+            composable("route/{routeId}") { entry ->
+                val model: RouteDetailViewModel = viewModel(factory = viewModelFactory {
+                    initializer {
+                        RouteDetailViewModel(
+                            repository = app.dataRepository,
+                            routeId = entry.arguments?.getString("routeId")?.toIntOrNull(),
+                            favoriteRoutesRepository = app.favoriteRoutesRepository
+                        )
+                    }
+                })
+                val state by model.state.collectAsState()
+                RouteDetailScreen(
+                    state = state,
+                    onBack = { navController.popBackStack() },
+                    onSelect = model::select,
+                    onIllustrations = model::showIllustrations,
+                    onStation = { id -> navController.navigate("station/$id") },
+                    onRetry = model::load,
+                    onToggleSaved = model::toggleSaved,
+                    onFindRouteToStop = { stop -> navigateToRouteSearch(dest = stop) }
+                )
+            }
+
+            composable("station/{stationId}") { entry ->
+                StationDetailScreen(
+                    model = stationsModel,
+                    id = entry.arguments?.getString("stationId")?.toIntOrNull(),
+                    onBack = { navController.popBackStack() },
+                    onRoute = { navController.navigate("route/$it") },
+                    onSaveStop = { stop ->
+                        pendingSave = SaveFavoriteRequest(
+                            defaultName = stop.name,
+                            lat = stop.location.latitude,
+                            lng = stop.location.longitude
+                        )
+                    },
+                    onFindRouteToStop = { stop -> navigateToRouteSearch(dest = stop) }
+                )
+            }
+
+            composable("favorites") {
+                FavoritesScreen(
+                    state = favoritesState,
+                    onBack = { navController.popBackStack() },
+                    onRetry = favoritesModel::retry,
+                    onSaveEdit = { place, name, label, group ->
+                        favoritesModel.updateFavorite(
+                            place = place.copy(name = name, label = label, group = group),
+                            defaultName = place.name
+                        )
+                    },
+                    onMoveToGroup = favoritesModel::moveToGroup,
+                    onDelete = favoritesModel::deleteFavorite,
+                    onConfirmConflict = favoritesModel::confirmPendingConflict,
+                    onDismissConflict = favoritesModel::dismissPendingConflict,
+                    onClearActionError = favoritesModel::clearActionError,
+                    onAddPlace = { presetLabel ->
+                        addFavoritePresetLabel = presetLabel
+                        showAddFavoritePicker = true
+                    },
+                    onOpenRoute = { routeId -> navController.navigate("route/$routeId") },
+                    onToggleSavedRoute = favoritesModel::toggleSavedRoute
+                )
+            }
+
+            composable(
+                route = "routeSearch?from={from}&to={to}&origName={origName}&origLat={origLat}&origLng={origLng}&destName={destName}&destLat={destLat}&destLng={destLng}",
+                arguments = listOf(
+                    navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("to") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("origName") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("origLat") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("origLng") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("destName") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("destLat") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("destLng") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { entry ->
+                val fromId = entry.arguments?.getString("from")?.toLongOrNull()
+                val toId = entry.arguments?.getString("to")?.toLongOrNull()
+                val origName = entry.arguments?.getString("origName")
+                val origLat = entry.arguments?.getString("origLat")?.toDoubleOrNull()
+                val origLng = entry.arguments?.getString("origLng")?.toDoubleOrNull()
+                val initialOriginPoint = if (!origName.isNullOrBlank() && origLat != null && origLng != null) {
+                    PlacePoint(
+                        name = origName,
+                        lat = origLat,
+                        lng = origLng,
+                        source = PlaceSource.Address
                     )
+                } else {
+                    null
                 }
-            })
-            val state by model.state.collectAsState()
-            RouteDetailScreen(
-                state = state,
-                onBack = { navController.popBackStack() },
-                onSelect = model::select,
-                onIllustrations = model::showIllustrations,
-                onStation = { id -> navController.navigate("station/$id") },
-                onRetry = model::load,
-                onToggleSaved = model::toggleSaved,
-                onFindRouteToStop = { stop -> navigateToRouteSearch(dest = stop) }
-            )
+                val destName = entry.arguments?.getString("destName")
+                val destLat = entry.arguments?.getString("destLat")?.toDoubleOrNull()
+                val destLng = entry.arguments?.getString("destLng")?.toDoubleOrNull()
+                val initialDestinationPoint = if (!destName.isNullOrBlank() && destLat != null && destLng != null) {
+                    PlacePoint(
+                        name = destName,
+                        lat = destLat,
+                        lng = destLng,
+                        source = PlaceSource.Address
+                    )
+                } else {
+                    null
+                }
+                RouteSearchRoute(
+                    initialFromId = fromId,
+                    initialToId = toId,
+                    initialOriginPoint = initialOriginPoint,
+                    initialDestinationPoint = initialDestinationPoint,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("data-version") {
+                DataVersionScreen(
+                    state = dataVersionState,
+                    onRetry = dataVersionModel::retry,
+                    onBack = { navController.popBackStack() },
+                    onCheckForUpdates = dataVersionModel::checkForUpdates,
+                    onCancelUpdateCheck = dataVersionModel::cancelUpdateCheck,
+                    onDismissUpdateFeedback = dataVersionModel::dismissUpdateFeedback
+                )
+            }
+
+            composable("search-history") {
+                val model: SearchHistoryViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SearchHistoryViewModel(app.searchHistoryRepository) }
+                })
+                val state by model.state.collectAsState()
+                SearchHistoryScreen(
+                    state = state,
+                    onBack = { navController.popBackStack() },
+                    onSelectEntry = { entry ->
+                        navigateToRouteSearch(
+                            origin = entry.toOriginPoint(),
+                            destination = entry.toDestinationPoint()
+                        )
+                    },
+                    onDeleteEntry = model::delete,
+                    onClearAll = model::clearAll,
+                    onRetry = model::retry
+                )
+            }
+
+            composable("fare-guide") {
+                val model: FareGuideViewModel = viewModel(factory = viewModelFactory {
+                    initializer { FareGuideViewModel(app.dataRepository) }
+                })
+                val state by model.state.collectAsState()
+                FareGuideScreen(
+                    state = state,
+                    onBack = { navController.popBackStack() },
+                    onRetry = model::retry
+                )
+            }
         }
 
-        composable("station/{stationId}") { entry ->
-            StationDetailScreen(
-                model = stationsModel,
-                id = entry.arguments?.getString("stationId")?.toIntOrNull(),
-                onBack = { navController.popBackStack() },
-                onRoute = { navController.navigate("route/$it") },
-                onSaveStop = { stop ->
+        if (showAddFavoriteMapPin) {
+            MapPinPickerScreen(
+                title = "Chọn địa điểm cần lưu",
+                initialCenter = DEFAULT_PIN_CENTER,
+                myLocation = null,
+                onConfirm = { picked ->
+                    showAddFavoriteMapPin = false
                     pendingSave = SaveFavoriteRequest(
-                        defaultName = stop.name,
-                        lat = stop.location.latitude,
-                        lng = stop.location.longitude
+                        defaultName = picked.name,
+                        initialLabel = addFavoritePresetLabel,
+                        lat = picked.lat,
+                        lng = picked.lng
                     )
                 },
-                onFindRouteToStop = { stop -> navigateToRouteSearch(dest = stop) }
-            )
-        }
-
-        composable("favorites") {
-            FavoritesScreen(
-                state = favoritesState,
-                onBack = { navController.popBackStack() },
-                onRetry = favoritesModel::retry,
-                onSaveEdit = { place, name, label, group ->
-                    favoritesModel.updateFavorite(
-                        place = place.copy(name = name, label = label, group = group),
-                        defaultName = place.name
-                    )
-                },
-                onMoveToGroup = favoritesModel::moveToGroup,
-                onDelete = favoritesModel::deleteFavorite,
-                onConfirmConflict = favoritesModel::confirmPendingConflict,
-                onDismissConflict = favoritesModel::dismissPendingConflict,
-                onClearActionError = favoritesModel::clearActionError,
-                onAddPlace = { presetLabel ->
-                    addFavoritePresetLabel = presetLabel
-                    showAddFavoritePicker = true
-                },
-                onOpenRoute = { routeId -> navController.navigate("route/$routeId") },
-                onToggleSavedRoute = favoritesModel::toggleSavedRoute
-            )
-        }
-
-        composable(
-            route = "routeSearch?from={from}&to={to}&origName={origName}&origLat={origLat}&origLng={origLng}&destName={destName}&destLat={destLat}&destLng={destLng}",
-            arguments = listOf(
-                navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("to") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("origName") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("origLat") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("origLng") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("destName") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("destLat") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("destLng") { type = NavType.StringType; nullable = true; defaultValue = null }
-            )
-        ) { entry ->
-            val fromId = entry.arguments?.getString("from")?.toLongOrNull()
-            val toId = entry.arguments?.getString("to")?.toLongOrNull()
-            val origName = entry.arguments?.getString("origName")
-            val origLat = entry.arguments?.getString("origLat")?.toDoubleOrNull()
-            val origLng = entry.arguments?.getString("origLng")?.toDoubleOrNull()
-            val initialOriginPoint = if (!origName.isNullOrBlank() && origLat != null && origLng != null) {
-                PlacePoint(
-                    name = origName,
-                    lat = origLat,
-                    lng = origLng,
-                    source = PlaceSource.Address
-                )
-            } else {
-                null
-            }
-            val destName = entry.arguments?.getString("destName")
-            val destLat = entry.arguments?.getString("destLat")?.toDoubleOrNull()
-            val destLng = entry.arguments?.getString("destLng")?.toDoubleOrNull()
-            val initialDestinationPoint = if (!destName.isNullOrBlank() && destLat != null && destLng != null) {
-                PlacePoint(
-                    name = destName,
-                    lat = destLat,
-                    lng = destLng,
-                    source = PlaceSource.Address
-                )
-            } else {
-                null
-            }
-            RouteSearchRoute(
-                initialFromId = fromId,
-                initialToId = toId,
-                initialOriginPoint = initialOriginPoint,
-                initialDestinationPoint = initialDestinationPoint,
-                onBack = { navController.popBackStack() }
-            )
-        }
-
-        composable("data-version") {
-            val model: DataVersionViewModel = viewModel(factory = viewModelFactory {
-                initializer {
-                    DataVersionViewModel(
-                        repository = app.dataRepository,
-                        updater = app.dataUpdater,
-                        stateStore = app.dataUpdateStateStore
-                    )
+                onBack = {
+                    showAddFavoriteMapPin = false
+                    addFavoritePresetLabel = null
                 }
-            })
-            val state by model.state.collectAsState()
-            DataVersionScreen(
-                state = state,
-                onRetry = model::retry,
-                onBack = { navController.popBackStack() },
-                onCheckForUpdates = model::checkForUpdates,
-                onCancelUpdateCheck = model::cancelUpdateCheck,
-                onDismissUpdateFeedback = model::dismissUpdateFeedback
-            )
-        }
-
-        composable("search-history") {
-            val model: SearchHistoryViewModel = viewModel(factory = viewModelFactory {
-                initializer { SearchHistoryViewModel(app.searchHistoryRepository) }
-            })
-            val state by model.state.collectAsState()
-            SearchHistoryScreen(
-                state = state,
-                onBack = { navController.popBackStack() },
-                onSelectEntry = { entry ->
-                    navigateToRouteSearch(
-                        origin = entry.toOriginPoint(),
-                        destination = entry.toDestinationPoint()
-                    )
-                },
-                onDeleteEntry = model::delete,
-                onClearAll = model::clearAll,
-                onRetry = model::retry
-            )
-        }
-
-        composable("fare-guide") {
-            val model: FareGuideViewModel = viewModel(factory = viewModelFactory {
-                initializer { FareGuideViewModel(app.dataRepository) }
-            })
-            val state by model.state.collectAsState()
-            FareGuideScreen(
-                state = state,
-                onBack = { navController.popBackStack() },
-                onRetry = model::retry
             )
         }
     }

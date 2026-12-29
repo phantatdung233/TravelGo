@@ -80,10 +80,6 @@ val verifyDomainPurity = tasks.register("verifyDomainPurity") {
 
         dirFile.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot {
-                it.relativeTo(moduleDir).invariantSeparatorsPath ==
-                    "src/main/java/com/example/travelgo/ui/theme/Color.kt"
-            }
             .sortedBy { it.path }
             .forEach { file ->
                 val raw = file.readText()

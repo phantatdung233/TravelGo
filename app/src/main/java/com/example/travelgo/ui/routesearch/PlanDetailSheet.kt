@@ -208,7 +208,6 @@ fun PlanMapDetailScreen(
 fun PlanDetailSheet(
     timeline: PlanTimeline,
     onDismiss: () -> Unit,
-    onShowOnMap: () -> Unit = onDismiss,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
