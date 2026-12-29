@@ -7,9 +7,11 @@ import com.example.travelgo.domain.FavoritePlace
 import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.GroupedSearchResults
 import com.example.travelgo.domain.SearchIndex
+import com.example.travelgo.domain.StationIndex
 import com.example.travelgo.domain.commutePair
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
+import com.example.travelgo.domain.nearbyStops
 import com.example.travelgo.domain.normalizeQuery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,11 +36,19 @@ sealed interface UnifiedSearchUiState {
     data class Success(val query: String, val results: GroupedSearchResults) : UnifiedSearchUiState
 }
 
+data class HomeNearestStop(
+    val stationId: Int,
+    val name: String,
+    val distanceMeters: Double,
+    val routeNumbers: List<String>
+)
+
 data class HomeUiState(
     val initializing: Boolean = true,
     val location: LatLng? = null,
     val tileError: Boolean = false,
     val commutePair: Pair<FavoritePlace, FavoritePlace>? = null,
+    val nearestStop: HomeNearestStop? = null,
     val searchQuery: String = "",
     val searchState: UnifiedSearchUiState = UnifiedSearchUiState.Idle,
     val baselineLoading: Boolean = false,
@@ -60,6 +70,7 @@ class HomeViewModel(
     val state = mutableState.asStateFlow()
 
     private var baselineData: BaselineData? = null
+    private var stationIndex: StationIndex? = null
     private var favoritesList: List<FavoritePlace> = emptyList()
     private var searchIndex: SearchIndex = SearchIndex.from()
     private var searchJob: Job? = null
@@ -99,8 +110,16 @@ class HomeViewModel(
             try {
                 val data = repo.loadBaseline()
                 baselineData = data
+                stationIndex = withContext(searchDispatcher) { StationIndex(data) }
                 rebuildIndex()
-                mutableState.update { it.copy(baselineLoading = false, baselineError = false) }
+                val nearest = computeNearestStop(mutableState.value.location)
+                mutableState.update {
+                    it.copy(
+                        baselineLoading = false,
+                        baselineError = false,
+                        nearestStop = nearest
+                    )
+                }
                 refreshActiveSearch()
             } catch (e: CancellationException) {
                 throw e
@@ -112,7 +131,32 @@ class HomeViewModel(
     }
 
     fun updateLocation(location: LatLng?) {
-        mutableState.update { it.copy(initializing = false, location = location) }
+        val nearest = computeNearestStop(location)
+        mutableState.update {
+            it.copy(
+                initializing = false,
+                location = location,
+                nearestStop = nearest
+            )
+        }
+    }
+
+    private fun computeNearestStop(location: LatLng?): HomeNearestStop? {
+        val center = location ?: return null
+        val index = stationIndex ?: return null
+        val nearest = nearbyStops(index.stops.values, center, NEAREST_STOP_RADIUS_METERS).firstOrNull()
+            ?: return null
+        val routeNumbers = index.services(nearest.stop.id).map { it.route.routeNo }
+        return HomeNearestStop(
+            stationId = nearest.stop.id,
+            name = nearest.stop.name,
+            distanceMeters = nearest.meters,
+            routeNumbers = routeNumbers
+        )
+    }
+
+    companion object {
+        private const val NEAREST_STOP_RADIUS_METERS = 5_000
     }
 
     fun updateTileError(failed: Boolean) {

@@ -2,13 +2,22 @@ package com.example.travelgo.ui.favorites
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoriteGroup
 import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.FavoritesRepository
+import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.OTHER_GROUP
 import com.example.travelgo.domain.RESERVED_FAVORITE_LABELS
+import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.findReservedLabelConflict
 import com.example.travelgo.domain.groupFavoritePlaces
+import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.OperatingHours
+import com.example.travelgo.domain.model.Route
+import com.example.travelgo.domain.model.RouteGroup
+import com.example.travelgo.domain.naturalCompare
 import com.example.travelgo.domain.normalizeFavoriteGroup
 import com.example.travelgo.domain.normalizeFavoriteLabel
 import com.example.travelgo.domain.resolveFavoriteName
@@ -58,29 +67,117 @@ data class LabelConflict(
     val action: PendingFavoriteAction
 )
 
+data class SavedRouteSummary(
+    val routeId: Int,
+    val routeNo: String,
+    val name: String,
+    val fare: FareStatus,
+    val operatingHours: OperatingHours,
+    val special: Boolean
+)
+
 data class FavoritesScreenState(
     val status: FavoritesUiState = FavoritesUiState.Loading,
     val pendingConflict: LabelConflict? = null,
-    val actionError: String? = null
+    val actionError: String? = null,
+    val savedRoutes: List<SavedRouteSummary> = emptyList()
 ) {
     val places: List<FavoritePlace>
         get() = (status as? FavoritesUiState.Success)?.places.orEmpty()
 
     val customLabels: List<String>
         get() = (status as? FavoritesUiState.Success)?.customLabels.orEmpty()
+
+    val homePlace: FavoritePlace?
+        get() = places.firstOrNull { normalizeFavoriteLabel(it.label) == HOME_LABEL }
+
+    val workPlace: FavoritePlace?
+        get() = places.firstOrNull { normalizeFavoriteLabel(it.label) == WORK_LABEL }
+
+    val otherPlaces: List<FavoritePlace>
+        get() = places.filter {
+            val normalized = normalizeFavoriteLabel(it.label)
+            normalized != HOME_LABEL && normalized != WORK_LABEL
+        }
 }
 
 class FavoritesViewModel(
-    private val repository: FavoritesRepository
+    private val repository: FavoritesRepository,
+    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null,
+    private val dataRepository: DataRepository? = null
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(FavoritesScreenState())
     val state = mutableState.asStateFlow()
 
     private var observeJob: Job? = null
+    private var routesById: Map<Int, Route> = emptyMap()
+    private var savedRouteIds: Set<Int> = emptySet()
     private var lastSavedCallback: (() -> Unit)? = null
 
     init {
         observeFavorites()
+        loadBaselineRoutes()
+        observeSavedRoutes()
+    }
+
+    private fun loadBaselineRoutes() {
+        val repo = dataRepository ?: return
+        viewModelScope.launch {
+            try {
+                val data = repo.loadBaseline()
+                routesById = data.routes.associateBy { it.id }
+                publishSavedRoutes()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Giữ nguyên danh sách địa điểm yêu thích nếu chưa tải được tuyến nền.
+            }
+        }
+    }
+
+    private fun observeSavedRoutes() {
+        val repo = favoriteRoutesRepository ?: return
+        viewModelScope.launch {
+            try {
+                repo.observeSavedRouteIds().collect { ids ->
+                    savedRouteIds = ids
+                    publishSavedRoutes()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.update { it.copy(savedRoutes = emptyList()) }
+            }
+        }
+    }
+
+    private fun publishSavedRoutes() {
+        val summaries = savedRouteIds.mapNotNull { id -> routesById[id] }
+            .sortedWith { a, b -> naturalCompare(a.routeNo, b.routeNo) }
+            .map { route ->
+                SavedRouteSummary(
+                    routeId = route.id,
+                    routeNo = route.routeNo,
+                    name = route.name,
+                    fare = route.fare,
+                    operatingHours = route.operatingHours,
+                    special = route.group == RouteGroup.SPECIAL
+                )
+            }
+        mutableState.update { it.copy(savedRoutes = summaries) }
+    }
+
+    fun toggleSavedRoute(routeId: Int) {
+        val repo = favoriteRoutesRepository ?: return
+        viewModelScope.launch {
+            try {
+                repo.toggle(routeId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.update { it.copy(actionError = "Không cập nhật được tuyến đã lưu.") }
+            }
+        }
     }
 
     fun retry() {

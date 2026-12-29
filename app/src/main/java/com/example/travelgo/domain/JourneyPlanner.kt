@@ -65,7 +65,8 @@ data class PlanningConfig(
 
 enum class RankingMode {
     FEWEST_TRANSFERS,
-    FASTEST
+    FASTEST,
+    LEAST_WALKING
 }
 
 sealed interface Leg {
@@ -87,7 +88,8 @@ sealed interface Leg {
         val estimated: Boolean,
         val fare: FareStatus = FareStatus.FareMissing,
         val seconds: Int = 0,
-        val waitSeconds: Int = 0
+        val waitSeconds: Int = 0,
+        val distanceMeters: Double = 0.0
     ) : Leg
 }
 
@@ -105,7 +107,15 @@ data class Plan(
     val walkMeters: Double,
     val fare: PlanFare,
     val estimated: Boolean = false
-)
+) {
+    val totalDistanceMeters: Double
+        get() = legs.sumOf { leg ->
+            when (leg) {
+                is Leg.Walk -> leg.meters
+                is Leg.Ride -> leg.distanceMeters
+            }
+        }
+}
 
 sealed interface PlanResult {
     data class Ready(val plans: List<Plan>) : PlanResult
@@ -124,6 +134,9 @@ fun List<Plan>.rankedBy(mode: RankingMode): List<Plan> = when (mode) {
     )
     RankingMode.FASTEST -> sortedWith(
         compareBy<Plan>({ it.totalSeconds }, { it.transferCount }, { it.walkMeters })
+    )
+    RankingMode.LEAST_WALKING -> sortedWith(
+        compareBy<Plan>({ it.walkMeters }, { it.totalSeconds }, { it.transferCount })
     )
 }
 
@@ -514,6 +527,8 @@ class JourneyPlanner(
             val geometry = buildRideGeometry(dir, slice.boardVisitIdx, slice.alightVisitIdx)
             val rideSeconds = dir.cumulativeSeconds[slice.alightVisitIdx] -
                 dir.cumulativeSeconds[slice.boardVisitIdx]
+            val rideDistanceMeters = dir.cumulativeMeters[slice.alightVisitIdx] -
+                dir.cumulativeMeters[slice.boardVisitIdx]
             val hasEstimatedSegment =
                 dir.estimatedPrefixCount[slice.alightVisitIdx] -
                     dir.estimatedPrefixCount[slice.boardVisitIdx] > 0
@@ -531,7 +546,8 @@ class JourneyPlanner(
                 estimated = estimated,
                 fare = dir.fare,
                 seconds = rideSeconds.roundToInt(),
-                waitSeconds = dir.waitSeconds.roundToInt()
+                waitSeconds = dir.waitSeconds.roundToInt(),
+                distanceMeters = rideDistanceMeters
             )
 
             if (index == 0 && candidate.rides.size > 1 && candidate.transferWalk != null) {
@@ -596,6 +612,7 @@ class JourneyPlanner(
         val stopIds = IntArray(count)
         val stopLocations = Array(count) { LatLng(0.0, 0.0) }
         val segmentGeometries = Array<List<LatLng>>(count) { emptyList() }
+        val cumulativeMeters = DoubleArray(count)
         val cumulativeSeconds = DoubleArray(count)
         val estimatedPrefixCount = IntArray(count)
 
@@ -620,6 +637,7 @@ class JourneyPlanner(
                     segmentGeometries[i] = listOf(prevLocation, stop.location)
                     haversineMeters(prevLocation, stop.location) * config.missingShapeFactor
                 }
+                cumulativeMeters[i] = cumulativeMeters[i - 1] + lengthMeters
                 cumulativeSeconds[i] = cumulativeSeconds[i - 1] + lengthMeters / speedMs
                 estimatedPrefixCount[i] = estimatedPrefixCount[i - 1] + if (hasShape) 0 else 1
             }
@@ -642,6 +660,7 @@ class JourneyPlanner(
             stopIds = stopIds,
             stopLocations = stopLocations,
             segmentGeometries = segmentGeometries,
+            cumulativeMeters = cumulativeMeters,
             cumulativeSeconds = cumulativeSeconds,
             estimatedPrefixCount = estimatedPrefixCount
         )
@@ -703,6 +722,7 @@ private class GraphDirection(
     val stopIds: IntArray,
     val stopLocations: Array<LatLng>,
     val segmentGeometries: Array<List<LatLng>>,
+    val cumulativeMeters: DoubleArray,
     val cumulativeSeconds: DoubleArray,
     val estimatedPrefixCount: IntArray
 )

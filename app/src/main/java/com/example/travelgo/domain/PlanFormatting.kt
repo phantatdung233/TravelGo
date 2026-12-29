@@ -1,6 +1,7 @@
 package com.example.travelgo.domain
 
 import com.example.travelgo.domain.model.FareStatus
+import java.util.Locale
 import kotlin.math.roundToInt
 
 sealed interface FormattedPlanFare {
@@ -12,6 +13,25 @@ sealed interface FormattedPlanFare {
 fun formatPlanDuration(totalSeconds: Int): String {
     val minutes = (totalSeconds / 60.0).roundToInt().coerceAtLeast(1)
     return "≈ $minutes phút (ước tính)"
+}
+
+fun formatPlanDurationCompact(totalSeconds: Int): String {
+    val minutes = (totalSeconds / 60.0).roundToInt().coerceAtLeast(1)
+    return "$minutes phút"
+}
+
+fun formatPlanDurationApprox(totalSeconds: Int): String {
+    val minutes = (totalSeconds / 60.0).roundToInt().coerceAtLeast(1)
+    return "≈ $minutes phút"
+}
+
+fun formatPlanDistance(totalMeters: Double): String {
+    val safeMeters = totalMeters.coerceAtLeast(0.0)
+    return if (safeMeters < 1000.0) {
+        "${safeMeters.roundToInt()} m"
+    } else {
+        "%.1f km".format(Locale.ROOT, safeMeters / 1000.0).replace('.', ',')
+    }
 }
 
 fun formatPlanTransfers(transferCount: Int): String =

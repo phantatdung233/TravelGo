@@ -2,6 +2,7 @@ package com.example.travelgo.ui.more
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.travelgo.data.update.DataUpdateStateStore
 import com.example.travelgo.domain.ActiveDataSource
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.DataUpdateFailureReason
@@ -32,13 +33,15 @@ sealed interface DataVersionUiState {
         val manifest: DatasetManifest,
         val source: ActiveDataSource = ActiveDataSource.Embedded,
         val shortSha256: String? = null,
-        val updateStatus: UpdateCheckStatus = UpdateCheckStatus.Idle
+        val updateStatus: UpdateCheckStatus = UpdateCheckStatus.Idle,
+        val lastCheckedAtEpochMillis: Long? = null
     ) : DataVersionUiState
 }
 
 class DataVersionViewModel(
     private val repository: DataRepository,
-    private val updater: DataUpdater? = null
+    private val updater: DataUpdater? = null,
+    private val stateStore: DataUpdateStateStore? = null
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<DataVersionUiState>(DataVersionUiState.Loading)
     val state = mutableState.asStateFlow()
@@ -59,10 +62,12 @@ class DataVersionViewModel(
                     mutableState.value = DataVersionUiState.Empty
                 } else {
                     val source = repository.activeSource()
+                    val lastChecked = readLastChecked()
                     mutableState.value = DataVersionUiState.Success(
                         manifest = data.manifest,
                         source = source,
-                        shortSha256 = resolveShortSha256(data.manifest, source)
+                        shortSha256 = resolveShortSha256(data.manifest, source),
+                        lastCheckedAtEpochMillis = lastChecked
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -81,22 +86,30 @@ class DataVersionViewModel(
             try {
                 when (val result = updater.checkAndApply(manual = true)) {
                     is DataUpdateResult.Updated -> {
+                        val lastChecked = readLastChecked()
                         mutableState.value = DataVersionUiState.Success(
                             manifest = result.manifest,
                             source = result.source,
                             shortSha256 = resolveShortSha256(result.manifest, result.source),
-                            updateStatus = UpdateCheckStatus.Updated(result.manifest.version)
+                            updateStatus = UpdateCheckStatus.Updated(result.manifest.version),
+                            lastCheckedAtEpochMillis = lastChecked
                         )
                     }
                     is DataUpdateResult.UpToDate,
                     DataUpdateResult.Throttled -> {
-                        val latest = mutableState.value as? DataVersionUiState.Success ?: current
-                        mutableState.value = latest.copy(updateStatus = UpdateCheckStatus.UpToDate)
-                    }
-                    is DataUpdateResult.Failed -> {
+                        val lastChecked = readLastChecked()
                         val latest = mutableState.value as? DataVersionUiState.Success ?: current
                         mutableState.value = latest.copy(
-                            updateStatus = UpdateCheckStatus.Error(result.reason)
+                            updateStatus = UpdateCheckStatus.UpToDate,
+                            lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
+                        )
+                    }
+                    is DataUpdateResult.Failed -> {
+                        val lastChecked = readLastChecked()
+                        val latest = mutableState.value as? DataVersionUiState.Success ?: current
+                        mutableState.value = latest.copy(
+                            updateStatus = UpdateCheckStatus.Error(result.reason),
+                            lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
                         )
                     }
                 }
@@ -126,6 +139,14 @@ class DataVersionViewModel(
         ) {
             mutableState.value = current.copy(updateStatus = UpdateCheckStatus.Idle)
         }
+    }
+
+    private suspend fun readLastChecked(): Long? = try {
+        stateStore?.read()?.lastCheckedAtEpochMillis
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     private fun resolveShortSha256(

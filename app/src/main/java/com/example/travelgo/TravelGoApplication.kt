@@ -4,7 +4,10 @@ import android.app.Application
 import com.example.travelgo.data.geocode.CachingGeocodingProvider
 import com.example.travelgo.data.location.AndroidCurrentLocationProvider
 import com.example.travelgo.data.local.TravelGoDatabase
+import com.example.travelgo.data.local.favorites.RoomFavoriteRoutesRepository
 import com.example.travelgo.data.local.favorites.RoomFavoritesRepository
+import com.example.travelgo.data.local.history.RoomSearchHistoryRepository
+import com.example.travelgo.data.preferences.PreferencesThemeRepository
 import com.example.travelgo.data.remote.geocode.NominatimGeocodingProvider
 import com.example.travelgo.data.remote.update.FirebaseDataUpdateRemoteSource
 import com.example.travelgo.data.remote.walk.RemoteWalkRouteProvider
@@ -16,9 +19,12 @@ import com.example.travelgo.data.walk.CachingWalkRouteProvider
 import com.example.travelgo.domain.CurrentLocationProvider
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.DataUpdater
+import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.FavoritesRepository
 import com.example.travelgo.domain.GeocodeRateLimiter
 import com.example.travelgo.domain.GeocodingProvider
+import com.example.travelgo.domain.SearchHistoryRepository
+import com.example.travelgo.domain.ThemePreferenceRepository
 import com.example.travelgo.domain.WalkRouteProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +53,15 @@ class TravelGoApplication : Application() {
     val database: TravelGoDatabase by lazy { TravelGoDatabase.getInstance(this) }
     val favoritesRepository: FavoritesRepository by lazy {
         RoomFavoritesRepository(database.favoritePlaceDao())
+    }
+    val favoriteRoutesRepository: FavoriteRoutesRepository by lazy {
+        RoomFavoriteRoutesRepository(database.favoriteRouteDao())
+    }
+    val searchHistoryRepository: SearchHistoryRepository by lazy {
+        RoomSearchHistoryRepository(database.searchHistoryDao())
+    }
+    val themePreferenceRepository: ThemePreferenceRepository by lazy {
+        PreferencesThemeRepository(this)
     }
     val currentLocationProvider: CurrentLocationProvider by lazy {
         AndroidCurrentLocationProvider(this)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.DirectionDetail
+import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.detail
 import com.example.travelgo.domain.model.Route
 import kotlinx.coroutines.CancellationException
@@ -19,15 +20,44 @@ sealed interface RouteDetailState {
         val route: Route,
         val directions: List<DirectionDetail>,
         val selected: Int = 0,
-        val showIllustrativeSegments: Boolean = true
+        val showIllustrativeSegments: Boolean = true,
+        val isSaved: Boolean = false
     ) : RouteDetailState
 }
 
-class RouteDetailViewModel(private val repository: DataRepository, private val routeId: Int?) : ViewModel() {
+class RouteDetailViewModel(
+    private val repository: DataRepository,
+    private val routeId: Int?,
+    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null
+) : ViewModel() {
     private val mutableState = MutableStateFlow<RouteDetailState>(RouteDetailState.Loading)
     val state = mutableState.asStateFlow()
+    private var savedRoute: Boolean = false
 
-    init { load() }
+    init {
+        observeSaved()
+        load()
+    }
+
+    private fun observeSaved() {
+        val id = routeId ?: return
+        val repo = favoriteRoutesRepository ?: return
+        viewModelScope.launch {
+            try {
+                repo.observeSavedRouteIds().collect { ids ->
+                    savedRoute = id in ids
+                    val ready = mutableState.value as? RouteDetailState.Ready
+                    if (ready != null) {
+                        mutableState.value = ready.copy(isSaved = savedRoute)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Giữ trạng thái chi tiết tuyến bình thường nếu không đọc được bookmark.
+            }
+        }
+    }
 
     fun load() {
         mutableState.value = RouteDetailState.Loading
@@ -40,7 +70,11 @@ class RouteDetailViewModel(private val repository: DataRepository, private val r
                     data.directions.find { it.id == id && it.visits.isNotEmpty() }?.detail(stops)
                 }
                 mutableState.value = if (route == null || directions.isEmpty()) RouteDetailState.Empty
-                    else RouteDetailState.Ready(route, directions)
+                else RouteDetailState.Ready(
+                    route = route,
+                    directions = directions,
+                    isSaved = savedRoute
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -57,5 +91,19 @@ class RouteDetailViewModel(private val repository: DataRepository, private val r
     fun showIllustrations(show: Boolean) {
         val ready = state.value as? RouteDetailState.Ready ?: return
         mutableState.value = ready.copy(showIllustrativeSegments = show)
+    }
+
+    fun toggleSaved() {
+        val id = routeId ?: return
+        val repo = favoriteRoutesRepository ?: return
+        viewModelScope.launch {
+            try {
+                repo.toggle(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Giữ nguyên trạng thái nếu ghi DB thất bại.
+            }
+        }
     }
 }

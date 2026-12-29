@@ -8,8 +8,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.travelgo.data.local.favorites.FavoritePlaceDao
 import com.example.travelgo.data.local.favorites.FavoritePlaceEntity
+import com.example.travelgo.data.local.favorites.FavoriteRouteDao
+import com.example.travelgo.data.local.favorites.FavoriteRouteEntity
 import com.example.travelgo.data.local.geocode.GeocodeCacheDao
 import com.example.travelgo.data.local.geocode.GeocodeCacheEntity
+import com.example.travelgo.data.local.history.SearchHistoryDao
+import com.example.travelgo.data.local.history.SearchHistoryEntity
 import com.example.travelgo.data.local.walk.WalkRouteCacheDao
 import com.example.travelgo.data.local.walk.WalkRouteCacheEntity
 
@@ -17,15 +21,19 @@ import com.example.travelgo.data.local.walk.WalkRouteCacheEntity
     entities = [
         FavoritePlaceEntity::class,
         WalkRouteCacheEntity::class,
-        GeocodeCacheEntity::class
+        GeocodeCacheEntity::class,
+        FavoriteRouteEntity::class,
+        SearchHistoryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class TravelGoDatabase : RoomDatabase() {
     abstract fun favoritePlaceDao(): FavoritePlaceDao
     abstract fun walkRouteCacheDao(): WalkRouteCacheDao
     abstract fun geocodeCacheDao(): GeocodeCacheDao
+    abstract fun favoriteRouteDao(): FavoriteRouteDao
+    abstract fun searchHistoryDao(): SearchHistoryDao
 
     companion object {
         private const val DATABASE_NAME = "travelgo.db"
@@ -77,6 +85,47 @@ abstract class TravelGoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_routes` (
+                        `routeId` INTEGER NOT NULL,
+                        `savedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`routeId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `search_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `pairKey` TEXT NOT NULL,
+                        `originName` TEXT NOT NULL,
+                        `originLat` REAL NOT NULL,
+                        `originLng` REAL NOT NULL,
+                        `destinationName` TEXT NOT NULL,
+                        `destinationLat` REAL NOT NULL,
+                        `destinationLng` REAL NOT NULL,
+                        `searchedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_search_history_pairKey`
+                    ON `search_history` (`pairKey`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_search_history_searchedAtMillis`
+                    ON `search_history` (`searchedAtMillis`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: TravelGoDatabase? = null
 
@@ -87,7 +136,7 @@ abstract class TravelGoDatabase : RoomDatabase() {
                     TravelGoDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

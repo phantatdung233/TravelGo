@@ -21,6 +21,7 @@ import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.PlanningConfig
 import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.RoutePlanner
+import com.example.travelgo.domain.SearchHistoryRepository
 import com.example.travelgo.domain.isFreshAt
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
@@ -90,7 +91,9 @@ class RouteSearchViewModel(
     private val plannerFactory: (BaselineData) -> RoutePlanner,
     private val initialFromId: Long? = null,
     private val initialToId: Long? = null,
+    private val initialOriginPoint: PlacePoint? = null,
     private val initialDestinationPoint: PlacePoint? = null,
+    private val searchHistoryRepository: SearchHistoryRepository? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val clockMillis: () -> Long = { SystemClock.elapsedRealtime() },
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -215,7 +218,7 @@ class RouteSearchViewModel(
             } else {
                 null
             }
-            val originPoint = freshOrigin?.toCurrentLocationPoint()
+            val originPoint = initialOriginPoint ?: freshOrigin?.toCurrentLocationPoint()
             val destinationPoint = initialDestinationPoint
             if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
             if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
@@ -227,6 +230,9 @@ class RouteSearchViewModel(
                         currentLocation = freshOrigin ?: current.currentLocation
                     )
                 }
+            }
+            if (initialOriginPoint != null && initialDestinationPoint != null) {
+                search()
             }
         }
     }
@@ -491,6 +497,7 @@ class RouteSearchViewModel(
                     if (ranked.isEmpty()) {
                         RouteSearchStatus.NoRoute
                     } else {
+                        recordSearchHistory(resolvedOrigin, resolvedDestination)
                         RouteSearchStatus.Ready(
                             plans = ranked,
                             selectedIndex = 0,
@@ -595,6 +602,19 @@ class RouteSearchViewModel(
                     isPlanDetailOpen = false
                 )
             )
+        }
+    }
+
+    private fun recordSearchHistory(origin: PlacePoint, destination: PlacePoint) {
+        val repo = searchHistoryRepository ?: return
+        viewModelScope.launch {
+            try {
+                repo.record(origin, destination)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Không làm ảnh hưởng kết quả tìm đường nếu ghi lịch sử thất bại.
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.example.travelgo.domain
 
+import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.RouteDirection
 import com.example.travelgo.domain.model.Stop
 import kotlin.math.roundToInt
@@ -32,7 +33,8 @@ sealed interface TimelineStep {
         val estimated: Boolean,
         val hasIllustrativeSegments: Boolean,
         val boardSynthesized: Boolean = false,
-        val alightSynthesized: Boolean = false
+        val alightSynthesized: Boolean = false,
+        val fare: FareStatus = FareStatus.FareMissing
     ) : TimelineStep {
         val durationLabel: String
             get() = if (estimated) "≈ $durationMinutes phút (ước tính)" else "≈ $durationMinutes phút"
@@ -65,7 +67,10 @@ data class PlanTimeline(
     val walkLabel: String,
     val fare: FormattedPlanFare,
     val steps: List<TimelineStep>,
-    val hasIllustrativeSegments: Boolean
+    val hasIllustrativeSegments: Boolean,
+    val routeNumbers: List<String> = emptyList(),
+    val totalDurationApproxLabel: String = totalDurationLabel,
+    val totalDistanceLabel: String = ""
 )
 
 object PlanTimelineMapper {
@@ -130,7 +135,8 @@ object PlanTimelineMapper {
                     estimated = ride.estimated,
                     hasIllustrativeSegments = rideIllustrative,
                     boardSynthesized = resolved.boardSynthesized,
-                    alightSynthesized = resolved.alightSynthesized
+                    alightSynthesized = resolved.alightSynthesized,
+                    fare = ride.fare
                 )
 
                 if (pos < rideIndices.lastIndex) {
@@ -187,7 +193,10 @@ object PlanTimelineMapper {
             walkLabel = formatPlanWalk(plan.walkMeters),
             fare = formatPlanFare(plan.fare),
             steps = steps,
-            hasIllustrativeSegments = hasIllustrative
+            hasIllustrativeSegments = hasIllustrative,
+            routeNumbers = plan.routeNumbers(routeNumbersById),
+            totalDurationApproxLabel = formatPlanDurationApprox(plan.totalSeconds),
+            totalDistanceLabel = formatPlanDistance(plan.totalDistanceMeters)
         )
     }
 

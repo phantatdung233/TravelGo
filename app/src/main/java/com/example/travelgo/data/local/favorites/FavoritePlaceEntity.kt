@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.travelgo.domain.FavoritePlace
+import com.example.travelgo.domain.normalizeFavoriteLabel
 
 @Entity(tableName = "favorite_places")
 data class FavoritePlaceEntity(
@@ -21,7 +22,7 @@ data class FavoritePlaceEntity(
 fun FavoritePlaceEntity.toDomain(): FavoritePlace = FavoritePlace(
     id = id,
     name = name,
-    label = label,
+    label = normalizeFavoriteLabel(label),
     group = group,
     lat = lat,
     lng = lng,

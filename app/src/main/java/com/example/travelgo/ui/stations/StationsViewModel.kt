@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.travelgo.TravelGoApplication
 import com.example.travelgo.domain.*
+import com.example.travelgo.domain.model.LatLng
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.IOException
@@ -31,8 +32,20 @@ data class StationsState(
     val index: StationIndex? = null,
     val radius: Int? = null,
     val failed: Boolean = false,
-    val saveFailed: Boolean = false
-)
+    val saveFailed: Boolean = false,
+    val selectedStopId: Int? = null
+) {
+    fun resolveFocusedStop(center: LatLng?): NearbyStop? {
+        val currentIndex = index ?: return null
+        val explicit = selectedStopId?.let { currentIndex.stops[it] }
+        if (explicit != null) {
+            val meters = center?.let { haversineMeters(it, explicit.location) } ?: 0.0
+            return NearbyStop(explicit, meters)
+        }
+        val anchor = center ?: return null
+        return nearbyStops(currentIndex.stops.values, anchor, 5_000).firstOrNull()
+    }
+}
 
 class StationsViewModel(app: Application) : AndroidViewModel(app) {
     private val store = app.preferences
@@ -55,6 +68,10 @@ class StationsViewModel(app: Application) : AndroidViewModel(app) {
                 mutableState.value = StationsState(failed = true)
             }
         }
+    }
+
+    fun selectStop(stopId: Int?) {
+        mutableState.update { it.copy(selectedStopId = stopId) }
     }
 
     fun setRadius(radius: Int) {
