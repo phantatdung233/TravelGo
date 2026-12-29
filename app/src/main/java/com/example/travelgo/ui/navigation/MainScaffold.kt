@@ -1,40 +1,69 @@
 package com.example.travelgo.ui.navigation
 
+import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -48,6 +77,7 @@ import com.example.travelgo.domain.PlaceSource
 import com.example.travelgo.domain.ThemeMode
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Stop
+import com.example.travelgo.ui.components.LocalTabActive
 import com.example.travelgo.ui.components.PlacePickerSheet
 import com.example.travelgo.ui.favorites.FavoritesScreen
 import com.example.travelgo.ui.favorites.FavoritesViewModel
@@ -55,12 +85,12 @@ import com.example.travelgo.ui.favorites.ReservedLabelConflictDialog
 import com.example.travelgo.ui.favorites.SaveFavoriteRequest
 import com.example.travelgo.ui.favorites.SaveFavoriteSheet
 import com.example.travelgo.ui.home.HomeRoute
+import com.example.travelgo.ui.home.HomeViewModel
 import com.example.travelgo.ui.map.MapRoute
+import com.example.travelgo.ui.map.MapViewModel
 import com.example.travelgo.ui.more.DataVersionScreen
 import com.example.travelgo.ui.more.DataVersionUiState
 import com.example.travelgo.ui.more.DataVersionViewModel
-import java.text.NumberFormat
-import java.util.Locale
 import com.example.travelgo.ui.more.FareGuideScreen
 import com.example.travelgo.ui.more.FareGuideViewModel
 import com.example.travelgo.ui.more.MoreScreen
@@ -76,15 +106,21 @@ import com.example.travelgo.ui.routesearch.MapPinPickerScreen
 import com.example.travelgo.ui.routesearch.RouteSearchRoute
 import com.example.travelgo.ui.stations.StationDetailScreen
 import com.example.travelgo.ui.stations.StationsViewModel
+import com.example.travelgo.ui.theme.Spacing
 import com.example.travelgo.ui.theme.TravelGoTheme
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 private val DEFAULT_PIN_CENTER = LatLng(10.7769, 106.7009)
+private val StitchBottomBarShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+private const val MAIN_TABS_ROUTE = "main-tabs"
 
 /**
  * Khung chính 4 tab theo Stitch & `DESIGN.md`.
- * Thanh điều hướng dưới đáy hiển thị ở 4 tab chính và `Chi tiết tuyến`,
- * tự ẩn ở các màn con chuyên sâu để tối đa không gian nội dung.
+ * Giữ lại 4 tab chính đã khởi tạo lười (lazy-retained) trong cùng một điểm đến `main-tabs`
+ * để việc chuyển đổi giữa Trang chính · Bản đồ · Tuyến · Cài đặt không huỷ/dựng lại `MapView`
+ * hay danh sách, loại bỏ giật khung hình trên UI thread.
  */
 @Composable
 fun MainScaffold(
@@ -95,13 +131,35 @@ fun MainScaffold(
     onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
-    val currentRoute = currentDestination?.route
+    val currentRoute = navBackStackEntry?.destination?.route
     val snackbarHostState = remember { SnackbarHostState() }
+    var activeTab by rememberSaveable { mutableStateOf(initialDestination) }
 
-    val showBottomBar = currentRoute == null ||
-        TopLevelDestination.entries.any { it.route == currentRoute } ||
-        currentRoute == "route/{routeId}"
+    val isOnMainTabs = currentRoute == null || currentRoute == MAIN_TABS_ROUTE
+    val selectedTab = when {
+        currentRoute == "route/{routeId}" -> TopLevelDestination.ROUTES
+        else -> activeTab
+    }
+
+    val isDarkTheme = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val view = LocalView.current
+    val headerUsesBrandColor = !(isOnMainTabs && activeTab == TopLevelDestination.MAP)
+    val lightStatusBars = (headerUsesBrandColor == isDarkTheme)
+    val lightNavBars = !isDarkTheme
+    LaunchedEffect(view, lightStatusBars, lightNavBars) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowInsetsControllerCompat(window, view)
+        // Sáng: nền header xanh đậm → icon trắng (false); Bản đồ nền sáng → icon tối (true).
+        // Tối: nền header xanh mint sáng → icon tối (true); Bản đồ nền tối → icon trắng (false).
+        controller.isAppearanceLightStatusBars = lightStatusBars
+        controller.isAppearanceLightNavigationBars = lightNavBars
+    }
+
+    val showBottomBar = isOnMainTabs || currentRoute == "route/{routeId}"
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -110,56 +168,28 @@ fun MainScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                    ) {
-                        TopLevelDestination.entries.forEach { destination ->
-                            val selected = currentDestination?.hierarchy?.any {
-                                it.route == destination.route ||
-                                    (destination == TopLevelDestination.ROUTES && it.route == "route/{routeId}")
-                            } == true
-
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (!selected) {
-                                        navController.openTab(destination)
-                                    } else if (currentRoute != destination.route) {
-                                        navController.openTab(destination)
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) {
-                                            destination.selectedIcon
-                                        } else {
-                                            destination.unselectedIcon
-                                        },
-                                        contentDescription = destination.label
-                                    )
-                                },
-                                label = {
-                                    Text(text = destination.label)
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            )
+                StitchBottomBar(
+                    selectedDestination = selectedTab,
+                    onSelectDestination = { destination ->
+                        activeTab = destination
+                        if (!isOnMainTabs) {
+                            navController.popBackStack(MAIN_TABS_ROUTE, inclusive = false)
                         }
                     }
-                }
+                )
             }
         }
     ) { innerPadding ->
         TravelGoNavHost(
             navController = navController,
-            startDestination = initialDestination,
+            currentRoute = currentRoute,
+            activeTab = activeTab,
+            onSelectTab = { destination ->
+                activeTab = destination
+                if (navController.currentDestination?.route != MAIN_TABS_ROUTE) {
+                    navController.popBackStack(MAIN_TABS_ROUTE, inclusive = false)
+                }
+            },
             snackbarHostState = snackbarHostState,
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
@@ -169,10 +199,115 @@ fun MainScaffold(
 }
 
 @Composable
+private fun StitchBottomBar(
+    selectedDestination: TopLevelDestination,
+    onSelectDestination: (TopLevelDestination) -> Unit
+) {
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawWithContent {
+                drawContent()
+                val radius = 16.dp.toPx()
+                val strokePx = 1.dp.toPx()
+                val halfStroke = strokePx / 2f
+                val path = Path().apply {
+                    moveTo(0f, radius)
+                    arcTo(
+                        rect = Rect(0f, halfStroke, radius * 2f, radius * 2f + halfStroke),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false
+                    )
+                    lineTo(size.width - radius, halfStroke)
+                    arcTo(
+                        rect = Rect(
+                            size.width - radius * 2f,
+                            halfStroke,
+                            size.width,
+                            radius * 2f + halfStroke
+                        ),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false
+                    )
+                }
+                drawPath(path = path, color = borderColor, style = Stroke(width = strokePx))
+            },
+        shape = StitchBottomBarShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TopLevelDestination.entries.forEach { destination ->
+                val selected = destination == selectedDestination
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onSelectDestination(destination) }
+                        )
+                        .padding(vertical = Spacing.xxs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(32.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerLowest
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = destination.label,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(if (selected) 20.dp else 22.dp)
+                        )
+                    }
+                    Text(
+                        text = destination.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun TravelGoNavHost(
     navController: NavHostController,
     modifier: Modifier = Modifier,
-    startDestination: TopLevelDestination = TopLevelDestination.HOME,
+    currentRoute: String? = null,
+    activeTab: TopLevelDestination = TopLevelDestination.HOME,
+    onSelectTab: (TopLevelDestination) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {}
@@ -182,8 +317,31 @@ fun TravelGoNavHost(
     val scope = rememberCoroutineScope()
     val sharedOwner = checkNotNull(LocalViewModelStoreOwner.current)
 
+    val homeModel: HomeViewModel = viewModel(
+        viewModelStoreOwner = sharedOwner,
+        factory = viewModelFactory {
+            initializer {
+                HomeViewModel(
+                    favoritesRepository = app.favoritesRepository,
+                    dataRepository = app.dataRepository
+                )
+            }
+        }
+    )
+    val mapModel: MapViewModel = viewModel(sharedOwner)
     val stationsModel: StationsViewModel = viewModel(sharedOwner)
     val stationsState by stationsModel.state.collectAsState()
+    val routesModel: RoutesViewModel = viewModel(
+        viewModelStoreOwner = sharedOwner,
+        factory = viewModelFactory {
+            initializer {
+                RoutesViewModel(
+                    repository = app.dataRepository,
+                    favoriteRoutesRepository = app.favoriteRoutesRepository
+                )
+            }
+        }
+    )
 
     val dataVersionModel: DataVersionViewModel = viewModel(
         viewModelStoreOwner = sharedOwner,
@@ -220,6 +378,11 @@ fun TravelGoNavHost(
         }
     )
     val placeSearchState by placeSearchModel.state.collectAsState()
+
+    val mountedTabs = remember { mutableStateListOf(activeTab) }
+    if (activeTab !in mountedTabs) {
+        mountedTabs.add(activeTab)
+    }
 
     var showHomePlaceSearch by rememberSaveable { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<SaveFavoriteRequest?>(null) }
@@ -258,106 +421,115 @@ fun TravelGoNavHost(
     Box(modifier = modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
-            startDestination = startDestination.route,
+            startDestination = MAIN_TABS_ROUTE,
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
             modifier = Modifier.fillMaxSize()
         ) {
-            TopLevelDestination.entries.forEach { destination ->
-                composable(destination.route) {
-                    when (destination) {
-                        TopLevelDestination.HOME -> HomeRoute(
-                            onOpenMapTab = { navController.openTab(TopLevelDestination.MAP) },
-                            onOpenRouteSearch = { navController.navigate("routeSearch") },
-                            onOpenFavorites = { navController.navigate("favorites") },
-                            onOpenRoutesTab = { navController.openTab(TopLevelDestination.ROUTES) },
-                            onOpenCommute = { fromId, toId ->
-                                navController.navigate("routeSearch?from=$fromId&to=$toId")
-                            },
-                            onOpenRoute = { routeId ->
-                                navController.navigate("route/$routeId")
-                            },
-                            onOpenStation = { stationId ->
-                                navController.navigate("station/$stationId")
-                            },
-                            onUseFavoriteAsOrigin = { placeId ->
-                                navController.navigate("routeSearch?from=$placeId")
-                            },
-                            onUseFavoriteAsDestination = { placeId ->
-                                navController.navigate("routeSearch?to=$placeId")
-                            },
-                            onFindAddress = { query ->
-                                placeSearchModel.reset(initialQuery = query)
-                                showHomePlaceSearch = true
+            composable(MAIN_TABS_ROUTE) {
+                BackHandler(enabled = activeTab != TopLevelDestination.HOME) {
+                    onSelectTab(TopLevelDestination.HOME)
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    mountedTabs.forEach { destination ->
+                        val isActive = destination == activeTab
+                        val tabModifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(if (isActive) 1f else 0f)
+                            .graphicsLayer {
+                                alpha = if (isActive) 1f else 0f
+                                translationX = if (isActive) 0f else size.width * 2f
                             }
-                        )
-
-                        TopLevelDestination.MORE -> {
-                            val successManifest = (dataVersionState as? DataVersionUiState.Success)?.manifest
-                            val numbers = remember {
-                                NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
-                            }
-                            val datasetSummary = if (successManifest != null) {
-                                "${numbers.format(successManifest.counts.routes)} tuyến, ${numbers.format(successManifest.counts.stops)} trạm"
-                            } else {
-                                "Đang tải dữ liệu nền..."
-                            }
-                            val datasetVersion = successManifest?.let { "v${it.version}" } ?: "—"
-                            MoreScreen(
-                                onDataVersion = { navController.navigate("data-version") },
-                                onFavorites = { navController.navigate("favorites") },
-                                onSearchHistory = { navController.navigate("search-history") },
-                                onFareGuide = { navController.navigate("fare-guide") },
-                                themeMode = themeMode,
-                                onThemeModeChange = onThemeModeChange,
-                                datasetSummary = datasetSummary,
-                                datasetVersion = datasetVersion
-                            )
-                        }
-
-                        TopLevelDestination.MAP -> MapRoute(
-                            stations = stationsModel,
-                            onStation = { navController.navigate("station/$it") },
-                            onRoute = { navController.navigate("route/$it") },
-                            onOpenRouteSearch = { stop -> navigateToRouteSearch(dest = stop) },
-                            onFindAddress = { query ->
-                                placeSearchModel.reset(initialQuery = query)
-                                showHomePlaceSearch = true
-                            },
-                            onSaveStop = { stop ->
-                                pendingSave = SaveFavoriteRequest(
-                                    defaultName = stop.name,
-                                    lat = stop.location.latitude,
-                                    lng = stop.location.longitude
-                                )
-                            },
-                            onSavePoint = { point ->
-                                pendingSave = SaveFavoriteRequest(
-                                    defaultName = "Điểm đã chọn",
-                                    lat = point.latitude,
-                                    lng = point.longitude
-                                )
-                            }
-                        )
-
-                        TopLevelDestination.ROUTES -> {
-                            val model: RoutesViewModel = viewModel(factory = viewModelFactory {
-                                initializer {
-                                    RoutesViewModel(
-                                        repository = app.dataRepository,
-                                        favoriteRoutesRepository = app.favoriteRoutesRepository
+                            .then(if (isActive) Modifier else Modifier.clearAndSetSemantics {})
+                        Box(modifier = tabModifier) {
+                            CompositionLocalProvider(LocalTabActive provides isActive) {
+                                when (destination) {
+                                    TopLevelDestination.HOME -> HomeRoute(
+                                        model = homeModel,
+                                        onOpenMapTab = { onSelectTab(TopLevelDestination.MAP) },
+                                        onOpenRouteSearch = { navController.navigate("routeSearch") },
+                                        onOpenFavorites = { navController.navigate("favorites") },
+                                        onOpenRoutesTab = { onSelectTab(TopLevelDestination.ROUTES) },
+                                        onOpenCommute = { fromId, toId ->
+                                            navController.navigate("routeSearch?from=$fromId&to=$toId")
+                                        },
+                                        onOpenRoute = { routeId ->
+                                            navController.navigate("route/$routeId")
+                                        },
+                                        onOpenStation = { stationId ->
+                                            navController.navigate("station/$stationId")
+                                        },
+                                        onUseFavoriteAsOrigin = { placeId ->
+                                            navController.navigate("routeSearch?from=$placeId")
+                                        },
+                                        onUseFavoriteAsDestination = { placeId ->
+                                            navController.navigate("routeSearch?to=$placeId")
+                                        },
+                                        onFindAddress = { query ->
+                                            placeSearchModel.reset(initialQuery = query)
+                                            showHomePlaceSearch = true
+                                        }
                                     )
+
+                                    TopLevelDestination.MORE -> {
+                                        val successManifest = (dataVersionState as? DataVersionUiState.Success)?.manifest
+                                        val numbers = remember {
+                                            NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
+                                        }
+                                        val datasetSummary = if (successManifest != null) {
+                                            "${numbers.format(successManifest.counts.routes)} tuyến, ${numbers.format(successManifest.counts.stops)} trạm"
+                                        } else {
+                                            "Đang tải dữ liệu nền..."
+                                        }
+                                        val datasetVersion = successManifest?.let { "v${it.version}" } ?: "—"
+                                        MoreScreen(
+                                            onDataVersion = { navController.navigate("data-version") },
+                                            onFavorites = { navController.navigate("favorites") },
+                                            onSearchHistory = { navController.navigate("search-history") },
+                                            onFareGuide = { navController.navigate("fare-guide") },
+                                            themeMode = themeMode,
+                                            onThemeModeChange = onThemeModeChange,
+                                            datasetSummary = datasetSummary,
+                                            datasetVersion = datasetVersion
+                                        )
+                                    }
+
+                                    TopLevelDestination.MAP -> MapRoute(
+                                        model = mapModel,
+                                        stations = stationsModel,
+                                        onStation = { navController.navigate("station/$it") },
+                                        onRoute = { navController.navigate("route/$it") },
+                                        onOpenRouteSearch = { stop -> navigateToRouteSearch(dest = stop) },
+                                        onFindAddress = { query ->
+                                            placeSearchModel.reset(initialQuery = query)
+                                            showHomePlaceSearch = true
+                                        },
+                                        onSaveStop = { stop ->
+                                            pendingSave = SaveFavoriteRequest(
+                                                defaultName = stop.name,
+                                                lat = stop.location.latitude,
+                                                lng = stop.location.longitude
+                                            )
+                                        }
+                                    )
+
+                                    TopLevelDestination.ROUTES -> {
+                                        val state by routesModel.state.collectAsState()
+                                        RoutesScreen(
+                                            state = state,
+                                            onQuery = routesModel::setQuery,
+                                            onRetry = routesModel::retry,
+                                            onFilter = routesModel::setFilter,
+                                            onClearFilters = routesModel::clearFilters,
+                                            onToggleSaved = routesModel::toggleSaved,
+                                            onOpenMap = { onSelectTab(TopLevelDestination.MAP) },
+                                            onRoute = { route -> navController.navigate("route/${route.id}") }
+                                        )
+                                    }
                                 }
-                            })
-                            val state by model.state.collectAsState()
-                            RoutesScreen(
-                                state = state,
-                                onQuery = model::setQuery,
-                                onRetry = model::retry,
-                                onFilter = model::setFilter,
-                                onClearFilters = model::clearFilters,
-                                onToggleSaved = model::toggleSaved,
-                                onOpenMap = { navController.openTab(TopLevelDestination.MAP) },
-                                onRoute = { route -> navController.navigate("route/${route.id}") }
-                            )
+                            }
                         }
                     }
                 }
@@ -574,7 +746,7 @@ fun TravelGoNavHost(
         )
     }
 
-    val onFavoritesScreen = navController.currentBackStackEntryAsState().value?.destination?.route == "favorites"
+    val onFavoritesScreen = currentRoute == "favorites"
     if (showAddFavoritePicker && pendingSave == null) {
         PlacePickerSheet(
             title = if (addFavoritePresetLabel != null) {
@@ -648,14 +820,6 @@ fun TravelGoNavHost(
                 onDismiss = favoritesModel::dismissPendingConflict
             )
         }
-    }
-}
-
-private fun NavHostController.openTab(destination: TopLevelDestination) {
-    navigate(destination.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
     }
 }
 

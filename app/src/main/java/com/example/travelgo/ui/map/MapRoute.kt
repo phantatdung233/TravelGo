@@ -46,8 +46,7 @@ fun MapRoute(
     onRoute: (Int) -> Unit = {},
     onOpenRouteSearch: ((Stop?) -> Unit)? = null,
     onFindAddress: ((String) -> Unit)? = null,
-    onSaveStop: ((Stop) -> Unit)? = null,
-    onSavePoint: ((LatLng) -> Unit)? = null
+    onSaveStop: ((Stop) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -198,7 +197,6 @@ fun MapRoute(
         },
         onRetryTiles = { model.updateTileError(false) },
         onTileError = model::updateTileError,
-        onSaveStop = onSaveStop,
-        onSavePoint = onSavePoint
+        onSaveStop = onSaveStop
     )
 }

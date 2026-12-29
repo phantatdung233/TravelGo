@@ -18,9 +18,17 @@ import java.io.IOException
 private val Context.themePreferences: DataStore<Preferences> by preferencesDataStore("app_preferences")
 
 class PreferencesThemeRepository(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val cacheContext: Context? = null
 ) : ThemePreferenceRepository {
-    constructor(context: Context) : this(context.applicationContext.themePreferences)
+    constructor(context: Context) : this(context.applicationContext.themePreferences, context.applicationContext)
+
+    fun readCachedThemeMode(): ThemeMode {
+        val raw = cacheContext
+            ?.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+            ?.getString(KEY_THEME_CACHE, null)
+        return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+    }
 
     override fun observeThemeMode(): Flow<ThemeMode> = dataStore.data
         .catch { error ->
@@ -33,10 +41,21 @@ class PreferencesThemeRepository(
         }
         .map { prefs ->
             val raw = prefs[KEY_THEME_MODE]
-            ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+            val mode = ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+            cacheContext
+                ?.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.putString(KEY_THEME_CACHE, mode.name)
+                ?.apply()
+            mode
         }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
+        cacheContext
+            ?.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putString(KEY_THEME_CACHE, mode.name)
+            ?.apply()
         try {
             dataStore.edit { prefs ->
                 prefs[KEY_THEME_MODE] = mode.name
@@ -48,6 +67,8 @@ class PreferencesThemeRepository(
 
     private companion object {
         const val TAG = "ThemePreferences"
+        const val CACHE_PREFS = "theme_mode_cache"
+        const val KEY_THEME_CACHE = "theme_mode"
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
     }
 }

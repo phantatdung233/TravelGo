@@ -76,7 +76,8 @@ abstract class RouteDetailChecks {
         compose.onNodeWithTag("illustrations").assertIsOn().performClick().assertIsOff()
 
         val label = "* Bổ sung từ chiều ngược"
-        list.performScrollToNode(hasText(label))
+        list.performScrollToNode(hasTestTag("route-detail-stops-list"))
+        compose.onNodeWithTag("route-detail-stops-list").performScrollToNode(hasText(label))
         compose.onNodeWithText(label).performClick()
         assertEquals(state.directions.first().visits.single { it.synthesized }.stop.id, station)
 
@@ -99,5 +100,43 @@ abstract class RouteDetailChecks {
 
         compose.runOnIdle { state = ready("62-4") }
         compose.onNodeWithText("Chưa có dữ liệu giãn cách").assertExists()
+    }
+
+    @Test fun stopsListHasBoundedScrollableHeight() {
+        val data = runBlocking {
+            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+        }
+        val stops = data.stops.associateBy { it.id }
+        val route = data.routes.single { it.routeNo == "01" }
+        val state = RouteDetailState.Ready(
+            route = route,
+            directions = route.directionIds.map { id ->
+                data.directions.single { it.id == id }.detail(stops)
+            }
+        )
+        compose.setContent {
+            TravelGoTheme {
+                RouteDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onSelect = {},
+                    onIllustrations = {},
+                    onStation = {},
+                    onRetry = {},
+                    onFindRouteToStop = {}
+                )
+            }
+        }
+        val outer = compose.onNodeWithTag("route-detail")
+        outer.performScrollToNode(hasTestTag("route-detail-stops-list"))
+        val stopsList = compose.onNodeWithTag("route-detail-stops-list")
+        stopsList.assertExists()
+        val heightDp = with(compose.density) {
+            stopsList.fetchSemanticsNode().size.height.toDp().value
+        }
+        assertTrue("Expected bounded stops list height (<= 340dp), was ${heightDp}dp", heightDp <= 340f)
+        val lastStop = state.directions.first().visits.last().stop.name
+        stopsList.performScrollToNode(hasText(lastStop))
+        compose.onNodeWithText(lastStop).assertExists()
     }
 }

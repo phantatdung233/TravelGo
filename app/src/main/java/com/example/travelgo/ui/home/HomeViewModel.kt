@@ -110,8 +110,11 @@ class HomeViewModel(
             try {
                 val data = repo.loadBaseline()
                 baselineData = data
-                stationIndex = withContext(searchDispatcher) { StationIndex(data) }
-                rebuildIndex()
+                val (builtStations, builtSearch) = withContext(searchDispatcher) {
+                    StationIndex(data) to SearchIndex.from(data = data, favorites = favoritesList)
+                }
+                stationIndex = builtStations
+                searchIndex = builtSearch
                 val nearest = computeNearestStop(mutableState.value.location)
                 mutableState.update {
                     it.copy(

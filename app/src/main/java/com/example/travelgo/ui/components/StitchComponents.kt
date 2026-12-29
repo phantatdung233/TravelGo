@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -30,8 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -75,8 +75,8 @@ fun StitchHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = Spacing.md, end = Spacing.md, top = Spacing.sm, bottom = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                .padding(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             content = content
         )
     }
@@ -92,12 +92,15 @@ fun StitchSubHeader(
     bottomContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     StitchHeader(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Spacing.minTouchTarget)
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart)
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Quay lại",
@@ -106,7 +109,9 @@ fun StitchSubHeader(
             }
             if (titleContent != null) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = Spacing.minTouchTarget),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                     content = titleContent
@@ -114,14 +119,18 @@ fun StitchSubHeader(
             } else {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onPrimary,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = Spacing.minTouchTarget)
                 )
             }
             Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions
             )
@@ -176,31 +185,55 @@ fun StitchPillSearchField(
     clearContentDescription: String = "Xoá từ khoá",
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .let { if (inputTag != null) it.testTag(inputTag) else it },
-        singleLine = true,
+            .heightIn(min = 52.dp),
         shape = CircleShape,
-        placeholder = {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        leadingIcon = {
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = Spacing.md, end = Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
-        },
-        trailingIcon = {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = Spacing.sm),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let { if (inputTag != null) it.testTag(inputTag) else it }
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (value.isNotEmpty()) {
                     IconButton(
@@ -210,7 +243,8 @@ fun StitchPillSearchField(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = clearContentDescription,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -218,16 +252,8 @@ fun StitchPillSearchField(
                     trailingContent()
                 }
             }
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-        )
-    )
+        }
+    }
 }
 
 @Composable
@@ -235,16 +261,25 @@ fun RouteBadgePill(
     label: String,
     modifier: Modifier = Modifier,
     useTertiary: Boolean = false,
+    useTertiaryContainer: Boolean = false,
+    usePrimaryContainer: Boolean = false,
+    useSecondary: Boolean = false,
     useSecondaryContainer: Boolean = false,
     showBusIcon: Boolean = true
 ) {
     val container = when {
+        useTertiaryContainer -> MaterialTheme.colorScheme.tertiaryContainer
         useTertiary -> MaterialTheme.colorScheme.tertiary
+        usePrimaryContainer -> MaterialTheme.colorScheme.primaryContainer
+        useSecondary -> MaterialTheme.colorScheme.secondary
         useSecondaryContainer -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.primary
     }
     val content = when {
+        useTertiaryContainer -> MaterialTheme.colorScheme.onTertiaryContainer
         useTertiary -> MaterialTheme.colorScheme.onTertiary
+        usePrimaryContainer -> MaterialTheme.colorScheme.onPrimaryContainer
+        useSecondary -> MaterialTheme.colorScheme.onSecondary
         useSecondaryContainer -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onPrimary
     }

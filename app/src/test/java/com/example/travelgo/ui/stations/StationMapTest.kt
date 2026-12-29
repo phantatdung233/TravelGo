@@ -116,4 +116,46 @@ abstract class StationChecks {
         compose.onNodeWithTag("map-stop-sheet-list").performScrollToIndex(0)
         compose.onNodeWithText("Offline").assertExists()
     }
+
+    @Test fun focusedStopSheetCanCollapseAndHasNoFloatingSavePointButton() {
+        val baseline = runBlocking {
+            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+        }
+        val index = StationIndex(baseline)
+        val stop = index.stops.getValue(35)
+        val map = MapUiState(
+            permission = LocationPermissionState.Granted,
+            myLocation = stop.location,
+            selectedPoint = stop.location
+        )
+        val stations = StationsState(index = index, radius = 500, selectedStopId = stop.id)
+
+        compose.setContent {
+            TravelGoTheme {
+                StationMap(
+                    state = map,
+                    onTap = {},
+                    onOpenSettings = {},
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    data = stations,
+                    onRetry = {}
+                )
+            }
+        }
+
+        // Không còn nút nổi "Lưu điểm đã chọn" vì thẻ trạm đã có nút lưu
+        compose.onNodeWithTag("map-save-picked-point").assertDoesNotExist()
+        compose.onNodeWithText("Lưu điểm đã chọn").assertDoesNotExist()
+
+        // Đang mở rộng: có nút kéo/thu gọn và có thể thu nhỏ sheet xuống thanh gọn
+        val expandedBounds = compose.onNodeWithTag("stations").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("map-sheet-drag-handle").assertExists().performClick()
+        compose.waitForIdle()
+        val collapsedBounds = compose.onNodeWithTag("stations").fetchSemanticsNode().boundsInRoot
+        assert(collapsedBounds.top > expandedBounds.top) {
+            "Expected collapsed sheet top (${collapsedBounds.top}) to move down below expanded top (${expandedBounds.top})"
+        }
+    }
 }

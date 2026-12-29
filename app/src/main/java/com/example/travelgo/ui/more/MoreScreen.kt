@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Copyright
@@ -59,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.ActiveDataSource
 import com.example.travelgo.domain.DataUpdateFailureReason
@@ -156,32 +158,40 @@ fun MoreScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            modifier = Modifier.size(48.dp),
-                            shape = CircleShape,
+                            modifier = Modifier.size(44.dp),
+                            shape = MaterialTheme.shapes.large,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(imageVector = Icons.Outlined.Storage, contentDescription = null)
+                                Icon(
+                                    imageVector = Icons.Outlined.Storage,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = "Dữ liệu tuyến ngoại tuyến",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = datasetSummary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Surface(
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         ) {
@@ -189,7 +199,7 @@ fun MoreScreen(
                                 text = datasetVersion,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(
-                                    horizontal = Spacing.sm,
+                                    horizontal = Spacing.xs,
                                     vertical = Spacing.xxs
                                 )
                             )
@@ -197,7 +207,8 @@ fun MoreScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -206,7 +217,7 @@ fun MoreScreen(
             item(key = "shortcuts-card") {
                 StitchCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
-                        icon = Icons.Outlined.Bookmark,
+                        icon = Icons.Outlined.Bookmarks,
                         iconContainer = MaterialTheme.colorScheme.secondaryContainer,
                         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = "Địa điểm yêu thích",
@@ -220,17 +231,15 @@ fun MoreScreen(
                         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                         title = "Lịch sử tìm đường",
-                        subtitle = "Xem lại các lộ trình đã tìm gần đây",
                         onClick = onSearchHistory,
                         modifier = Modifier.testTag("settings-search-history")
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SettingsRow(
                         icon = Icons.Outlined.ConfirmationNumber,
-                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
                         iconTint = MaterialTheme.colorScheme.primary,
                         title = "Giá vé & hướng dẫn đi buýt",
-                        subtitle = "Biểu giá và cách ước tính thời gian",
                         onClick = onFareGuide,
                         modifier = Modifier.testTag("settings-fare-guide")
                     )
@@ -402,15 +411,17 @@ private fun SettingsRow(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
         if (trailingValue != null) {
             Text(
                 text = trailingValue,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -729,9 +740,9 @@ fun DataVersionScreen(
                                     state.shortSha256?.let { shortHash ->
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                         val hashLabel = if (state.source is ActiveDataSource.Remote) {
-                                            "Mã kiểm tra gói (SHA-256)"
+                                            "Mã SHA-256 (gói)"
                                         } else {
-                                            "Mã kiểm tra bộ tệp (SHA-256)"
+                                            "Mã SHA-256"
                                         }
                                         MetadataRow(hashLabel, shortHash)
                                     }
@@ -785,20 +796,21 @@ private fun MetadataRow(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = Spacing.sm)
+            modifier = Modifier.weight(0.38f)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.62f)
         )
     }
 }

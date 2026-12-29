@@ -4,20 +4,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
@@ -57,23 +61,11 @@ fun MapScreen(
     selectedStation: Int = -1,
     onMarker: (Int) -> Unit = {},
     topOverlay: (@Composable () -> Unit)? = null,
-    mapContent: @Composable (Modifier, Int) -> Unit = { modifier, request ->
-        TravelGoMap(
-            points = stationPoints + listOfNotNull(state.selectedPoint),
-            cameraPoints = listOfNotNull(state.selectedPoint),
-            highlightedIndex = selectedStation,
-            onPointClick = { if (it in stationPoints.indices) onMarker(it) },
-            myLocation = state.myLocation,
-            mode = MapMode.Full,
-            onTap = onTap,
-            modifier = modifier,
-            offline = !state.online || state.tileError,
-            locationRequest = request,
-            onTileError = onTileError
-        )
-    }
+    bottomControlsPadding: Dp = Spacing.sm,
+    mapContent: (@Composable (Modifier, Int) -> Unit)? = null
 ) {
     var locationRequest by rememberSaveable { mutableIntStateOf(0) }
+    var retryRequest by rememberSaveable { mutableIntStateOf(0) }
     val description = when (state.status) {
         MapStatus.Loading -> "Đang lấy vị trí"
         MapStatus.Empty -> "Bản đồ TP.HCM"
@@ -86,7 +78,25 @@ fun MapScreen(
             .testTag("map-screen")
             .semantics { stateDescription = description }
     ) {
-        mapContent(Modifier.fillMaxSize(), locationRequest)
+        if (mapContent != null) {
+            mapContent(Modifier.fillMaxSize(), locationRequest)
+        } else {
+            TravelGoMap(
+                points = stationPoints + listOfNotNull(state.selectedPoint),
+                cameraPoints = listOfNotNull(state.selectedPoint),
+                highlightedIndex = selectedStation,
+                onPointClick = { if (it in stationPoints.indices) onMarker(it) },
+                myLocation = state.myLocation,
+                mode = MapMode.Full,
+                onTap = onTap,
+                modifier = Modifier.fillMaxSize(),
+                offline = !state.online,
+                locationRequest = locationRequest,
+                retryTrigger = retryRequest,
+                onTileError = onTileError,
+                attributionBottomPadding = bottomControlsPadding
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -124,27 +134,42 @@ fun MapScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.CloudOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = "Không tải được nền bản đồ",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         FilledTonalButton(
-                            onClick = onRetryTiles,
+                            onClick = {
+                                retryRequest++
+                                onRetryTiles()
+                            },
                             shape = CircleShape,
-                            modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+                            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         ) {
-                            Text("Thử lại")
+                            Text(
+                                text = "Thử lại",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -163,18 +188,27 @@ fun MapScreen(
                 }
             }
         }
-        FloatingActionButton(
+        Surface(
             onClick = { if (state.myLocation != null) locationRequest++ },
+            enabled = state.myLocation != null,
             shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             contentColor = MaterialTheme.colorScheme.primary,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = Spacing.md, bottom = Spacing.md)
+                .padding(end = Spacing.md, bottom = bottomControlsPadding)
+                .size(Spacing.minTouchTarget)
                 .alpha(if (state.myLocation == null) 0.5f else 1f)
                 .semantics { if (state.myLocation == null) disabled() }
         ) {
-            Icon(Icons.Default.MyLocation, contentDescription = "Về vị trí của tôi")
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.MyLocation,
+                    contentDescription = "Về vị trí của tôi",
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }

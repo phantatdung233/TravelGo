@@ -3,11 +3,18 @@ package com.example.travelgo.ui.home
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,6 +50,28 @@ fun HomeRoute(
 ) {
     val context = LocalContext.current
     val state by model.state.collectAsState()
+    var online by remember { mutableStateOf(true) }
+
+    DisposableEffect(context, model) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        fun refreshNetwork() {
+            val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+            val isOnline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            online = isOnline
+            if (isOnline) {
+                model.updateTileError(false)
+            }
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = refreshNetwork()
+            override fun onLost(network: Network) = refreshNetwork()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refreshNetwork()
+        }
+        refreshNetwork()
+        connectivity?.registerDefaultNetworkCallback(callback)
+        onDispose { connectivity?.unregisterNetworkCallback(callback) }
+    }
+
     LifecycleResumeEffect(context, model) {
         val manager = context.getSystemService(LocationManager::class.java)
         val listener = object : LocationListener {
@@ -78,6 +107,7 @@ fun HomeRoute(
 
     HomeScreen(
         state = state,
+        online = online,
         onOpenMapTab = onOpenMapTab,
         onOpenRouteSearch = onOpenRouteSearch,
         onOpenFavorites = onOpenFavorites,

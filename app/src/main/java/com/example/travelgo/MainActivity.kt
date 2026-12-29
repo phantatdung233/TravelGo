@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.travelgo.data.preferences.PreferencesThemeRepository
 import com.example.travelgo.ui.more.ThemeViewModel
 import com.example.travelgo.ui.navigation.MainScaffold
 import com.example.travelgo.ui.theme.TravelGoTheme
@@ -22,7 +23,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeModel: ThemeViewModel? = app?.let {
                 viewModel(factory = viewModelFactory {
-                    initializer { ThemeViewModel(it.themePreferenceRepository) }
+                    initializer {
+                        val repo = it.themePreferenceRepository
+                        val cached = (repo as? PreferencesThemeRepository)?.readCachedThemeMode()
+                            ?: com.example.travelgo.domain.ThemeMode.SYSTEM
+                        ThemeViewModel(repo, initialMode = cached)
+                    }
                 })
             }
             val themeMode = if (themeModel != null) {

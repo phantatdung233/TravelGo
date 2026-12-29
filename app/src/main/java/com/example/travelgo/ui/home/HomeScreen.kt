@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
@@ -82,6 +84,7 @@ fun HomeScreen(
     onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
     onTileError: (Boolean) -> Unit,
+    online: Boolean = true,
     onOpenRoutesTab: () -> Unit = {},
     onOpenCommute: (fromId: Long, toId: Long) -> Unit = { _, _ -> },
     onSearchQueryChange: (String) -> Unit = {},
@@ -145,6 +148,7 @@ fun HomeScreen(
         if (searchState is UnifiedSearchUiState.Idle) {
             HomeOverviewContent(
                 state = state,
+                online = online,
                 onOpenMapTab = onOpenMapTab,
                 onOpenRouteSearch = onOpenRouteSearch,
                 onOpenRoutesTab = onOpenRoutesTab,
@@ -187,6 +191,7 @@ fun HomeScreen(
 @Composable
 private fun HomeOverviewContent(
     state: HomeUiState,
+    online: Boolean,
     onOpenMapTab: () -> Unit,
     onOpenRouteSearch: () -> Unit,
     onOpenRoutesTab: () -> Unit,
@@ -229,7 +234,7 @@ private fun HomeOverviewContent(
                         .testTag("home-nearby-shortcut")
                 )
                 QuickActionTile(
-                    icon = Icons.Outlined.DirectionsBus,
+                    icon = Icons.AutoMirrored.Outlined.AltRoute,
                     label = "Tuyến xe",
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -239,9 +244,9 @@ private fun HomeOverviewContent(
                         .testTag("home-routes-shortcut")
                 )
                 QuickActionTile(
-                    icon = Icons.Outlined.Bookmark,
+                    icon = Icons.Outlined.Bookmarks,
                     label = "Yêu thích",
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = onOpenFavorites,
                     modifier = Modifier
@@ -305,10 +310,12 @@ private fun HomeOverviewContent(
                         TravelGoMap(
                             modifier = Modifier.fillMaxSize(),
                             mode = MapMode.Preview,
+                            offline = !online,
                             previewCenter = state.previewCenter,
                             tileErrorMessage = if (state.tileError) "Không tải được bản đồ." else null,
                             onTap = { onOpenMapTab() },
-                            onTileError = onTileError
+                            onTileError = onTileError,
+                            attributionAlignment = Alignment.BottomEnd
                         )
                         Surface(
                             onClick = onOpenMapTab,

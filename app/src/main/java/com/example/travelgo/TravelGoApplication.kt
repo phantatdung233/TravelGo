@@ -26,6 +26,7 @@ import com.example.travelgo.domain.GeocodingProvider
 import com.example.travelgo.domain.SearchHistoryRepository
 import com.example.travelgo.domain.ThemePreferenceRepository
 import com.example.travelgo.domain.WalkRouteProvider
+import com.example.travelgo.ui.components.ensureOsmdroidConfigured
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,11 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 class TravelGoApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        ensureOsmdroidConfigured(this)
+    }
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val autoUpdateStarted = AtomicBoolean(false)
 

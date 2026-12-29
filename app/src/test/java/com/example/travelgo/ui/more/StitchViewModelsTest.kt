@@ -193,7 +193,7 @@ class StitchViewModelsTest {
     @Test
     fun routesViewModelFiltersByCategorySavedAndQuery() {
         val savedRepo = FakeFavoriteRoutesRepository(setOf(2))
-        val model = RoutesViewModel(fakeDataRepo(), savedRepo)
+        val model = RoutesViewModel(fakeDataRepo(), savedRepo, kotlinx.coroutines.Dispatchers.Unconfined)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(3, model.state.value.totalCount)

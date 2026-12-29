@@ -1,5 +1,6 @@
 package com.example.travelgo.ui.components
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,10 +10,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
-import androidx.compose.foundation.clickable
+import android.view.View
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,9 +26,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
@@ -50,7 +54,60 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+private val osmdroidConfigured = AtomicBoolean(false)
+private val dotBitmapCache = ConcurrentHashMap<Long, Bitmap>()
+private const val TILE_FAILURE_THRESHOLD = 6
+
+/**
+ * Cho biết màn hình chứa bản đồ có đang hiển thị ở tab hiện tại hay không.
+ * Khi tab chuyển sang nền, `MapView` tạm dừng và ẩn (`View.GONE`) thay vì bị huỷ và tạo lại,
+ * loại bỏ khựng UI thread mỗi lần đổi tab.
+ */
+val LocalTabActive = compositionLocalOf { true }
+
+internal fun ensureOsmdroidConfigured(context: Context) {
+    if (!osmdroidConfigured.compareAndSet(false, true)) return
+    val appContext = context.applicationContext ?: context
+    val base = File(appContext.cacheDir, "osmdroid").apply { mkdirs() }
+    val tiles = File(base, "tiles").apply { mkdirs() }
+    val versionName = try {
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: "1.0"
+    } catch (_: Exception) {
+        "1.0"
+    }
+    val config = Configuration.getInstance()
+    try {
+        config.load(appContext, appContext.getSharedPreferences("osmdroid-config", Context.MODE_PRIVATE))
+    } catch (_: Exception) {
+        // An toàn cho môi trường Robolectric tối giản.
+    }
+    config.userAgentValue = "TravelGo/$versionName (Android; github.com/phantatdung233/TravelGo)"
+    config.osmdroidBasePath = base
+    config.osmdroidTileCache = tiles
+    config.tileDownloadMaxQueueSize = 64
+    config.tileFileSystemMaxQueueSize = 64
+    config.cacheMapTileCount = 16
+}
+
+private fun cachedDotBitmap(outerColor: Int, innerColor: Int, sizePx: Int): Bitmap {
+    val key = ((outerColor.toLong() and 0xFFFFFFFFL) shl 32) xor
+        ((innerColor.toLong() and 0xFFFFFFFFL) shl 8) xor
+        sizePx.toLong()
+    return dotBitmapCache.computeIfAbsent(key) {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = outerColor
+        canvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f, paint)
+        paint.color = innerColor
+        canvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx * 0.36f, paint)
+        bitmap
+    }
+}
 
 enum class MapMode { Preview, Full }
 enum class MapLineRole { Primary, Secondary, Walking, Illustrative }
@@ -78,6 +135,7 @@ fun TravelGoMap(
     modifier: Modifier = Modifier,
     offline: Boolean = false,
     locationRequest: Int = 0,
+    retryTrigger: Int = 0,
     onTileError: (Boolean) -> Unit = {},
     previewCenter: LatLng? = null,
     tileErrorMessage: String? = null,
@@ -86,17 +144,21 @@ fun TravelGoMap(
     onPointClick: ((Int) -> Unit)? = null,
     initialCenter: LatLng? = null,
     initialZoom: Double = 12.0,
-    onCenterChanged: ((LatLng) -> Unit)? = null
+    onCenterChanged: ((LatLng) -> Unit)? = null,
+    attributionAlignment: Alignment = Alignment.BottomStart,
+    attributionBottomPadding: androidx.compose.ui.unit.Dp = Spacing.xs
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val density = LocalDensity.current.density
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val isTabActive = LocalTabActive.current
     val colors = MaterialTheme.colorScheme
     val latestPointClick by rememberUpdatedState(onPointClick)
     val latestTap by rememberUpdatedState(onTap)
     val latestTileError by rememberUpdatedState(onTileError)
     val latestCenterChanged by rememberUpdatedState(onCenterChanged)
+    val latestOffline by rememberUpdatedState(offline)
     var latitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.latitude ?: 10.7769) }
     var longitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.longitude ?: 106.7009) }
     var zoom by rememberSaveable { mutableDoubleStateOf(initialZoom) }
@@ -104,14 +166,17 @@ fun TravelGoMap(
     var locatedOnce by rememberSaveable { mutableStateOf(false) }
     var userInteracted by rememberSaveable { mutableStateOf(false) }
     var handledLocationRequest by rememberSaveable { mutableIntStateOf(0) }
+    var handledRetryTrigger by rememberSaveable { mutableIntStateOf(0) }
+    var previousOffline by remember { mutableStateOf(offline) }
     val map = remember(context) {
-        Configuration.getInstance().apply {
-            userAgentValue = "TravelGo/1.0 (Android; github.com/phantatdung233/TravelGo)"
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
-            osmdroidTileCache = File(osmdroidBasePath, "tiles")
-        }
+        ensureOsmdroidConfigured(context)
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
+            isTilesScaledToDpi = true
+            isHorizontalMapRepetitionEnabled = false
+            isVerticalMapRepetitionEnabled = false
+            minZoomLevel = 10.0
+            maxZoomLevel = 19.0
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(zoom)
             controller.setCenter(GeoPoint(latitude, longitude))
@@ -134,10 +199,25 @@ fun TravelGoMap(
     }
 
     DisposableEffect(map, lifecycle) {
+        var anySucceeded = false
+        var consecutiveFailures = 0
         val handler = Handler(Looper.getMainLooper()) { message ->
             when (message.what) {
-                MapTileProviderBase.MAPTILE_SUCCESS_ID -> latestTileError(false)
-                MapTileProviderBase.MAPTILE_FAIL_ID -> latestTileError(true)
+                MapTileProviderBase.MAPTILE_SUCCESS_ID -> {
+                    anySucceeded = true
+                    consecutiveFailures = 0
+                    latestTileError(false)
+                }
+                MapTileProviderBase.MAPTILE_FAIL_ID -> {
+                    if (latestOffline) {
+                        latestTileError(true)
+                    } else {
+                        consecutiveFailures++
+                        if (!anySucceeded && consecutiveFailures >= TILE_FAILURE_THRESHOLD) {
+                            latestTileError(true)
+                        }
+                    }
+                }
             }
             false
         }
@@ -159,6 +239,16 @@ fun TravelGoMap(
         }
     }
 
+    LaunchedEffect(map, isTabActive) {
+        map.visibility = if (isTabActive) View.VISIBLE else View.GONE
+        if (isTabActive) {
+            map.onResume()
+            map.invalidate()
+        } else {
+            map.onPause()
+        }
+    }
+
     LaunchedEffect(map, mode) {
         map.setMultiTouchControls(mode == MapMode.Full)
         map.setOnTouchListener { _, event ->
@@ -170,14 +260,30 @@ fun TravelGoMap(
     }
 
     LaunchedEffect(map, offline, colors) {
-        map.setBackgroundColor(colors.surfaceContainerHigh.toArgb())
+        map.setBackgroundColor(colors.surfaceContainerLow.toArgb())
         map.overlayManager.tilesOverlay.apply {
-            loadingBackgroundColor = colors.surfaceContainerHigh.toArgb()
-            loadingLineColor = colors.surfaceContainerHigh.toArgb()
-            isEnabled = !offline
+            loadingBackgroundColor = colors.surfaceContainerLow.toArgb()
+            loadingLineColor = colors.surfaceContainer.toArgb()
+            isEnabled = true
         }
         map.setUseDataConnection(!offline)
+        if (previousOffline && !offline) {
+            map.tileProvider.clearTileCache()
+        }
+        previousOffline = offline
         map.invalidate()
+    }
+
+    LaunchedEffect(map, retryTrigger, offline) {
+        if (retryTrigger > handledRetryTrigger) {
+            handledRetryTrigger = retryTrigger
+            if (!offline) {
+                map.overlayManager.tilesOverlay.isEnabled = true
+                map.setUseDataConnection(true)
+                map.tileProvider.clearTileCache()
+                map.invalidate()
+            }
+        }
     }
 
     val locationMarker = remember(map) {
@@ -187,25 +293,19 @@ fun TravelGoMap(
         }
     }
 
-    fun createDotIcon(outerColor: Int, innerColor: Int): BitmapDrawable {
-        val size = (24 * density).roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = outerColor
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        paint.color = innerColor
-        canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
-        return BitmapDrawable(resources, bitmap)
-    }
-    val roleIcons = remember(resources, density, colors) {
+    val dotSizePx = (18 * density).roundToInt().coerceAtLeast(1)
+    val selectedSizePx = (24 * density).roundToInt().coerceAtLeast(1)
+    val roleIcons = remember(resources, dotSizePx, colors) {
         mapOf(
-            MapMarkerRole.Primary to createDotIcon(colors.onPrimary.toArgb(), colors.primary.toArgb()),
-            MapMarkerRole.Secondary to createDotIcon(colors.onSecondary.toArgb(), colors.secondary.toArgb()),
-            MapMarkerRole.Tertiary to createDotIcon(colors.onTertiary.toArgb(), colors.tertiary.toArgb()),
-            MapMarkerRole.Error to createDotIcon(colors.onError.toArgb(), colors.error.toArgb()),
-            MapMarkerRole.Neutral to createDotIcon(colors.surface.toArgb(), colors.onSurface.toArgb())
+            MapMarkerRole.Primary to BitmapDrawable(resources, cachedDotBitmap(colors.onPrimary.toArgb(), colors.primary.toArgb(), dotSizePx)),
+            MapMarkerRole.Secondary to BitmapDrawable(resources, cachedDotBitmap(colors.onSecondary.toArgb(), colors.secondary.toArgb(), dotSizePx)),
+            MapMarkerRole.Tertiary to BitmapDrawable(resources, cachedDotBitmap(colors.onTertiary.toArgb(), colors.tertiary.toArgb(), dotSizePx)),
+            MapMarkerRole.Error to BitmapDrawable(resources, cachedDotBitmap(colors.onError.toArgb(), colors.error.toArgb(), dotSizePx)),
+            MapMarkerRole.Neutral to BitmapDrawable(resources, cachedDotBitmap(colors.surface.toArgb(), colors.onSurface.toArgb(), dotSizePx))
         )
+    }
+    val selectedStopIcon = remember(resources, selectedSizePx, colors) {
+        BitmapDrawable(resources, cachedDotBitmap(colors.surfaceContainerLowest.toArgb(), colors.tertiary.toArgb(), selectedSizePx))
     }
     val icon = roleIcons.getValue(MapMarkerRole.Primary)
     val clickable = onPointClick != null
@@ -260,7 +360,7 @@ fun TravelGoMap(
         map.overlays.addAll(markers)
         map.overlays.addAll(styledMarkerOverlays)
         locationMarker.icon = if (!clickable) icon else
-            BitmapDrawable(resources, icon.bitmap).apply { setTint(colors.onSurface.toArgb()) }
+            BitmapDrawable(resources, cachedDotBitmap(colors.secondaryContainer.toArgb(), colors.primary.toArgb(), selectedSizePx))
         locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
         map.invalidate()
@@ -268,11 +368,11 @@ fun TravelGoMap(
     }
 
     // Keep the selected marker above overlapping stops without rebuilding overlays.
-    DisposableEffect(map, markers, polylines, highlightedIndex) {
+    DisposableEffect(map, markers, polylines, highlightedIndex, selectedStopIcon) {
         val selected = markers.getOrNull(highlightedIndex)
         val original = selected?.let { map.overlays.indexOf(it) } ?: -1
         if (selected != null && original >= 0) {
-            selected.icon = BitmapDrawable(resources, icon.bitmap).apply { setTint(colors.tertiary.toArgb()) }
+            selected.icon = selectedStopIcon
             map.overlays.removeAt(original)
             map.overlays.add(selected)
             map.invalidate()
@@ -320,7 +420,7 @@ fun TravelGoMap(
 
     LaunchedEffect(map, highlightedIndex, points.getOrNull(highlightedIndex)) {
         points.getOrNull(highlightedIndex)?.let {
-            map.controller.setZoom(17.0)
+            map.controller.setZoom(16.5)
             map.controller.setCenter(GeoPoint(it.latitude, it.longitude))
         }
     }
@@ -346,10 +446,15 @@ fun TravelGoMap(
         AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
         if (tileErrorMessage != null) {
             Box(
-                Modifier.matchParentSize().background(colors.surfaceContainerHigh),
+                Modifier.matchParentSize().background(colors.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
-                Text(tileErrorMessage, Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    tileErrorMessage,
+                    Modifier.padding(Spacing.md),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
             }
         }
         if (mode == MapMode.Preview) {
@@ -361,13 +466,23 @@ fun TravelGoMap(
                 }
             })
         }
-        Surface(Modifier.align(Alignment.BottomStart).padding(Spacing.xxs)) {
+        Surface(
+            modifier = Modifier
+                .align(attributionAlignment)
+                .padding(horizontal = Spacing.sm, vertical = attributionBottomPadding),
+            shape = MaterialTheme.shapes.medium,
+            color = colors.surfaceContainerLowest,
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
             Text(
                 "© OpenStreetMap contributors",
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(Spacing.xxs).clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")))
-                }
+                color = colors.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
+                    .clickable {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")))
+                    }
             )
         }
     }

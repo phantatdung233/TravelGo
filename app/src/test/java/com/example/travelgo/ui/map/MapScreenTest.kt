@@ -255,4 +255,45 @@ abstract class MapScreenChecks {
             assertEquals(2, lines.size)
         }
     }
+
+    @Test fun transientTileFailureWhileOnlineDoesNotDisableTileOverlay() {
+        var state by mutableStateOf(
+            MapUiState(
+                permission = LocationPermissionState.Granted,
+                myLocation = LatLng(10.7769, 106.7009),
+                online = true
+            )
+        )
+        compose.setContent {
+            TravelGoTheme {
+                MapScreen(
+                    state = state,
+                    onRetryTiles = { state = state.copy(tileError = false) },
+                    onTileError = { failed -> state = state.copy(tileError = failed) }
+                )
+            }
+        }
+        val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
+        compose.runOnIdle {
+            assertTrue("Map tiles should scale to DPI to prevent queue overflow", map.isTilesScaledToDpi)
+            val msg = android.os.Message.obtain(
+                null,
+                org.osmdroid.tileprovider.MapTileProviderBase.MAPTILE_FAIL_ID
+            )
+            map.tileProvider.tileRequestCompleteHandlers.toList().forEach { handler ->
+                handler?.dispatchMessage(android.os.Message.obtain(msg))
+            }
+            msg.recycle()
+        }
+        compose.runOnIdle {
+            assertTrue(
+                "A single transient tile failure while online must not disable tilesOverlay",
+                map.overlayManager.tilesOverlay.isEnabled
+            )
+            assertTrue(
+                "A single transient tile failure while online must not disable data connection",
+                map.useDataConnection()
+            )
+        }
+    }
 }

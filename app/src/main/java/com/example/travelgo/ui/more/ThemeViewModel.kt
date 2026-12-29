@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class ThemeViewModel(
-    private val repository: ThemePreferenceRepository
+    private val repository: ThemePreferenceRepository,
+    initialMode: ThemeMode = ThemeMode.SYSTEM
 ) : ViewModel() {
-    private val mutableThemeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    private val mutableThemeMode = MutableStateFlow(initialMode)
     val themeMode = mutableThemeMode.asStateFlow()
 
     init {

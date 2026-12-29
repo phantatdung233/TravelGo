@@ -14,9 +14,12 @@ import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.naturalCompare
 import com.example.travelgo.domain.normalizeQuery
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class RouteRow(
     val id: Int,
@@ -48,7 +51,8 @@ data class RoutesUiState(
 
 class RoutesViewModel(
     private val repository: DataRepository,
-    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null
+    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(RoutesUiState())
     val state = mutableState.asStateFlow()
@@ -90,25 +94,28 @@ class RoutesViewModel(
         viewModelScope.launch {
             try {
                 val data = repository.loadBaseline()
-                val stops = data.stops.associateBy { it.id }
-                val directions = data.directions.associateBy { it.id }
-                entries = data.routes.map { route ->
-                    val visits = directions[route.directionIds.firstOrNull()]?.visits.orEmpty()
-                    val ends = listOfNotNull(
-                        stops[visits.firstOrNull()?.stopId]?.name,
-                        stops[visits.lastOrNull()?.stopId]?.name
-                    ).joinToString(" → ")
-                    route to RouteRow(
-                        id = route.id,
-                        number = route.routeNo,
-                        name = route.name,
-                        endpoints = ends,
-                        special = route.group == RouteGroup.SPECIAL,
-                        fare = route.fare,
-                        operatingHours = route.operatingHours,
-                        saved = route.id in savedIds
-                    )
-                }.sortedWith { a, b -> naturalCompare(a.second.number, b.second.number) }
+                val builtEntries = withContext(computeDispatcher) {
+                    val stops = data.stops.associateBy { it.id }
+                    val directions = data.directions.associateBy { it.id }
+                    data.routes.map { route ->
+                        val visits = directions[route.directionIds.firstOrNull()]?.visits.orEmpty()
+                        val ends = listOfNotNull(
+                            stops[visits.firstOrNull()?.stopId]?.name,
+                            stops[visits.lastOrNull()?.stopId]?.name
+                        ).joinToString(" → ")
+                        route to RouteRow(
+                            id = route.id,
+                            number = route.routeNo,
+                            name = route.name,
+                            endpoints = ends,
+                            special = route.group == RouteGroup.SPECIAL,
+                            fare = route.fare,
+                            operatingHours = route.operatingHours,
+                            saved = route.id in savedIds
+                        )
+                    }.sortedWith { a, b -> naturalCompare(a.second.number, b.second.number) }
+                }
+                entries = builtEntries.map { (route, row) -> route to row.copy(saved = route.id in savedIds) }
                 val current = mutableState.value
                 mutableState.value = current.copy(
                     rows = filteredRows(current.query, current.filter),

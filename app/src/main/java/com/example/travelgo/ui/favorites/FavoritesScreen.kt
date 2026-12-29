@@ -203,7 +203,8 @@ fun FavoritesScreen(
                                     },
                                     modifier = Modifier.testTag("favorites-slot-home")
                                 )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            StitchCard(modifier = Modifier.fillMaxWidth()) {
                                 PinnedSlotRow(
                                     slotLabel = WORK_LABEL,
                                     icon = Icons.Outlined.WorkOutline,
