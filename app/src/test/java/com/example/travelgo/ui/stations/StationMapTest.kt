@@ -94,18 +94,17 @@ abstract class StationChecks {
         compose.onNodeWithTag("map-stop-route-${firstService.route.id}").performClick()
         assertEquals(firstService.route.id, openedRoute)
 
-        // Mặc định danh sách tuyến gọn (~2 tuyến), khi cuộn xuống chiều cao mở rộng dần và hiển thị đủ mọi tuyến
+        // Danh sách tuyến nằm trong 1 khung cố định (~3 tuyến) và giữ nguyên chiều cao khi cuộn
+        compose.onNodeWithTag("map-stop-routes-frame").assertExists()
         val initialListHeight = compose.onNodeWithTag("map-stop-sheet-list")
             .fetchSemanticsNode().boundsInRoot.height
         val lastService = services.last()
         compose.onNodeWithTag("map-stop-sheet-list")
             .performScrollToNode(hasTestTag("map-stop-route-${lastService.route.id}"))
         compose.waitForIdle()
-        val expandedListHeight = compose.onNodeWithTag("map-stop-sheet-list")
+        val scrolledListHeight = compose.onNodeWithTag("map-stop-sheet-list")
             .fetchSemanticsNode().boundsInRoot.height
-        assert(expandedListHeight > initialListHeight) {
-            "Expected routes list to expand when scrolled (initial=$initialListHeight, expanded=$expandedListHeight)"
-        }
+        assertEquals(initialListHeight, scrolledListHeight, 2f)
         compose.onNodeWithTag("map-stop-route-${lastService.route.id}").assertExists()
 
         // Nút CTA được đổi tên thành "Chỉ đường" và cố định ở cuối thẻ trạm

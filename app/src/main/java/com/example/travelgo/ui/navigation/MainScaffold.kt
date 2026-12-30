@@ -565,8 +565,7 @@ fun TravelGoNavHost(
                     onSelect = model::select,
                     onStation = { id -> navController.navigate("station/$id") },
                     onRetry = model::load,
-                    onToggleSaved = model::toggleSaved,
-                    onFindRouteToStop = { stop -> navigateToRouteSearch(dest = stop) }
+                    onToggleSaved = model::toggleSaved
                 )
             }
 

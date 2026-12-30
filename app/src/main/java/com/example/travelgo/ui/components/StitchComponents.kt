@@ -295,7 +295,7 @@ fun RouteBadgePill(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBusIcon) {

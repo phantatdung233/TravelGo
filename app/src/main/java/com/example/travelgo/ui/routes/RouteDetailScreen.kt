@@ -24,11 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,7 +57,6 @@ import com.example.travelgo.domain.formatFare
 import com.example.travelgo.domain.formatHeadway
 import com.example.travelgo.domain.formatHours
 import com.example.travelgo.domain.model.LatLng
-import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.StitchCard
@@ -74,8 +71,7 @@ fun RouteDetailScreen(
     onSelect: (Int) -> Unit,
     onStation: (Int) -> Unit,
     onRetry: () -> Unit,
-    onToggleSaved: () -> Unit = {},
-    onFindRouteToStop: ((Stop) -> Unit)? = null
+    onToggleSaved: () -> Unit = {}
 ) {
     val ready = state as? RouteDetailState.Ready
 
@@ -193,8 +189,7 @@ fun RouteDetailScreen(
                 DirectionContent(
                     state = state,
                     onSelect = onSelect,
-                    onStation = onStation,
-                    onFindRouteToStop = onFindRouteToStop
+                    onStation = onStation
                 )
             }
         }
@@ -205,8 +200,7 @@ fun RouteDetailScreen(
 private fun DirectionContent(
     state: RouteDetailState.Ready,
     onSelect: (Int) -> Unit,
-    onStation: (Int) -> Unit,
-    onFindRouteToStop: ((Stop) -> Unit)?
+    onStation: (Int) -> Unit
 ) {
     val direction = state.directions[state.selected]
     val tripMinutesLabel = state.route.timeOfTrip
@@ -389,31 +383,6 @@ private fun DirectionContent(
                                 onClick = { onStation(visit.stop.id) }
                             )
                         }
-                    }
-                }
-            }
-        }
-
-        if (onFindRouteToStop != null) {
-            val terminalStop = direction.visits.lastOrNull()?.stop
-            if (terminalStop != null) {
-                item(key = "find-route-cta") {
-                    Button(
-                        onClick = { onFindRouteToStop(terminalStop) },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .testTag("route-detail-find-route")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Directions,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .padding(end = Spacing.xs)
-                                .size(20.dp)
-                        )
-                        Text("Tìm đường")
                     }
                 }
             }

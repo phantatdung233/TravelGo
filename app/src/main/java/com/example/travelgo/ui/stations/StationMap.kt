@@ -1,6 +1,5 @@
 package com.example.travelgo.ui.stations
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,18 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,7 +51,6 @@ import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +78,6 @@ import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.SearchIndex
 import com.example.travelgo.domain.StationRoute
 import com.example.travelgo.domain.formatFareCompact
-import com.example.travelgo.domain.isVinBus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.nearbyStops
@@ -251,7 +247,6 @@ fun StationMap(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = maxSheetHeight)
-                        .imePadding()
                         .testTag("stations")
                 ) {
                     when {
@@ -718,55 +713,47 @@ private fun FocusedStopSheetContent(
     onSaveStop: (() -> Unit)?,
     onFindRoute: (() -> Unit)?
 ) {
-    val density = LocalDensity.current
-    val fontScale = density.fontScale.coerceIn(1f, 1.35f)
+    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
     val routesListState = rememberLazyListState()
-    var maxScrolledPx by remember(stop.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(stop.id) {
         routesListState.scrollToItem(0)
     }
 
-    val approxItemHeightPx = with(density) { (52f * fontScale).dp.roundToPx() }
-    val currentScrolledPx = routesListState.firstVisibleItemIndex * approxItemHeightPx +
-        routesListState.firstVisibleItemScrollOffset
-    LaunchedEffect(stop.id, currentScrolledPx) {
-        if (currentScrolledPx > maxScrolledPx) {
-            maxScrolledPx = currentScrolledPx
-        }
-    }
-
-    val expandRangePx = with(density) { 140.dp.toPx() }.coerceAtLeast(1f)
-    val expansionFraction = (maxScrolledPx / expandRangePx).coerceIn(0f, 1f)
-    val defaultTwoRoutesHeight = (104f * fontScale).dp
-    val targetListMaxHeight = minOf(
-        defaultTwoRoutesHeight +
-            (maxRoutesListHeight - defaultTwoRoutesHeight).coerceAtLeast(0.dp) * expansionFraction,
-        maxRoutesListHeight
-    )
-    val animatedListMaxHeight by animateDpAsState(
-        targetValue = targetListMaxHeight,
-        label = "stop-routes-list-height"
-    )
+    val threeRoutesMaxHeight = minOf((148f * fontScale).dp, maxRoutesListHeight)
     val scrollbarColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.DirectionsBus,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = Spacing.minTouchTarget)
                     .clickable(onClick = onOpenStopDetail),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = stop.name,
@@ -851,7 +838,7 @@ private fun FocusedStopSheetContent(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                if (services.size > 2 && expansionFraction < 0.05f) {
+                if (services.size > 3) {
                     Text(
                         text = "Cuộn xem thêm",
                         style = MaterialTheme.typography.labelSmall,
@@ -860,62 +847,61 @@ private fun FocusedStopSheetContent(
                 }
             }
 
-            LazyColumn(
-                state = routesListState,
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = animatedListMaxHeight)
-                    .drawWithContent {
-                        drawContent()
-                        val layoutInfo = routesListState.layoutInfo
-                        val total = layoutInfo.totalItemsCount
-                        val visible = layoutInfo.visibleItemsInfo.size
-                        if (total > visible && visible > 0) {
-                            val thumbWidth = 3.dp.toPx()
-                            val thumbHeight = (size.height * (visible.toFloat() / total)).coerceAtLeast(24.dp.toPx())
-                            val maxOffset = (total - visible).coerceAtLeast(1)
-                            val fraction = (routesListState.firstVisibleItemIndex.toFloat() / maxOffset).coerceIn(0f, 1f)
-                            val top = (size.height - thumbHeight) * fraction
-                            drawRoundRect(
-                                color = scrollbarColor,
-                                topLeft = Offset(size.width - thumbWidth, top),
-                                size = Size(thumbWidth, thumbHeight),
-                                cornerRadius = CornerRadius(thumbWidth, thumbWidth)
-                            )
-                        }
-                    }
-                    .testTag("map-stop-sheet-list"),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                    .testTag("map-stop-routes-frame"),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                itemsIndexed(services, key = { _, service -> service.route.id }) { idx, service ->
-                    val route = service.route
-                    val isVinBus = route.isVinBus()
-                    Surface(
-                        onClick = { onRouteClick(route.id) },
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Spacing.minTouchTarget)
-                            .testTag("map-stop-route-${route.id}")
-                    ) {
+                LazyColumn(
+                    state = routesListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = threeRoutesMaxHeight)
+                        .drawWithContent {
+                            drawContent()
+                            val layoutInfo = routesListState.layoutInfo
+                            val total = layoutInfo.totalItemsCount
+                            val visible = layoutInfo.visibleItemsInfo.size
+                            if (total > visible && visible > 0) {
+                                val thumbWidth = 3.dp.toPx()
+                                val insetY = 8.dp.toPx()
+                                val trackHeight = (size.height - insetY * 2).coerceAtLeast(1f)
+                                val thumbHeight = (trackHeight * (visible.toFloat() / total))
+                                    .coerceAtLeast(24.dp.toPx())
+                                    .coerceAtMost(trackHeight)
+                                val maxOffset = (total - visible).coerceAtLeast(1)
+                                val fraction = (routesListState.firstVisibleItemIndex.toFloat() / maxOffset)
+                                    .coerceIn(0f, 1f)
+                                val top = insetY + (trackHeight - thumbHeight) * fraction
+                                drawRoundRect(
+                                    color = scrollbarColor,
+                                    topLeft = Offset(size.width - thumbWidth - 3.dp.toPx(), top),
+                                    size = Size(thumbWidth, thumbHeight),
+                                    cornerRadius = CornerRadius(thumbWidth, thumbWidth)
+                                )
+                            }
+                        }
+                        .testTag("map-stop-sheet-list")
+                ) {
+                    itemsIndexed(services, key = { _, service -> service.route.id }) { idx, service ->
+                        val route = service.route
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                                .heightIn(min = Spacing.minTouchTarget)
+                                .clickable { onRouteClick(route.id) }
+                                .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                                .testTag("map-stop-route-${route.id}"),
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RouteBadgePill(
                                 label = route.routeNo,
                                 showBusIcon = false,
-                                usePrimaryContainer = isVinBus,
-                                useTertiary = !isVinBus && idx % 3 == 1,
-                                useSecondary = !isVinBus && idx % 3 == 2
+                                modifier = Modifier.widthIn(min = 52.dp)
                             )
                             Text(
                                 text = route.name,
@@ -937,6 +923,12 @@ private fun FocusedStopSheetContent(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (idx < services.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = Spacing.sm),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             )
                         }
                     }

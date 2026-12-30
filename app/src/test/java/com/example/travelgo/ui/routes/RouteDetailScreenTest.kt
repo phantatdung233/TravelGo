@@ -5,12 +5,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.detail
-import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.theme.TravelGoTheme
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +26,7 @@ class RouteDetailLargeFontTest : RouteDetailChecks()
 abstract class RouteDetailChecks {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun checksDirectionsFaresBookmarkAndFindRoute() {
+    @Test fun checksDirectionsFaresBookmarkAndOmitsFindRoute() {
         val data = runBlocking {
             AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
         }
@@ -43,7 +41,6 @@ abstract class RouteDetailChecks {
         var state by mutableStateOf(ready("01"))
         var station = -1
         var toggledBookmark = false
-        var routeTarget: Stop? = null
 
         compose.setContent {
             TravelGoTheme {
@@ -56,8 +53,7 @@ abstract class RouteDetailChecks {
                     onToggleSaved = {
                         toggledBookmark = true
                         state = state.copy(isSaved = !state.isSaved)
-                    },
-                    onFindRouteToStop = { routeTarget = it }
+                    }
                 )
             }
         }
@@ -78,10 +74,8 @@ abstract class RouteDetailChecks {
         compose.onNodeWithText(firstStop.name).performClick()
         assertEquals(firstStop.id, station)
 
-        list.performScrollToNode(hasTestTag("route-detail-find-route"))
-        compose.onNodeWithTag("route-detail-find-route").performClick()
-        assertNotNull(routeTarget)
-        assertEquals(state.directions.first().visits.last().stop.id, routeTarget!!.id)
+        compose.onNodeWithTag("route-detail-find-route").assertDoesNotExist()
+        compose.onNodeWithText("Tìm đường").assertDoesNotExist()
 
         list.performScrollToIndex(0)
         compose.runOnIdle { state = ready("D4") }
@@ -108,8 +102,7 @@ abstract class RouteDetailChecks {
                     onBack = {},
                     onSelect = {},
                     onStation = {},
-                    onRetry = {},
-                    onFindRouteToStop = {}
+                    onRetry = {}
                 )
             }
         }
