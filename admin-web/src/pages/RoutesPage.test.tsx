@@ -180,4 +180,74 @@ describe('RoutesPage', () => {
       );
     });
   });
+
+  it('allows saving incomplete DRAFT routes with minimal fields, flexible integer fares, and sends partial ARCHIVED patch', async () => {
+    const user = userEvent.setup();
+    const api = createMockApiClient({
+      listRoutes: vi.fn().mockResolvedValue({ items: [SAMPLE_ROUTES[0]], total: 1 }),
+      createRoute: vi.fn().mockResolvedValue({
+        ...SAMPLE_ROUTES[1],
+        id: 100,
+        routeNo: '99',
+        name: 'Tuyến nháp tối giản',
+        operator: '',
+        fareVnd: 5200,
+        headwayMin: 0,
+        headwayMax: 0,
+        timeOfTrip: '',
+        status: 'DRAFT',
+      }),
+      updateRoute: vi.fn().mockResolvedValue({
+        ...SAMPLE_ROUTES[0],
+        status: 'ARCHIVED',
+      }),
+    });
+
+    render(
+      <MemoryRouter>
+        <ApiProvider client={api}>
+          <RoutesPage />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Bến Thành - Bến xe Chợ Lớn')).toBeInTheDocument();
+
+    // Create minimal DRAFT route: blank operator, fare = 5200 (not multiple of 500), headway 0, blank timeOfTrip
+    await user.click(screen.getByRole('button', { name: 'Tạo tuyến mới' }));
+    await user.type(screen.getByLabelText('Số hiệu tuyến *'), '99');
+    await user.type(screen.getByLabelText('Tên tuyến *'), 'Tuyến nháp tối giản');
+    const fareInput = screen.getByLabelText('Giá vé (VNĐ) *');
+    await user.clear(fareInput);
+    await user.type(fareInput, '5200');
+    const headwayMinInput = screen.getByLabelText('Giãn cách min (phút)');
+    const headwayMaxInput = screen.getByLabelText('Giãn cách max (phút)');
+    await user.clear(headwayMinInput);
+    await user.type(headwayMinInput, '0');
+    await user.clear(headwayMaxInput);
+    await user.type(headwayMaxInput, '0');
+    await user.clear(screen.getByLabelText('Thời gian chuyến (phút)'));
+    await user.click(screen.getByRole('button', { name: 'Tạo tuyến' }));
+
+    await waitFor(() => {
+      expect(api.createRoute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          routeNo: '99',
+          name: 'Tuyến nháp tối giản',
+          operator: '',
+          fareVnd: 5200,
+          headwayMin: 0,
+          headwayMax: 0,
+          timeOfTrip: '',
+          status: 'DRAFT',
+        }),
+      );
+    });
+
+    // Archive route sends partial { status: 'ARCHIVED' }
+    await user.click(screen.getByRole('button', { name: 'Lưu trữ tuyến 01' }));
+    await waitFor(() => {
+      expect(api.updateRoute).toHaveBeenCalledWith(1, { status: 'ARCHIVED' });
+    });
+  });
 });

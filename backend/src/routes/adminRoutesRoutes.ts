@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { RouteStatus } from "../domain/types.js";
 import { BadRequestError } from "../errors.js";
 import type { TransitService } from "../services/transitService.js";
+import { parsePositiveInt } from "./routeParams.js";
 
 const routeStatusSchema = z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]);
 
@@ -31,17 +32,6 @@ const listRoutesQuerySchema = z.object({
   category: z.string().optional(),
 });
 
-function parsePositiveInt(raw: string, label: string): number {
-  if (!/^\d+$/.test(raw)) {
-    throw new BadRequestError(`${label} không hợp lệ: "${raw}"`, "INVALID_ID");
-  }
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new BadRequestError(`${label} không hợp lệ: "${raw}"`, "INVALID_ID");
-  }
-  return value;
-}
-
 export interface AdminRoutesRoutesDeps {
   transitService: TransitService;
   requireAdminAuth: preHandlerHookHandler;
@@ -63,12 +53,8 @@ export async function registerAdminRoutesRoutes(
       }
 
       const rawCategory = (query.category ?? "").trim().toLowerCase();
-      let category: "" | "subsidized" | "vinbus" | "non_subsidized" = "";
-      if (
-        rawCategory === "subsidized" ||
-        rawCategory === "vinbus" ||
-        rawCategory === "non_subsidized"
-      ) {
+      let category: "" | "subsidized" | "vinbus" = "";
+      if (rawCategory === "subsidized" || rawCategory === "vinbus") {
         category = rawCategory;
       } else if (rawCategory && rawCategory !== "all") {
         throw new BadRequestError(`Danh mục lọc không hợp lệ: "${query.category}"`);

@@ -67,6 +67,7 @@ data class RemoteDatasetMetadata(
 
 enum class DataUpdateFailureReason {
     NETWORK_OR_TIMEOUT,
+    SERVER_ERROR,
     INVALID_METADATA,
     DOWNLOAD_FAILED,
     CHECKSUM_MISMATCH,

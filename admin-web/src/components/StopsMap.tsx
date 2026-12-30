@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { AdminStopDto, LatLng } from '../api/types';
+import { createSafeTooltipElement } from '../utils/leafletTooltip';
 
 export const HCMC_CENTER: [number, number] = [10.7769, 106.7009];
 
@@ -92,7 +93,10 @@ export function StopsMap({
         fillColor: '#006B46',
         fillOpacity: 0.9,
       });
-      circle.bindTooltip(`${stop.name} (#${stop.id})`, { direction: 'top' });
+      circle.bindTooltip(
+        createSafeTooltipElement(`${stop.name} (#${stop.id})`),
+        { direction: 'top' },
+      );
       circle.on('click', (event: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(event);
         callbacksRef.current.onSelectStop(stop);

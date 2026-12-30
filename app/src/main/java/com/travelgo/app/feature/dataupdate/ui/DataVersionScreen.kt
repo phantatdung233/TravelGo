@@ -52,7 +52,7 @@ import com.travelgo.app.core.model.DataUpdateFailureReason
 import com.travelgo.app.core.model.formatActiveDataSourceLabel
 import com.travelgo.app.core.model.formatVietnamDateTime
 import java.text.NumberFormat
-import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -244,7 +244,8 @@ fun DataVersionScreen(
                                                     color = MaterialTheme.colorScheme.onErrorContainer
                                                 )
                                                 Text(
-                                                    text = updateFailureMessage(state.updateStatus.reason),
+                                                    text = state.updateStatus.detailMessage
+                                                        ?: updateFailureMessage(state.updateStatus.reason),
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.onErrorContainer
                                                 )
@@ -459,10 +460,13 @@ private fun MetadataRow(label: String, value: String) {
     }
 }
 
-private fun formatReleasedAt(raw: String): String {
+internal fun formatReleasedAt(
+    raw: String,
+    zoneId: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+): String {
     return try {
-        val instant = Instant.parse(raw)
-        DATE_FORMATTER.format(instant.atZone(ZoneId.systemDefault()).toLocalDate())
+        val instant = OffsetDateTime.parse(raw).toInstant()
+        DATE_FORMATTER.format(instant.atZone(zoneId).toLocalDate())
     } catch (_: Exception) {
         raw.take(10)
     }
@@ -482,6 +486,8 @@ private fun formatLastChecked(epochMillis: Long?): String {
 internal fun updateFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {
     DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
         "Không thể kiểm tra cập nhật do mất mạng hoặc quá thời gian chờ."
+    DataUpdateFailureReason.SERVER_ERROR ->
+        "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi."
     DataUpdateFailureReason.INVALID_METADATA ->
         "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
     DataUpdateFailureReason.DOWNLOAD_FAILED ->

@@ -107,22 +107,7 @@ export function RoutesPage() {
   const handleArchiveRoute = async (route: AdminRouteDto) => {
     setError(null);
     try {
-      await api.updateRoute(route.id, {
-        routeNo: route.routeNo,
-        name: route.name,
-        type: route.type,
-        operator: route.operator,
-        fareVnd: route.fareVnd,
-        headwayMin: route.headwayMin,
-        headwayMax: route.headwayMax,
-        startMinutes: route.startMinutes,
-        endMinutes: route.endMinutes,
-        timeOfTrip: route.timeOfTrip,
-        totalTrip: route.totalTrip,
-        timetableIn: route.timetableIn,
-        timetableOut: route.timetableOut,
-        status: 'ARCHIVED',
-      });
+      await api.updateRoute(route.id, { status: 'ARCHIVED' });
       setActionNotice(`Đã chuyển Tuyến ${route.routeNo} sang trạng thái Lưu trữ.`);
       await fetchRoutes();
     } catch (err) {

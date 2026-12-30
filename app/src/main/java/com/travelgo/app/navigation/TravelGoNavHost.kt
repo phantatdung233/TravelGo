@@ -258,6 +258,9 @@ fun TravelGoNavHost(
             }
 
             composable(NavRoutes.DATA_VERSION) {
+                LaunchedEffect(Unit) {
+                    dataVersionModel.refresh()
+                }
                 DataVersionScreen(
                     state = dataVersionState,
                     onRetry = dataVersionModel::retry,

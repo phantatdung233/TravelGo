@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const BACKEND_ROOT = path.resolve(MODULE_DIR, "..");
+export const DEFAULT_ADMIN_PASSWORD = "change-me-admin-password";
+export const DEFAULT_SESSION_SECRET = "change-me-session-secret";
 
 export interface AppConfig {
   port: number;
@@ -77,28 +79,59 @@ export function loadConfig(
     overrides.seedRawDir ??
     resolvePathMaybe(env.SEED_RAW_DIR ?? "./seed/raw", BACKEND_ROOT);
 
+  const isProduction = (env.NODE_ENV ?? "").trim().toLowerCase() === "production";
+
+  const rawAdminPassword =
+    overrides.adminPassword !== undefined ? overrides.adminPassword : env.ADMIN_PASSWORD;
+  if (rawAdminPassword !== undefined && rawAdminPassword.trim() === "") {
+    throw new Error("ADMIN_PASSWORD không được để trống.");
+  }
+
+  const rawSessionSecret =
+    overrides.sessionSecret !== undefined ? overrides.sessionSecret : env.SESSION_SECRET;
+  if (rawSessionSecret !== undefined && rawSessionSecret.trim() === "") {
+    throw new Error("SESSION_SECRET không được để trống.");
+  }
+
+  if (isProduction) {
+    if (!rawAdminPassword || rawAdminPassword === DEFAULT_ADMIN_PASSWORD) {
+      throw new Error(
+        "Môi trường production yêu cầu cấu hình ADMIN_PASSWORD hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
+      );
+    }
+    if (!rawSessionSecret || rawSessionSecret === DEFAULT_SESSION_SECRET) {
+      throw new Error(
+        "Môi trường production yêu cầu cấu hình SESSION_SECRET hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
+      );
+    }
+  }
+
+  const adminPassword = rawAdminPassword ?? DEFAULT_ADMIN_PASSWORD;
+  const sessionSecret = rawSessionSecret ?? DEFAULT_SESSION_SECRET;
+
+  let cookieSecure: boolean;
+  if (overrides.cookieSecure !== undefined) {
+    cookieSecure = overrides.cookieSecure;
+  } else if (env.COOKIE_SECURE !== undefined && env.COOKIE_SECURE.trim() !== "") {
+    cookieSecure = env.COOKIE_SECURE.trim().toLowerCase() === "true";
+  } else {
+    cookieSecure = isProduction;
+  }
+
   return {
     port: overrides.port ?? port,
     host: overrides.host ?? env.HOST ?? "0.0.0.0",
     databasePath,
     releasesDir,
-    adminPassword:
-      overrides.adminPassword ??
-      env.ADMIN_PASSWORD ??
-      "change-me-admin-password",
-    sessionSecret:
-      overrides.sessionSecret ??
-      env.SESSION_SECRET ??
-      "change-me-session-secret",
+    adminPassword,
+    sessionSecret,
     routingSnapUrl:
       overrides.routingSnapUrl ??
       env.ROUTING_SNAP_URL ??
       "https://valhalla1.openstreetmap.de/route",
     corsOrigin:
       overrides.corsOrigin ?? env.CORS_ORIGIN ?? "http://localhost:5173",
-    cookieSecure:
-      overrides.cookieSecure ??
-      (env.COOKIE_SECURE?.toLowerCase() === "true"),
+    cookieSecure,
     seedRawDir,
   };
 }

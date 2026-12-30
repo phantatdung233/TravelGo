@@ -2,6 +2,7 @@ package com.travelgo.app.feature.dataupdate.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.travelgo.app.BuildConfig
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.domain.DataUpdater
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -30,7 +32,10 @@ sealed interface UpdateCheckStatus {
     data object Checking : UpdateCheckStatus
     data object UpToDate : UpdateCheckStatus
     data class Updated(val version: String) : UpdateCheckStatus
-    data class Error(val reason: DataUpdateFailureReason) : UpdateCheckStatus
+    data class Error(
+        val reason: DataUpdateFailureReason,
+        val detailMessage: String? = null
+    ) : UpdateCheckStatus
 }
 
 data class DebugServerEndpointUiState(
@@ -82,7 +87,7 @@ fun DataVersionUiState.toSummary(): DataUpdateSummary = when (this) {
             sourceLabel = formatActiveDataSourceLabel(source),
             checking = updateStatus is UpdateCheckStatus.Checking,
             errorMessage = (updateStatus as? UpdateCheckStatus.Error)?.let {
-                updateFailureMessage(it.reason)
+                it.detailMessage ?: updateFailureMessage(it.reason)
             },
             datasetSummary = "${numbers.format(manifest.counts.routes)} tuyến, ${numbers.format(manifest.counts.stops)} trạm"
         )
@@ -90,12 +95,27 @@ fun DataVersionUiState.toSummary(): DataUpdateSummary = when (this) {
 }
 
 @HiltViewModel
-class DataVersionViewModel @Inject constructor(
+class DataVersionViewModel internal constructor(
     private val dataRepository: DataRepository,
     private val dataUpdater: DataUpdater,
     private val stateStore: DataUpdateStateStore,
-    private val serverEndpointStore: ServerEndpointStore
+    private val serverEndpointStore: ServerEndpointStore,
+    private val isDebugBuild: Boolean
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        dataRepository: DataRepository,
+        dataUpdater: DataUpdater,
+        stateStore: DataUpdateStateStore,
+        serverEndpointStore: ServerEndpointStore
+    ) : this(
+        dataRepository = dataRepository,
+        dataUpdater = dataUpdater,
+        stateStore = stateStore,
+        serverEndpointStore = serverEndpointStore,
+        isDebugBuild = BuildConfig.DEBUG
+    )
 
     private val mutableState = MutableStateFlow<DataVersionUiState>(DataVersionUiState.Loading)
     val state = mutableState.asStateFlow()
@@ -124,23 +144,43 @@ class DataVersionViewModel @Inject constructor(
         if (loading?.isActive == true) return
         loading = viewModelScope.launch {
             mutableState.value = DataVersionUiState.Loading
-            try {
-                val data = dataRepository.loadBaseline()
-                if (data.routes.isEmpty()) {
-                    mutableState.value = DataVersionUiState.Empty
-                } else {
-                    val source = dataRepository.activeSource()
-                    val lastChecked = readLastChecked()
-                    mutableState.value = DataVersionUiState.Success(
-                        manifest = data.manifest,
-                        source = source,
-                        shortSha256 = resolveShortSha256(data.manifest, source),
-                        lastCheckedAtEpochMillis = lastChecked
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
+            loadCurrentSnapshot(fallbackToError = true)
+        }
+    }
+
+    fun refresh() {
+        if (loading?.isActive == true) return
+        loading = viewModelScope.launch {
+            val previous = mutableState.value
+            loadCurrentSnapshot(fallbackToError = previous !is DataVersionUiState.Success)
+        }
+    }
+
+    private suspend fun loadCurrentSnapshot(
+        fallbackToError: Boolean,
+        overrideUpdateStatus: UpdateCheckStatus? = null
+    ) {
+        try {
+            val data = dataRepository.loadBaseline()
+            if (data.routes.isEmpty()) {
+                mutableState.value = DataVersionUiState.Empty
+            } else {
+                val source = dataRepository.activeSource()
+                val lastChecked = readLastChecked()
+                val existing = mutableState.value as? DataVersionUiState.Success
+                val status = overrideUpdateStatus ?: existing?.updateStatus ?: UpdateCheckStatus.Idle
+                mutableState.value = DataVersionUiState.Success(
+                    manifest = data.manifest,
+                    source = source,
+                    shortSha256 = resolveShortSha256(data.manifest, source),
+                    updateStatus = status,
+                    lastCheckedAtEpochMillis = lastChecked ?: existing?.lastCheckedAtEpochMillis
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (fallbackToError) {
                 mutableState.value = DataVersionUiState.Error
             }
         }
@@ -165,18 +205,37 @@ class DataVersionViewModel @Inject constructor(
                     }
                     is DataUpdateResult.UpToDate,
                     DataUpdateResult.Throttled -> {
+                        val loaded = runCatching {
+                            val data = dataRepository.loadBaseline()
+                            val source = dataRepository.activeSource()
+                            data to source
+                        }.getOrNull()
                         val lastChecked = readLastChecked()
                         val latest = mutableState.value as? DataVersionUiState.Success ?: current
-                        mutableState.value = latest.copy(
-                            updateStatus = UpdateCheckStatus.UpToDate,
-                            lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
-                        )
+                        if (loaded != null && loaded.first.routes.isNotEmpty()) {
+                            val (data, source) = loaded
+                            mutableState.value = DataVersionUiState.Success(
+                                manifest = data.manifest,
+                                source = source,
+                                shortSha256 = resolveShortSha256(data.manifest, source),
+                                updateStatus = UpdateCheckStatus.UpToDate,
+                                lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
+                            )
+                        } else {
+                            mutableState.value = latest.copy(
+                                updateStatus = UpdateCheckStatus.UpToDate,
+                                lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
+                            )
+                        }
                     }
                     is DataUpdateResult.Failed -> {
                         val lastChecked = readLastChecked()
                         val latest = mutableState.value as? DataVersionUiState.Success ?: current
+                        val detailMessage = result.message.takeIf {
+                            result.reason == DataUpdateFailureReason.SERVER_ERROR && it.isNotBlank()
+                        }
                         mutableState.value = latest.copy(
-                            updateStatus = UpdateCheckStatus.Error(result.reason),
+                            updateStatus = UpdateCheckStatus.Error(result.reason, detailMessage),
                             lastCheckedAtEpochMillis = lastChecked ?: latest.lastCheckedAtEpochMillis
                         )
                     }
@@ -210,6 +269,7 @@ class DataVersionViewModel @Inject constructor(
     }
 
     fun updateServerUrl(rawUrl: String) {
+        if (!isDebugBuild) return
         viewModelScope.launch {
             try {
                 serverEndpointStore.saveOverrideBaseUrl(rawUrl.trim().ifBlank { null })
@@ -231,20 +291,39 @@ class DataVersionViewModel @Inject constructor(
                         savedMessage = null
                     )
                 }
+            } catch (_: IOException) {
+                mutableServerEndpointState.update {
+                    it.copy(
+                        errorMessage = "Không thể lưu địa chỉ máy chủ vào bộ nhớ thiết bị",
+                        savedMessage = null
+                    )
+                }
             }
         }
     }
 
     fun resetServerUrl() {
+        if (!isDebugBuild) return
         viewModelScope.launch {
-            serverEndpointStore.saveOverrideBaseUrl(null)
-            val updated = serverEndpointStore.readBaseUrl()
-            mutableServerEndpointState.update {
-                it.copy(
-                    currentBaseUrl = updated,
-                    errorMessage = null,
-                    savedMessage = "Đã đặt lại địa chỉ mặc định"
-                )
+            try {
+                serverEndpointStore.saveOverrideBaseUrl(null)
+                val updated = serverEndpointStore.readBaseUrl()
+                mutableServerEndpointState.update {
+                    it.copy(
+                        currentBaseUrl = updated,
+                        errorMessage = null,
+                        savedMessage = "Đã đặt lại địa chỉ mặc định"
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                mutableServerEndpointState.update {
+                    it.copy(
+                        errorMessage = "Không thể đặt lại địa chỉ máy chủ mặc định",
+                        savedMessage = null
+                    )
+                }
             }
         }
     }

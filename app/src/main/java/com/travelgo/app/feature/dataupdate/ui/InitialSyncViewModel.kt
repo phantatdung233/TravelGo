@@ -156,11 +156,19 @@ class InitialSyncViewModel internal constructor(
                         }
                     }
                     is DataUpdateResult.Failed -> {
+                        val displayMessage = if (
+                            result.reason == DataUpdateFailureReason.SERVER_ERROR &&
+                            result.message.isNotBlank()
+                        ) {
+                            result.message
+                        } else {
+                            initialSyncFailureMessage(result.reason)
+                        }
                         mutableState.update {
                             it.copy(
                                 status = InitialSyncStatus.Failed(
                                     reason = result.reason,
-                                    message = initialSyncFailureMessage(result.reason)
+                                    message = displayMessage
                                 )
                             )
                         }
@@ -185,6 +193,8 @@ class InitialSyncViewModel internal constructor(
 internal fun initialSyncFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {
     DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
         "Không thể kết nối tới máy chủ dữ liệu. Vui lòng kiểm tra kết nối mạng và thử lại."
+    DataUpdateFailureReason.SERVER_ERROR ->
+        "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi."
     DataUpdateFailureReason.DOWNLOAD_FAILED ->
         "Không tải được gói dữ liệu xe buýt từ máy chủ. Vui lòng thử lại."
     DataUpdateFailureReason.INVALID_METADATA ->

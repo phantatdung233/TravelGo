@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api/client';
 import type { AdminReleaseDto, ValidationReportDto } from '../api/types';
+import { App } from '../App';
 import { ApiProvider } from '../context/ApiContext';
 import { createMockApiClient } from '../test/mockApiClient';
 import { ReleasesPage } from './ReleasesPage';
@@ -178,5 +179,99 @@ describe('ReleasesPage', () => {
 
     expect(await screen.findByText('v1.2.1')).toBeInTheDocument();
     expect(screen.getByText('Rollback từ v1.0.0')).toBeInTheDocument();
+  });
+
+  it('deep-links validation errors for direction 1 with direction=1 and refreshes AdminLayout sidebar version after publish and rollback', async () => {
+    const user = userEvent.setup();
+    const publishedRelease: AdminReleaseDto = {
+      ...INITIAL_RELEASES[0],
+      version: '1.2.0',
+      notes: 'Phát hành mới',
+      isActive: true,
+    };
+    const rolledBackRelease: AdminReleaseDto = {
+      ...INITIAL_RELEASES[1],
+      version: '1.2.1',
+      notes: 'Rollback về dữ liệu v1.0.0',
+      rollbackFromVersion: '1.0.0',
+      isActive: true,
+    };
+
+    const dir1InvalidReport: ValidationReportDto = {
+      valid: false,
+      errors: [
+        {
+          code: 'MISSING_PATH_POINTS',
+          routeId: 7,
+          routeNo: '07',
+          directionId: 'R7:1',
+          stationOrder: 2,
+          message: 'Thiếu pathPoints tại chiều R7:1.',
+        },
+      ],
+      warnings: [],
+      counts: { routes: 118, directions: 236, stops: 4279, stopVisits: 9888 },
+    };
+
+    const api = createMockApiClient({
+      checkAuth: vi.fn().mockResolvedValue({ authenticated: true }),
+      getHealth: vi
+        .fn()
+        .mockResolvedValueOnce({ status: 'ok', activeVersion: '1.1.0' })
+        .mockResolvedValueOnce({ status: 'ok', activeVersion: '1.2.0' })
+        .mockResolvedValueOnce({ status: 'ok', activeVersion: '1.2.1' }),
+      listReleases: vi
+        .fn()
+        .mockResolvedValueOnce({ items: INITIAL_RELEASES })
+        .mockResolvedValueOnce({
+          items: [
+            publishedRelease,
+            { ...INITIAL_RELEASES[0], isActive: false },
+            INITIAL_RELEASES[1],
+          ],
+        })
+        .mockResolvedValueOnce({
+          items: [
+            rolledBackRelease,
+            { ...publishedRelease, isActive: false },
+            { ...INITIAL_RELEASES[0], isActive: false },
+            INITIAL_RELEASES[1],
+          ],
+        }),
+      validateRelease: vi.fn().mockResolvedValue(dir1InvalidReport),
+      publishRelease: vi.fn().mockResolvedValue(publishedRelease),
+      rollbackRelease: vi.fn().mockResolvedValue(rolledBackRelease),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/releases']}>
+        <App apiClient={api} />
+      </MemoryRouter>,
+    );
+
+    // Sidebar shows initial active version v1.1.0
+    const sidebar = await screen.findByRole('complementary');
+    await waitFor(() => {
+      expect(sidebar).toHaveTextContent('v1.1.0');
+    });
+
+    // Validate -> R7:1 issue deep-links to /directions?routeId=7&direction=1
+    await user.click(screen.getByRole('button', { name: 'Kiểm định dữ liệu' }));
+    const openLink = await screen.findByRole('link', { name: 'Mở lộ trình' });
+    expect(openLink).toHaveAttribute('href', '/directions?routeId=7&direction=1');
+
+    // Publish -> sidebar updates immediately to v1.2.0
+    await user.click(screen.getByRole('button', { name: 'Phát hành phiên bản mới' }));
+    await waitFor(() => {
+      expect(sidebar).toHaveTextContent('v1.2.0');
+    });
+
+    // Rollback to v1.0.0 -> sidebar updates immediately to v1.2.1
+    const rollbackButtons = screen.getAllByRole('button', { name: 'Rollback' });
+    await user.click(rollbackButtons[rollbackButtons.length - 1]);
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận Rollback' }));
+    await waitFor(() => {
+      expect(sidebar).toHaveTextContent('v1.2.1');
+    });
   });
 });

@@ -18,6 +18,8 @@ import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.feature.dataupdate.data.InMemoryServerEndpointStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -76,8 +79,9 @@ class DataVersionViewModelTest {
         repository: DataRepository,
         updater: DataUpdater = noOpUpdater,
         stateStore: DataUpdateStateStore = emptyStateStore,
-        endpointStore: ServerEndpointStore = InMemoryServerEndpointStore()
-    ) = DataVersionViewModel(repository, updater, stateStore, endpointStore)
+        endpointStore: ServerEndpointStore = InMemoryServerEndpointStore(),
+        isDebugBuild: Boolean = true
+    ) = DataVersionViewModel(repository, updater, stateStore, endpointStore, isDebugBuild)
 
     @Test
     fun loadingThenEmpty() {
@@ -229,5 +233,104 @@ class DataVersionViewModelTest {
         val error = DataVersionUiState.Error.toSummary()
         assertNull(error.version)
         assertNotNull(error.errorMessage)
+    }
+
+    @Test
+    fun refreshAndUpToDateReloadRepositoryAfterBackgroundSync() {
+        val v100Manifest = manifest.copy(version = "1.0.0")
+        val v101Manifest = manifest.copy(version = "1.0.1")
+        val v100Source = ActiveDataSource.Remote("1.0.0", 1_765_843_200_000L, "1".repeat(64))
+        val v101Source = ActiveDataSource.Remote("1.0.1", 1_765_929_600_000L, "2".repeat(64))
+
+        var activeManifest = v100Manifest
+        var activeSource: ActiveDataSource = v100Source
+        val repo = object : DataRepository {
+            override suspend fun loadBaseline() =
+                BaselineData(activeManifest, emptyList(), emptyList(), listOf(sampleRoute))
+
+            override suspend fun activeSource(): ActiveDataSource = activeSource
+        }
+
+        // Case 1: refresh() picks up background update 1.0.0 -> 1.0.1
+        val modelForRefresh = createModel(repository = repo)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("1.0.0", (modelForRefresh.state.value as DataVersionUiState.Success).manifest.version)
+
+        activeManifest = v101Manifest
+        activeSource = v101Source
+        modelForRefresh.refresh()
+        shadowOf(Looper.getMainLooper()).idle()
+        val afterRefresh = modelForRefresh.state.value as DataVersionUiState.Success
+        assertEquals("1.0.1", afterRefresh.manifest.version)
+        assertEquals(v101Source, afterRefresh.source)
+        assertEquals("2".repeat(12), afterRefresh.shortSha256)
+
+        // Case 2: checkForUpdates() receiving UpToDate("1.0.1") also refreshes stale 1.0.0 UI state
+        activeManifest = v100Manifest
+        activeSource = v100Source
+        val modelForCheck = createModel(
+            repository = repo,
+            updater = object : DataUpdater {
+                override suspend fun checkAndApply(manual: Boolean): DataUpdateResult =
+                    DataUpdateResult.UpToDate("1.0.1")
+            }
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("1.0.0", (modelForCheck.state.value as DataVersionUiState.Success).manifest.version)
+
+        activeManifest = v101Manifest
+        activeSource = v101Source
+        modelForCheck.checkForUpdates()
+        shadowOf(Looper.getMainLooper()).idle()
+        val afterCheck = modelForCheck.state.value as DataVersionUiState.Success
+        assertEquals("1.0.1", afterCheck.manifest.version)
+        assertEquals(v101Source, afterCheck.source)
+        assertEquals(UpdateCheckStatus.UpToDate, afterCheck.updateStatus)
+    }
+
+    @Test
+    fun ignoresServerUrlMutationInReleaseAndHandlesIoExceptionSafely() {
+        val repo = object : DataRepository {
+            override suspend fun loadBaseline() =
+                BaselineData(manifest, emptyList(), emptyList(), listOf(sampleRoute))
+        }
+
+        // Release build does not save or emit savedMessage
+        val releaseModel = createModel(
+            repository = repo,
+            endpointStore = InMemoryServerEndpointStore("https://api.travelgo.app"),
+            isDebugBuild = false
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        releaseModel.updateServerUrl("http://192.168.1.99:3001")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://api.travelgo.app", releaseModel.serverEndpointState.value.currentBaseUrl)
+        assertNull(releaseModel.serverEndpointState.value.savedMessage)
+
+        // Debug build handles IOException from DataStore cleanly
+        val failingStore = object : ServerEndpointStore {
+            override fun observeBaseUrl(): Flow<String> = flowOf("http://10.0.2.2:3001")
+            override suspend fun readBaseUrl(): String = "http://10.0.2.2:3001"
+            override suspend fun saveOverrideBaseUrl(url: String?) {
+                throw IOException("Disk full")
+            }
+            override fun defaultBaseUrl(): String = "http://10.0.2.2:3001"
+        }
+        val debugModel = createModel(
+            repository = repo,
+            endpointStore = failingStore,
+            isDebugBuild = true
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        debugModel.updateServerUrl("http://192.168.1.50:3001")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(debugModel.serverEndpointState.value.errorMessage)
+        assertNull(debugModel.serverEndpointState.value.savedMessage)
+
+        debugModel.resetServerUrl()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(debugModel.serverEndpointState.value.errorMessage)
+        assertNull(debugModel.serverEndpointState.value.savedMessage)
     }
 }

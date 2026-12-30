@@ -144,4 +144,85 @@ describe('StopsPage', () => {
       });
     });
   });
+
+  it('paginates through all 4,279 stops, changes page size up to 5000, and rejects blank lat/lng', async () => {
+    const user = userEvent.setup();
+    const makeBatch = (offset: number, count: number): AdminStopDto[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: offset + idx + 1,
+        name: `Trạm ${offset + idx + 1}`,
+        address: 'TP.HCM',
+        lat: 10.77,
+        lng: 106.69,
+        searchKey: `tram ${offset + idx + 1}`,
+        updatedAt: '2026-12-31T00:00:00.000Z',
+      }));
+
+    const api = createMockApiClient({
+      listStops: vi.fn().mockImplementation(async (query) => {
+        const limit = query?.limit ?? 200;
+        const offset = query?.offset ?? 0;
+        const count = Math.min(limit, Math.max(0, 4279 - offset));
+        return {
+          items: makeBatch(offset, Math.min(count, 2)), // keep DOM light in test while honoring offset/limit
+          total: 4279,
+        };
+      }),
+    });
+
+    render(
+      <MemoryRouter>
+        <ApiProvider client={api}>
+          <StopsPage />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Đang hiển thị 1–2 / 4279 trạm')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trang sau' })).toBeEnabled();
+
+    // Next page -> offset 200
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => {
+      expect(api.listStops).toHaveBeenLastCalledWith({
+        q: undefined,
+        limit: 200,
+        offset: 200,
+      });
+    });
+    expect(await screen.findByText('Đang hiển thị 201–202 / 4279 trạm')).toBeInTheDocument();
+
+    // Previous page -> offset 0
+    await user.click(screen.getByRole('button', { name: 'Trang trước' }));
+    await waitFor(() => {
+      expect(api.listStops).toHaveBeenLastCalledWith({
+        q: undefined,
+        limit: 200,
+        offset: 0,
+      });
+    });
+
+    // Switch page size to 5000 ("Tất cả (5000)")
+    await user.selectOptions(screen.getByLabelText('Số trạm mỗi trang'), '5000');
+    await waitFor(() => {
+      expect(api.listStops).toHaveBeenLastCalledWith({
+        q: undefined,
+        limit: 5000,
+        offset: 0,
+      });
+    });
+
+    // Blank lat/lng must be rejected instead of coercing "" -> 0
+    await user.click(screen.getByRole('button', { name: 'Thêm trạm' }));
+    await user.type(screen.getByLabelText('Tên trạm *'), 'Trạm rỗng toạ độ');
+    await user.clear(screen.getByLabelText('Vĩ độ (lat)'));
+    await user.clear(screen.getByLabelText('Kinh độ (lng)'));
+    await user.click(screen.getByRole('button', { name: 'Tạo trạm mới' }));
+
+    expect(
+      await screen.findByText('Toạ độ vĩ độ / kinh độ không được để trống.'),
+    ).toBeInTheDocument();
+    expect(api.createStop).not.toHaveBeenCalled();
+  });
 });

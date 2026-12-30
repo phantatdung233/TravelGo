@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodePolyline,
+  VALHALLA_USER_AGENT,
   ValhallaRoadRoutingClient,
   type RoadRoutingClient,
 } from "../src/services/routingSnapService.js";
@@ -121,8 +122,10 @@ describe("Road auto-snap proxy", () => {
     expect(decodePolyline(encoded1, 6)).toEqual(leg1);
 
     let capturedBody: unknown;
+    let capturedHeaders: unknown;
     const mockFetch: typeof fetch = vi.fn(async (_url, init) => {
       capturedBody = JSON.parse(String(init?.body));
+      capturedHeaders = init?.headers;
       return new Response(
         JSON.stringify({
           trip: { legs: [{ shape: encoded1 }, { shape: encoded2 }] },
@@ -138,6 +141,9 @@ describe("Road auto-snap proxy", () => {
     );
     const routed = await client.route([leg1[0]!, leg2[1]!]);
 
+    expect(capturedHeaders).toMatchObject({
+      "User-Agent": VALHALLA_USER_AGENT,
+    });
     expect(capturedBody).toMatchObject({
       costing: "bus",
       locations: [
@@ -149,16 +155,28 @@ describe("Road auto-snap proxy", () => {
     expect(routed).toEqual([leg1[0]!, leg1[1]!, leg2[1]!]);
   });
 
-  it("rejects fewer than 2 input points with HTTP 400", async () => {
+  it("rejects fewer than 2 or more than 25 input points with HTTP 400", async () => {
     const ctx = await createTestContext();
     try {
-      const res = await ctx.app.inject({
+      const tooFew = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/routing/snap",
         headers: ctx.authHeader,
         payload: { points: [{ lat: 10.7721, lng: 106.6983 }] },
       });
-      expect(res.statusCode).toBe(400);
+      expect(tooFew.statusCode).toBe(400);
+
+      const tooManyPoints = Array.from({ length: 26 }, (_, idx) => ({
+        lat: 10.77 + idx * 0.0005,
+        lng: 106.69 + idx * 0.0005,
+      }));
+      const tooMany = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/routing/snap",
+        headers: ctx.authHeader,
+        payload: { points: tooManyPoints },
+      });
+      expect(tooMany.statusCode).toBe(400);
     } finally {
       await ctx.close();
     }

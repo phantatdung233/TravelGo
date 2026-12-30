@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -220,5 +221,45 @@ abstract class DataVersionScreenChecks {
 
         compose.runOnIdle { isDebug.value = false }
         compose.onNodeWithTag("debug-server-card").assertDoesNotExist()
+    }
+
+    @Test
+    fun resetClearsUnsavedDraftTextEvenWhenCurrentEqualsDefault() {
+        val manifest = DatasetManifest(
+            "1.0.0", "2026-12-31T00:00:00+07:00", 623456, emptyMap(),
+            DatasetCounts(118, 236, 4279, 9888)
+        )
+        var resetCount = 0
+
+        compose.setContent {
+            TravelGoTheme {
+                DataVersionScreen(
+                    state = DataVersionUiState.Success(manifest = manifest),
+                    onRetry = {},
+                    onBack = {},
+                    isDebugBuild = true,
+                    serverEndpointState = DebugServerEndpointUiState(
+                        currentBaseUrl = "http://10.0.2.2:3001",
+                        defaultBaseUrl = "http://10.0.2.2:3001"
+                    ),
+                    onResetServerUrl = { resetCount++ }
+                )
+            }
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("debug-server-card"))
+        compose.onNodeWithTag("debug-server-url-input").performTextReplacement("invalid-unsaved-url")
+        compose.onNodeWithTag("debug-server-url-input").assertTextContains("invalid-unsaved-url")
+
+        compose.onNodeWithTag("debug-server-url-reset").performClick()
+        assertEquals(1, resetCount)
+        compose.onNodeWithTag("debug-server-url-input").assertTextContains("http://10.0.2.2:3001")
+    }
+
+    @Test
+    fun formatReleasedAtHandlesPlus07OffsetAcrossApiLevels() {
+        assertEquals("31/12/2026", formatReleasedAt("2026-12-31T00:00:00+07:00"))
+        assertEquals("31/12/2026", formatReleasedAt("2026-12-30T17:00:00Z"))
+        assertEquals("2026-11-29", formatReleasedAt("2026-11-29"))
     }
 }

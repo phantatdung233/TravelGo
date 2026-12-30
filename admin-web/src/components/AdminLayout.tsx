@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Bus,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useApiClient } from '../context/ApiContext';
 import { useAuth } from '../context/AuthContext';
+import { ReleaseRefreshContext } from '../context/ReleaseRefreshContext';
 
 const NAV_ITEMS = [
   { to: '/routes', label: 'Tuyến xe buýt', icon: Bus },
@@ -26,6 +27,15 @@ export function AdminLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const refreshActiveVersion = useCallback(async () => {
+    try {
+      const res = await api.getHealth();
+      setActiveVersion(res.activeVersion);
+    } catch {
+      // Non-blocking status badge
+    }
+  }, [api]);
+
   useEffect(() => {
     let active = true;
     api
@@ -40,6 +50,15 @@ export function AdminLayout() {
       active = false;
     };
   }, [api]);
+
+  const releaseRefreshValue = useMemo(
+    () => ({
+      activeVersion,
+      setActiveVersion,
+      refreshActiveVersion,
+    }),
+    [activeVersion, refreshActiveVersion],
+  );
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -160,7 +179,9 @@ export function AdminLayout() {
         )}
 
         <main className="min-w-0 flex-1 p-4 sm:p-6">
-          <Outlet />
+          <ReleaseRefreshContext.Provider value={releaseRefreshValue}>
+            <Outlet />
+          </ReleaseRefreshContext.Provider>
         </main>
       </div>
     </div>

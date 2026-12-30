@@ -383,4 +383,25 @@ class BaselineDataUpdaterTest {
         assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = false))
         assertEquals(4, fetchCalls)
     }
+
+    @Test
+    fun distinguishesServerHttpErrorsFromNetworkAndDoesNotRecordLastCheckedOnInvalidLocalUrl() = runBlocking {
+        val (_, serverErrUpdater, serverErrStore) = createFixture(
+            fakeRemote(metadataBlock = { throw HttpStatusException(404, "HTTP 404") })
+        )
+        val serverErrResult = serverErrUpdater.checkAndApply(manual = true) as DataUpdateResult.Failed
+        assertEquals(DataUpdateFailureReason.SERVER_ERROR, serverErrResult.reason)
+        assertEquals(
+            "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi (HTTP 404)",
+            serverErrResult.message
+        )
+        assertEquals(null, serverErrStore.read().lastCheckedAtEpochMillis)
+
+        val (_, invalidUrlUpdater, invalidUrlStore) = createFixture(
+            fakeRemote(metadataBlock = { throw IllegalArgumentException("Chỉ cho phép kết nối HTTPS") })
+        )
+        val invalidUrlResult = invalidUrlUpdater.checkAndApply(manual = true) as DataUpdateResult.Failed
+        assertEquals(DataUpdateFailureReason.INVALID_METADATA, invalidUrlResult.reason)
+        assertEquals(null, invalidUrlStore.read().lastCheckedAtEpochMillis)
+    }
 }

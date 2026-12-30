@@ -35,17 +35,22 @@ export interface BuildAppOptions {
   logger?: boolean;
 }
 
-function resolveCorsOrigin(corsOrigin: string): boolean | string | string[] {
+export function resolveCorsOrigin(corsOrigin: string): boolean | string | string[] {
   const trimmed = corsOrigin.trim();
-  if (trimmed === "*") {
-    return true;
+  if (!trimmed) {
+    return false;
   }
   const origins = trimmed
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
   if (origins.length === 0) {
-    return true;
+    return false;
+  }
+  if (origins.includes("*")) {
+    throw new Error(
+      "CORS_ORIGIN không được chứa '*' khi bật credentials; hãy khai báo danh sách origin tường minh.",
+    );
   }
   return origins.length === 1 ? origins[0]! : origins;
 }

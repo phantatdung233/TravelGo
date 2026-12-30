@@ -99,36 +99,70 @@ export function RouteFormModal({
     const name = form.name.trim();
     const type = form.type.trim();
     const operator = form.operator.trim();
-    const fareVnd = Number(form.fareVnd);
-    const headwayMin = Number(form.headwayMin);
-    const headwayMax = Number(form.headwayMax);
+    const isPublished = form.status === 'PUBLISHED';
+
+    const rawFare = form.fareVnd.trim();
+    const rawHeadwayMin = form.headwayMin.trim();
+    const rawHeadwayMax = form.headwayMax.trim();
+
+    const fareVnd = rawFare === '' ? (isPublished ? Number.NaN : 0) : Number(rawFare);
+    const headwayMin =
+      rawHeadwayMin === '' ? (isPublished ? Number.NaN : 0) : Number(rawHeadwayMin);
+    const headwayMax =
+      rawHeadwayMax === '' ? (isPublished ? Number.NaN : 0) : Number(rawHeadwayMax);
     const startMinutes = hhmmToMinutes(form.startTime);
     const endMinutes = hhmmToMinutes(form.endTime);
+    const timeOfTrip = form.timeOfTrip.trim();
 
     if (!routeNo || !name) {
       setLocalError('Số hiệu tuyến và tên tuyến không được để trống.');
       return;
     }
-    if (!operator) {
-      setLocalError('Đơn vị vận hành không được để trống.');
-      return;
-    }
-    if (!Number.isFinite(fareVnd) || fareVnd <= 0) {
-      setLocalError('Giá vé phải lớn hơn 0.');
-      return;
-    }
-    if (
-      !Number.isFinite(headwayMin) ||
-      !Number.isFinite(headwayMax) ||
-      headwayMin <= 0 ||
-      headwayMax < headwayMin
-    ) {
-      setLocalError('Giãn cách phải là số dương và tối đa >= tối thiểu.');
-      return;
-    }
-    if (endMinutes <= startMinutes) {
-      setLocalError('Giờ kết thúc phải sau giờ bắt đầu.');
-      return;
+
+    if (isPublished) {
+      if (!operator) {
+        setLocalError('Đơn vị vận hành không được để trống khi xuất bản.');
+        return;
+      }
+      if (!Number.isInteger(fareVnd) || fareVnd <= 0) {
+        setLocalError('Giá vé phải là số nguyên lớn hơn 0 khi xuất bản.');
+        return;
+      }
+      if (
+        !Number.isInteger(headwayMin) ||
+        !Number.isInteger(headwayMax) ||
+        headwayMin <= 0 ||
+        headwayMax < headwayMin
+      ) {
+        setLocalError('Giãn cách phải là số nguyên dương và tối đa >= tối thiểu.');
+        return;
+      }
+      if (endMinutes <= startMinutes) {
+        setLocalError('Giờ kết thúc phải sau giờ bắt đầu.');
+        return;
+      }
+      if (!/^\d+(?:\s*-\s*\d+)?$/.test(timeOfTrip)) {
+        setLocalError('Thời gian chuyến không hợp lệ (VD: 35 hoặc 40-50).');
+        return;
+      }
+    } else {
+      if (!Number.isInteger(fareVnd) || fareVnd < 0) {
+        setLocalError('Giá vé phải là số nguyên >= 0.');
+        return;
+      }
+      if (
+        !Number.isInteger(headwayMin) ||
+        !Number.isInteger(headwayMax) ||
+        headwayMin < 0 ||
+        headwayMax < headwayMin
+      ) {
+        setLocalError('Giãn cách phải là số nguyên >= 0 và tối đa >= tối thiểu.');
+        return;
+      }
+      if (startMinutes < 0 || startMinutes > 1440 || endMinutes < 0 || endMinutes > 1440) {
+        setLocalError('Giờ hoạt động không hợp lệ.');
+        return;
+      }
     }
 
     await onSubmit({
@@ -136,15 +170,15 @@ export function RouteFormModal({
       name,
       type: type || 'Phổ thông - Có trợ giá',
       operator,
-      fareVnd: Math.round(fareVnd),
-      headwayMin: Math.round(headwayMin),
-      headwayMax: Math.round(headwayMax),
+      fareVnd,
+      headwayMin,
+      headwayMax,
       startMinutes,
       endMinutes,
-      timeOfTrip: form.timeOfTrip.trim() || '45',
-      totalTrip: form.totalTrip.trim() || '100',
-      timetableIn: form.timetableIn.trim() || `${form.startTime} - ${form.endTime}`,
-      timetableOut: form.timetableOut.trim() || `${form.startTime} - ${form.endTime}`,
+      timeOfTrip,
+      totalTrip: form.totalTrip.trim(),
+      timetableIn: form.timetableIn.trim(),
+      timetableOut: form.timetableOut.trim(),
       status: form.status,
     });
   };
@@ -270,8 +304,8 @@ export function RouteFormModal({
               <input
                 id="route-fare"
                 type="number"
-                min={1000}
-                step={500}
+                min={0}
+                step={1}
                 value={form.fareVnd}
                 onChange={(e) => updateField('fareVnd', e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
@@ -289,7 +323,7 @@ export function RouteFormModal({
                 <input
                   id="route-headway-min"
                   type="number"
-                  min={1}
+                  min={0}
                   value={form.headwayMin}
                   onChange={(e) => updateField('headwayMin', e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
@@ -305,7 +339,7 @@ export function RouteFormModal({
                 <input
                   id="route-headway-max"
                   type="number"
-                  min={1}
+                  min={0}
                   value={form.headwayMax}
                   onChange={(e) => updateField('headwayMax', e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"

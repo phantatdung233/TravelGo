@@ -64,57 +64,39 @@ class BaselineDataRepository(
 
     fun loadFrom(dir: File): BaselineData = BaselineDataParser.loadFromDirectory(dir)
 
-    override suspend fun hasLocalRelease(): Boolean = mutex.withLock {
-        if (cached != null) return@withLock true
-        withContext(Dispatchers.IO) {
+    private suspend fun resolveOrLoadLocked(
+        invokeFallback: Boolean
+    ): Pair<BaselineData, ActiveDataSource>? {
+        val current = cached
+        if (current != null) return current to cachedSource
+        return withContext(Dispatchers.IO) {
             val resolved = resolveRemoteBaseline()
             if (resolved != null) {
                 cached = resolved.first
                 cachedSource = resolved.second
-                true
+                resolved
+            } else if (invokeFallback && fallbackLoader != null) {
+                val data = fallbackLoader.invoke()
+                cached = data
+                cachedSource = ActiveDataSource.NotSynced
+                data to ActiveDataSource.NotSynced
             } else {
-                fallbackLoader != null
+                cachedSource = ActiveDataSource.NotSynced
+                null
             }
         }
+    }
+
+    override suspend fun hasLocalRelease(): Boolean = mutex.withLock {
+        resolveOrLoadLocked(invokeFallback = false) != null || fallbackLoader != null
     }
 
     override suspend fun loadBaseline(): BaselineData = mutex.withLock {
-        cached ?: withContext(Dispatchers.IO) {
-            val resolved = resolveRemoteBaseline()
-            if (resolved != null) {
-                cached = resolved.first
-                cachedSource = resolved.second
-                resolved.first
-            } else if (fallbackLoader != null) {
-                val data = fallbackLoader.invoke()
-                cached = data
-                cachedSource = ActiveDataSource.NotSynced
-                data
-            } else {
-                cachedSource = ActiveDataSource.NotSynced
-                throw BaselineNotSyncedException()
-            }
-        }
+        resolveOrLoadLocked(invokeFallback = true)?.first ?: throw BaselineNotSyncedException()
     }
 
     override suspend fun activeSource(): ActiveDataSource = mutex.withLock {
-        if (cached != null) return@withLock cachedSource
-        withContext(Dispatchers.IO) {
-            val resolved = resolveRemoteBaseline()
-            if (resolved != null) {
-                cached = resolved.first
-                cachedSource = resolved.second
-                resolved.second
-            } else if (fallbackLoader != null) {
-                val data = fallbackLoader.invoke()
-                cached = data
-                cachedSource = ActiveDataSource.NotSynced
-                ActiveDataSource.NotSynced
-            } else {
-                cachedSource = ActiveDataSource.NotSynced
-                ActiveDataSource.NotSynced
-            }
-        }
+        resolveOrLoadLocked(invokeFallback = true)?.second ?: ActiveDataSource.NotSynced
     }
 
     suspend fun activateRemote(

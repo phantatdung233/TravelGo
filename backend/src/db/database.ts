@@ -85,6 +85,7 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_stop_visits_direction ON stop_visits(direction_id, station_order);
     CREATE INDEX IF NOT EXISTS idx_stop_visits_stop_id ON stop_visits(stop_id);
     CREATE INDEX IF NOT EXISTS idx_releases_active ON dataset_releases(is_active);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_dataset_releases_single_active ON dataset_releases(is_active) WHERE is_active = 1;
   `);
 }
 

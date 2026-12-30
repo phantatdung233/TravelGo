@@ -137,6 +137,7 @@ export interface ReleasePackageBinary {
 
 export class ReleaseService {
   private readonly validationService: ValidationService;
+  private releaseLock: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly db: DatabaseSync,
@@ -144,6 +145,20 @@ export class ReleaseService {
     validationService?: ValidationService,
   ) {
     this.validationService = validationService ?? new ValidationService(db);
+  }
+
+  private async withReleaseLock<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = this.releaseLock;
+    let release!: () => void;
+    this.releaseLock = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
   }
 
   getActiveVersion(): string | null {
@@ -208,67 +223,174 @@ export class ReleaseService {
   }
 
   async publishRelease(options: PublishOptions): Promise<AdminReleaseDto> {
-    const report = this.validationService.validatePublishedDataset();
-    if (!report.valid) {
-      throw new ValidationError(report);
-    }
+    return this.withReleaseLock(async () => {
+      const { stops, directions, routes, counts, nextVersion } = withTransaction(
+        this.db,
+        () => {
+          const report = this.validationService.validatePublishedDataset();
+          if (!report.valid) {
+            throw new ValidationError(report);
+          }
 
-    const { stops, directions, routes, counts } = this.readSnapshotData();
+          const snapshot = this.readSnapshotData();
 
-    let nextVersion: string;
-    if (options.versionOverride !== undefined) {
-      if (!parseSemVer(options.versionOverride)) {
-        throw new BadRequestError(`Phiên bản SemVer không hợp lệ: ${options.versionOverride}`);
+          let resolvedVersion: string;
+          if (options.versionOverride !== undefined) {
+            if (!parseSemVer(options.versionOverride)) {
+              throw new BadRequestError(
+                `Phiên bản SemVer không hợp lệ: ${options.versionOverride}`,
+              );
+            }
+            const existing = this.db
+              .prepare("SELECT version FROM dataset_releases WHERE version = ?")
+              .get(options.versionOverride);
+            if (existing) {
+              throw new BadRequestError(`Phiên bản ${options.versionOverride} đã tồn tại.`);
+            }
+            resolvedVersion = options.versionOverride;
+          } else {
+            const highest = this.getHighestSemVer();
+            resolvedVersion = highest ? bumpSemVer(highest, options.bump) : "1.0.0";
+          }
+
+          return {
+            ...snapshot,
+            nextVersion: resolvedVersion,
+          };
+        },
+      );
+
+      const stopsBuf = Buffer.from(JSON.stringify(stops) + "\n", "utf8");
+      const directionsBuf = Buffer.from(JSON.stringify(directions) + "\n", "utf8");
+      const routesBuf = Buffer.from(JSON.stringify(routes) + "\n", "utf8");
+
+      return this.persistAndActivateRelease({
+        version: nextVersion,
+        releasedAt: options.releasedAtOverride ?? formatReleasedAtIsoOffset(),
+        stopsBuf,
+        directionsBuf,
+        routesBuf,
+        counts,
+        notes: (options.notes ?? "").trim(),
+        rollbackFromVersion: null,
+      });
+    });
+  }
+
+  async rollbackRelease(targetVersion: string, notes?: string): Promise<AdminReleaseDto> {
+    return this.withReleaseLock(async () => {
+      const targetRow = this.db
+        .prepare("SELECT * FROM dataset_releases WHERE version = ?")
+        .get(targetVersion) as unknown as ReleaseRow | undefined;
+      if (!targetRow) {
+        throw new NotFoundError(
+          `Không tìm thấy bản phát hành ${targetVersion}`,
+          "RELEASE_NOT_FOUND",
+        );
       }
-      const existing = this.db
-        .prepare("SELECT version FROM dataset_releases WHERE version = ?")
-        .get(options.versionOverride);
-      if (existing) {
-        throw new BadRequestError(`Phiên bản ${options.versionOverride} đã tồn tại.`);
+
+      const targetZip = await this.releaseStorage.read(targetRow.storage_key);
+      if (!targetZip) {
+        throw new NotFoundError(
+          `Tệp gói nén của bản phát hành ${targetVersion} không còn tồn tại trong kho lưu trữ.`,
+          "RELEASE_PACKAGE_MISSING",
+        );
       }
-      nextVersion = options.versionOverride;
-    } else {
+
+      const zip = await JSZip.loadAsync(targetZip);
+      const stopsEntry = zip.file("stops.json");
+      const directionsEntry = zip.file("directions.json");
+      const routesEntry = zip.file("routes.json");
+      if (!stopsEntry || !directionsEntry || !routesEntry) {
+        throw new BadRequestError(
+          `Gói nén của bản phát hành ${targetVersion} thiếu tệp dữ liệu bắt buộc.`,
+        );
+      }
+
+      const stopsBuf = await stopsEntry.async("nodebuffer");
+      const directionsBuf = await directionsEntry.async("nodebuffer");
+      const routesBuf = await routesEntry.async("nodebuffer");
+
+      const parsedStops = JSON.parse(stopsBuf.toString("utf8")) as SnapshotStopDto[];
+      const parsedDirections = JSON.parse(
+        directionsBuf.toString("utf8"),
+      ) as SnapshotDirectionDto[];
+      const parsedRoutes = JSON.parse(routesBuf.toString("utf8")) as SnapshotRouteDto[];
+
+      const counts: DatasetCountsDto = {
+        routes: parsedRoutes.length,
+        directions: parsedDirections.length,
+        stops: parsedStops.length,
+        stopVisits: parsedDirections.reduce((sum, dir) => sum + dir.stopIds.length, 0),
+      };
+
       const highest = this.getHighestSemVer();
-      nextVersion = highest ? bumpSemVer(highest, options.bump) : "1.0.0";
+      const newVersion = highest ? bumpSemVer(highest, "patch") : "1.0.0";
+
+      return this.persistAndActivateRelease({
+        version: newVersion,
+        releasedAt: formatReleasedAtIsoOffset(),
+        stopsBuf,
+        directionsBuf,
+        routesBuf,
+        counts,
+        notes: notes?.trim() || `Rollback to ${targetVersion}`,
+        rollbackFromVersion: targetVersion,
+      });
+    });
+  }
+
+  private async persistAndActivateRelease(params: {
+    version: string;
+    releasedAt: string;
+    stopsBuf: Buffer;
+    directionsBuf: Buffer;
+    routesBuf: Buffer;
+    counts: DatasetCountsDto;
+    notes: string;
+    rollbackFromVersion: string | null;
+  }): Promise<AdminReleaseDto> {
+    const storageKey = `baseline-${params.version}.zip`;
+    if (await this.releaseStorage.exists(storageKey)) {
+      throw new BadRequestError(
+        `Tệp gói phát hành ${storageKey} đã tồn tại trong kho lưu trữ.`,
+        "RELEASE_STORAGE_CONFLICT",
+      );
     }
 
-    const stopsBuf = Buffer.from(JSON.stringify(stops) + "\n", "utf8");
-    const directionsBuf = Buffer.from(JSON.stringify(directions) + "\n", "utf8");
-    const routesBuf = Buffer.from(JSON.stringify(routes) + "\n", "utf8");
-
-    const releasedAt = options.releasedAtOverride ?? formatReleasedAtIsoOffset();
     const files: DatasetManifestDto["files"] = {
-      "stops.json": { sizeBytes: stopsBuf.length, sha256: sha256Hex(stopsBuf) },
+      "stops.json": { sizeBytes: params.stopsBuf.length, sha256: sha256Hex(params.stopsBuf) },
       "directions.json": {
-        sizeBytes: directionsBuf.length,
-        sha256: sha256Hex(directionsBuf),
+        sizeBytes: params.directionsBuf.length,
+        sha256: sha256Hex(params.directionsBuf),
       },
-      "routes.json": { sizeBytes: routesBuf.length, sha256: sha256Hex(routesBuf) },
+      "routes.json": {
+        sizeBytes: params.routesBuf.length,
+        sha256: sha256Hex(params.routesBuf),
+      },
     };
 
     const manifest: DatasetManifestDto = {
-      version: nextVersion,
-      releasedAt,
+      version: params.version,
+      releasedAt: params.releasedAt,
       sizeBytes:
         files["stops.json"].sizeBytes +
         files["directions.json"].sizeBytes +
         files["routes.json"].sizeBytes,
       files,
-      counts,
+      counts: params.counts,
     };
 
     const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
     const zipBuffer = await buildPackageZip({
       "manifest.json": manifestBuf,
-      "stops.json": stopsBuf,
-      "directions.json": directionsBuf,
-      "routes.json": routesBuf,
+      "stops.json": params.stopsBuf,
+      "directions.json": params.directionsBuf,
+      "routes.json": params.routesBuf,
     });
 
     const zipSha256 = sha256Hex(zipBuffer);
     const zipSizeBytes = zipBuffer.length;
-    const storageKey = `baseline-${nextVersion}.zip`;
-    const notes = (options.notes ?? "").trim();
     const createdAt = new Date().toISOString();
 
     await this.releaseStorage.save(storageKey, zipBuffer);
@@ -280,136 +402,23 @@ export class ReleaseService {
           `INSERT INTO dataset_releases (
             version, released_at, size_bytes, sha256, storage_key,
             notes, rollback_from_version, counts_json, is_active, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?)`,
-        )
-        .run(
-          nextVersion,
-          releasedAt,
-          zipSizeBytes,
-          zipSha256,
-          storageKey,
-          notes,
-          JSON.stringify(counts),
-          createdAt,
-        );
-
-      const inserted = this.db
-        .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-        .get(nextVersion) as unknown as ReleaseRow;
-      return rowToAdminDto(inserted);
-    });
-  }
-
-  async rollbackRelease(targetVersion: string, notes?: string): Promise<AdminReleaseDto> {
-    const targetRow = this.db
-      .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-      .get(targetVersion) as unknown as ReleaseRow | undefined;
-    if (!targetRow) {
-      throw new NotFoundError(
-        `Không tìm thấy bản phát hành ${targetVersion}`,
-        "RELEASE_NOT_FOUND",
-      );
-    }
-
-    const targetZip = await this.releaseStorage.read(targetRow.storage_key);
-    if (!targetZip) {
-      throw new NotFoundError(
-        `Tệp gói nén của bản phát hành ${targetVersion} không còn tồn tại trong kho lưu trữ.`,
-        "RELEASE_PACKAGE_MISSING",
-      );
-    }
-
-    const zip = await JSZip.loadAsync(targetZip);
-    const stopsEntry = zip.file("stops.json");
-    const directionsEntry = zip.file("directions.json");
-    const routesEntry = zip.file("routes.json");
-    if (!stopsEntry || !directionsEntry || !routesEntry) {
-      throw new BadRequestError(
-        `Gói nén của bản phát hành ${targetVersion} thiếu tệp dữ liệu bắt buộc.`,
-      );
-    }
-
-    const stopsBuf = await stopsEntry.async("nodebuffer");
-    const directionsBuf = await directionsEntry.async("nodebuffer");
-    const routesBuf = await routesEntry.async("nodebuffer");
-
-    const parsedStops = JSON.parse(stopsBuf.toString("utf8")) as SnapshotStopDto[];
-    const parsedDirections = JSON.parse(
-      directionsBuf.toString("utf8"),
-    ) as SnapshotDirectionDto[];
-    const parsedRoutes = JSON.parse(routesBuf.toString("utf8")) as SnapshotRouteDto[];
-
-    const counts: DatasetCountsDto = {
-      routes: parsedRoutes.length,
-      directions: parsedDirections.length,
-      stops: parsedStops.length,
-      stopVisits: parsedDirections.reduce((sum, dir) => sum + dir.stopIds.length, 0),
-    };
-
-    const highest = this.getHighestSemVer();
-    const newVersion = highest ? bumpSemVer(highest, "patch") : "1.0.0";
-    const releasedAt = formatReleasedAtIsoOffset();
-
-    const files: DatasetManifestDto["files"] = {
-      "stops.json": { sizeBytes: stopsBuf.length, sha256: sha256Hex(stopsBuf) },
-      "directions.json": {
-        sizeBytes: directionsBuf.length,
-        sha256: sha256Hex(directionsBuf),
-      },
-      "routes.json": { sizeBytes: routesBuf.length, sha256: sha256Hex(routesBuf) },
-    };
-
-    const manifest: DatasetManifestDto = {
-      version: newVersion,
-      releasedAt,
-      sizeBytes:
-        files["stops.json"].sizeBytes +
-        files["directions.json"].sizeBytes +
-        files["routes.json"].sizeBytes,
-      files,
-      counts,
-    };
-
-    const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
-    const newZipBuffer = await buildPackageZip({
-      "manifest.json": manifestBuf,
-      "stops.json": stopsBuf,
-      "directions.json": directionsBuf,
-      "routes.json": routesBuf,
-    });
-
-    const newSha256 = sha256Hex(newZipBuffer);
-    const newSizeBytes = newZipBuffer.length;
-    const storageKey = `baseline-${newVersion}.zip`;
-    const effectiveNotes = notes?.trim() || `Rollback to ${targetVersion}`;
-    const createdAt = new Date().toISOString();
-
-    await this.releaseStorage.save(storageKey, newZipBuffer);
-
-    return withTransaction(this.db, () => {
-      this.db.prepare("UPDATE dataset_releases SET is_active = 0 WHERE is_active = 1").run();
-      this.db
-        .prepare(
-          `INSERT INTO dataset_releases (
-            version, released_at, size_bytes, sha256, storage_key,
-            notes, rollback_from_version, counts_json, is_active, created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
         )
         .run(
-          newVersion,
-          releasedAt,
-          newSizeBytes,
-          newSha256,
+          params.version,
+          params.releasedAt,
+          zipSizeBytes,
+          zipSha256,
           storageKey,
-          effectiveNotes,
-          targetVersion,
-          JSON.stringify(counts),
+          params.notes,
+          params.rollbackFromVersion,
+          JSON.stringify(params.counts),
           createdAt,
         );
 
       const inserted = this.db
         .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-        .get(newVersion) as unknown as ReleaseRow;
+        .get(params.version) as unknown as ReleaseRow;
       return rowToAdminDto(inserted);
     });
   }

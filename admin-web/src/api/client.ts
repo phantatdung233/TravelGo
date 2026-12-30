@@ -59,7 +59,7 @@ export interface AdminApiClient {
   listRoutes(query?: RouteListQuery): Promise<RouteListResponseDto>;
   getRoute(id: number): Promise<AdminRouteDto>;
   createRoute(input: RouteInputDto): Promise<AdminRouteDto>;
-  updateRoute(id: number, input: RouteInputDto): Promise<AdminRouteDto>;
+  updateRoute(id: number, input: Partial<RouteInputDto>): Promise<AdminRouteDto>;
   deleteRoute(id: number): Promise<DeleteResponseDto>;
   listStops(query?: StopListQuery): Promise<StopListResponseDto>;
   getStop(id: number): Promise<AdminStopDto>;
@@ -230,7 +230,7 @@ export class HttpAdminApiClient implements AdminApiClient {
     });
   }
 
-  updateRoute(id: number, input: RouteInputDto): Promise<AdminRouteDto> {
+  updateRoute(id: number, input: Partial<RouteInputDto>): Promise<AdminRouteDto> {
     return this.request<AdminRouteDto>(`/api/admin/routes/${id}`, {
       method: 'PUT',
       body: JSON.stringify(input),

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Plus,
   Save,
@@ -31,12 +33,22 @@ const EMPTY_FORM: StopFormState = {
   lng: '106.700900',
 };
 
+const PAGE_SIZE_OPTIONS = [
+  { value: 200, label: '200 / trang' },
+  { value: 500, label: '500 / trang' },
+  { value: 1000, label: '1000 / trang' },
+  { value: 5000, label: 'Tất cả (5000)' },
+] as const;
+
 export function StopsPage() {
   const api = useApiClient();
   const [stops, setStops] = useState<AdminStopDto[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [pageSize, setPageSize] = useState<number>(200);
+  const [page, setPage] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -52,6 +64,16 @@ export function StopsPage() {
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
+  const detailRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (searchQuery === debouncedQuery) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+      setPage(0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, debouncedQuery]);
 
   const fetchStops = useCallback(async () => {
     const reqId = ++requestIdRef.current;
@@ -59,9 +81,9 @@ export function StopsPage() {
     setError(null);
     try {
       const result = await api.listStops({
-        q: searchQuery.trim() || undefined,
-        limit: 200,
-        offset: 0,
+        q: debouncedQuery.trim() || undefined,
+        limit: pageSize,
+        offset: page * pageSize,
       });
       if (reqId !== requestIdRef.current) return;
       setStops(result.items);
@@ -74,7 +96,7 @@ export function StopsPage() {
         setLoading(false);
       }
     }
-  }, [api, searchQuery]);
+  }, [api, debouncedQuery, pageSize, page]);
 
   useEffect(() => {
     void fetchStops();
@@ -82,6 +104,7 @@ export function StopsPage() {
 
   const handleSelectStop = useCallback(
     async (stop: AdminStopDto) => {
+      const reqId = ++detailRequestIdRef.current;
       setIsAddMode(false);
       setSelectedStop(stop);
       setForm({
@@ -94,6 +117,7 @@ export function StopsPage() {
       setLoadingDetail(true);
       try {
         const detail = await api.getStop(stop.id);
+        if (reqId !== detailRequestIdRef.current) return;
         setSelectedStop(detail);
         setForm({
           name: detail.name,
@@ -102,15 +126,20 @@ export function StopsPage() {
           lng: String(detail.lng),
         });
       } catch (err) {
+        if (reqId !== detailRequestIdRef.current) return;
         setError(isApiError(err) ? err.message : 'Không thể tải chi tiết trạm.');
       } finally {
-        setLoadingDetail(false);
+        if (reqId === detailRequestIdRef.current) {
+          setLoadingDetail(false);
+        }
       }
     },
     [api],
   );
 
   const handleStartAddMode = () => {
+    detailRequestIdRef.current += 1;
+    setLoadingDetail(false);
     setIsAddMode(true);
     setSelectedStop(null);
     setForm(EMPTY_FORM);
@@ -145,13 +174,19 @@ export function StopsPage() {
 
     const name = form.name.trim();
     const address = form.address.trim();
-    const lat = Number(form.lat);
-    const lng = Number(form.lng);
+    const latText = form.lat.trim();
+    const lngText = form.lng.trim();
 
     if (!name) {
       setError('Tên trạm không được để trống.');
       return;
     }
+    if (latText === '' || lngText === '') {
+      setError('Toạ độ vĩ độ / kinh độ không được để trống.');
+      return;
+    }
+    const lat = Number(latText);
+    const lng = Number(lngText);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       setError('Toạ độ vĩ độ / kinh độ không hợp lệ.');
       return;
@@ -197,6 +232,7 @@ export function StopsPage() {
     setError(null);
     try {
       await api.deleteStop(selectedStop.id);
+      detailRequestIdRef.current += 1;
       setNotice(`Đã xoá trạm "${selectedStop.name}" (#${selectedStop.id}).`);
       setConfirmDeleteOpen(false);
       setSelectedStop(null);
@@ -214,14 +250,21 @@ export function StopsPage() {
     }
   };
 
-  const parsedLat = Number(form.lat);
-  const parsedLng = Number(form.lng);
+  const latTrimmed = form.lat.trim();
+  const lngTrimmed = form.lng.trim();
+  const parsedLat = latTrimmed === '' ? Number.NaN : Number(latTrimmed);
+  const parsedLng = lngTrimmed === '' ? Number.NaN : Number(lngTrimmed);
   const activeDraftPosition: LatLng | null =
     (isAddMode || selectedStop !== null) &&
     Number.isFinite(parsedLat) &&
     Number.isFinite(parsedLng)
       ? { lat: parsedLat, lng: parsedLng }
       : null;
+
+  const rangeStart = total === 0 || stops.length === 0 ? 0 : page * pageSize + 1;
+  const rangeEnd = total === 0 || stops.length === 0 ? 0 : page * pageSize + stops.length;
+  const hasPrevPage = page > 0;
+  const hasNextPage = (page + 1) * pageSize < total;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -329,6 +372,50 @@ export function StopsPage() {
                   );
                 })
               )}
+            </div>
+            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                <span>
+                  {total === 0
+                    ? 'Đang hiển thị 0 / 0 trạm'
+                    : `Đang hiển thị ${rangeStart}–${rangeEnd} / ${total} trạm`}
+                </span>
+                <select
+                  aria-label="Số trạm mỗi trang"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(0);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-[#006B46]"
+                >
+                  {PAGE_SIZE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={!hasPrevPage || loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Trang trước</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={!hasNextPage || loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45"
+                >
+                  <span>Trang sau</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 

@@ -377,4 +377,84 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
       await ctx.close();
     }
   });
+
+  it("preserves 0-based stationOrder on existing/new directions and uses canonical 'lượt trạm' glossary term in warnings", async () => {
+    const ctx = await createTestContext();
+    try {
+      const seeded = seedMinimalRoute(ctx.db);
+
+      // Create a brand new DRAFT route (empty directions -> should default to 0-based stationOrder 0..N-1).
+      const newRouteRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/routes",
+        headers: ctx.authHeader,
+        payload: {
+          routeNo: "02",
+          name: "Tuyến thử nghiệm",
+          status: "PUBLISHED",
+          operator: "SaigonBus",
+          fareVnd: 5000,
+          headwayMin: 10,
+          headwayMax: 15,
+          startMinutes: 300,
+          endMinutes: 1200,
+          timeOfTrip: "40",
+        },
+      });
+      expect(newRouteRes.statusCode).toBe(201);
+      const newRoute = newRouteRes.json();
+      const newDir0 = `R${newRoute.id}:0`;
+
+      // Replace visits on empty direction -> 0-based [0, 1].
+      const firstSave = await ctx.app.inject({
+        method: "PUT",
+        url: `/api/admin/directions/${newDir0}/visits`,
+        headers: ctx.authHeader,
+        payload: {
+          visits: [
+            { stopId: seeded.stopAId, pathPoints: "" },
+            // Path starts far (> 150 m) from stopA to trigger PATH_START_OFFSET warning.
+            { stopId: seeded.stopBId, pathPoints: "106.67,10.76 106.6525,10.7512" },
+          ],
+        },
+      });
+      expect(firstSave.statusCode).toBe(200);
+      expect(
+        firstSave.json().visits.map((v: { stationOrder: number }) => v.stationOrder),
+      ).toEqual([0, 1]);
+
+      // Updating the 0-based direction again preserves 0-based ordering [0, 1].
+      const secondSave = await ctx.app.inject({
+        method: "PUT",
+        url: `/api/admin/directions/${newDir0}/visits`,
+        headers: ctx.authHeader,
+        payload: {
+          visits: [
+            { stopId: seeded.stopAId, pathPoints: "" },
+            { stopId: seeded.stopBId, pathPoints: "106.67,10.76 106.6525,10.7512" },
+          ],
+        },
+      });
+      expect(secondSave.statusCode).toBe(200);
+      expect(
+        secondSave.json().visits.map((v: { stationOrder: number }) => v.stationOrder),
+      ).toEqual([0, 1]);
+
+      // Validate and check warning message uses canonical "lượt trạm" term.
+      const valRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/validate",
+        headers: ctx.authHeader,
+      });
+      expect(valRes.statusCode).toBe(200);
+      const offsetWarning = valRes
+        .json()
+        .warnings.find((w: { code: string }) => w.code === "PATH_START_OFFSET");
+      expect(offsetWarning).toBeDefined();
+      expect(offsetWarning.message).toContain("lượt trạm 1");
+      expect(offsetWarning.message).not.toContain(" ô ");
+    } finally {
+      await ctx.close();
+    }
+  });
 });

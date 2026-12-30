@@ -1,7 +1,7 @@
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
-import { BadRequestError } from "../errors.js";
 import type { TransitService } from "../services/transitService.js";
+import { parsePositiveInt } from "./routeParams.js";
 
 const stopWriteSchema = z.object({
   name: z.string().trim().min(1, "Tên trạm không được để trống"),
@@ -17,17 +17,6 @@ const listStopsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(5000).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });
-
-function parsePositiveInt(raw: string, label: string): number {
-  if (!/^\d+$/.test(raw)) {
-    throw new BadRequestError(`${label} không hợp lệ: "${raw}"`, "INVALID_ID");
-  }
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new BadRequestError(`${label} không hợp lệ: "${raw}"`, "INVALID_ID");
-  }
-  return value;
-}
 
 export interface AdminStopsRoutesDeps {
   transitService: TransitService;

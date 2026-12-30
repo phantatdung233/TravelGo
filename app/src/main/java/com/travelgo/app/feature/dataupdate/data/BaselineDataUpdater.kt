@@ -115,25 +115,39 @@ class BaselineDataUpdater(
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: HttpStatusException) {
+            FetchOutcome.Failure(
+                fail(
+                    DataUpdateFailureReason.SERVER_ERROR,
+                    "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi (HTTP ${error.code})",
+                    error
+                )
+            )
+        } catch (error: IllegalStateException) {
+            stateStore.recordLastChecked(clockMillis())
+            FetchOutcome.Failure(
+                fail(
+                    DataUpdateFailureReason.INVALID_METADATA,
+                    "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ.",
+                    error
+                )
+            )
+        } catch (error: IllegalArgumentException) {
+            FetchOutcome.Failure(
+                fail(
+                    DataUpdateFailureReason.INVALID_METADATA,
+                    "Địa chỉ máy chủ hoặc đường dẫn dữ liệu không hợp lệ.",
+                    error
+                )
+            )
         } catch (error: Exception) {
-            if (error is IllegalStateException || error is IllegalArgumentException) {
-                stateStore.recordLastChecked(clockMillis())
-                FetchOutcome.Failure(
-                    fail(
-                        DataUpdateFailureReason.INVALID_METADATA,
-                        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ.",
-                        error
-                    )
+            FetchOutcome.Failure(
+                fail(
+                    DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
+                    networkMessage,
+                    error
                 )
-            } else {
-                FetchOutcome.Failure(
-                    fail(
-                        DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                        networkMessage,
-                        error
-                    )
-                )
-            }
+            )
         }
     }
 

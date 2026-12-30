@@ -30,7 +30,7 @@ TravelGo/
 │       ├── main/
 │       │   ├── java/com/travelgo/app/
 │       │   │   ├── TravelGoApplication.kt / MainActivity.kt  # Hilt root & điều phối InitialSyncScreen
-│       │   │   ├── navigation/               # MainScaffold, TravelGoBottomBar, TravelGoNavHost
+│       │   │   ├── navigation/               # TravelGoAppEntry, MainScaffold, TravelGoBottomBar, TravelGoNavHost
 │       │   │   ├── core/                     # model, domain, baseline, database, location, designsystem
 │       │   │   └── feature/                  # 10 feature cô lập: home, map, routes, journey, favorites,
 │       │   │                                 # placesearch, history, fareguide, dataupdate, settings

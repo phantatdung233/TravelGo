@@ -114,7 +114,7 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.travelgo.ap
 
 - `primary` / `onPrimary`: Phần đầu màn hình bo góc (`AppHeader` / `AppSubHeader`), nút hành động chính (Primary CTA), viên thuốc tab đang chọn trên `TravelGoBottomBar`, bộ lọc đang chọn, nét liền của chặng xe buýt và chip tuyến chính.
 - `primaryContainer` / `onPrimaryContainer`: Biểu tượng nổi trên phần đầu màn hình và chip tuyến VinBus.
-- `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, `Nhà`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Bản nhúng sẵn`, `Offline`) và chip `Tất cả tuyến (N)`.
+- `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, `Nhà`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Đã đồng bộ`, `Offline`) và chip `Tất cả tuyến (N)`.
 - `tertiary` / `tertiaryContainer`: Đường đi bộ thực tế (nét đứt), biểu tượng điểm đến / chặng đi bộ, chip tuyến xen kẽ, lối tắt `Tuyến xe`, `Nơi làm`, `Lịch sử tìm đường` và biểu tượng tuyến đã lưu.
 - `surface` / `surfaceContainerLowest` / `surfaceContainerLow` / `surfaceContainer` / `surfaceContainerHigh`: Nền màn hình gốc (`surface`), thẻ nội dung/ô tìm kiếm/bottom sheet/NavigationBar (`surfaceContainerLowest`), thẻ tuyến đi qua trên Bản đồ (`surfaceContainerLow`), thanh phân đoạn (`surfaceContainer`) và khung giữ chỗ khi đang tải (`surfaceContainerHigh`).
 - `onSurface` / `onSurfaceVariant`: Chữ chính (`onSurface`) và chữ phụ cho địa chỉ, khoảng cách, giờ hoạt động, ghi công (`onSurfaceVariant`).

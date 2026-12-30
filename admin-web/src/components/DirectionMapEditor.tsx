@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { AdminVisitDto, LatLng } from '../api/types';
+import { createSafeTooltipElement } from '../utils/leafletTooltip';
 import { parsePathPoints } from '../utils/pathPointsUtils';
 import { HCMC_CENTER } from './StopsMap';
 
@@ -123,7 +124,14 @@ export function DirectionMapEditor({
 
         polyline.on('click', (event: L.LeafletMouseEvent) => {
           L.DomEvent.stopPropagation(event);
-          callbacksRef.current.onSelectSegment(idx);
+          if (callbacksRef.current.selectedSegmentIndex === idx) {
+            callbacksRef.current.onInsertVertex({
+              lat: Number(event.latlng.lat.toFixed(6)),
+              lng: Number(event.latlng.lng.toFixed(6)),
+            });
+          } else {
+            callbacksRef.current.onSelectSegment(idx);
+          }
         });
         polyline.addTo(segmentsLayer);
 
@@ -177,7 +185,10 @@ export function DirectionMapEditor({
           iconAnchor: [12, 12],
         }),
       });
-      stopMarker.bindTooltip(`${idx + 1}. ${visit.stopName}`, { direction: 'top' });
+      stopMarker.bindTooltip(
+        createSafeTooltipElement(`${idx + 1}. ${visit.stopName}`),
+        { direction: 'top' },
+      );
       stopMarker.on('click', (event: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(event);
         if (idx >= 1) {

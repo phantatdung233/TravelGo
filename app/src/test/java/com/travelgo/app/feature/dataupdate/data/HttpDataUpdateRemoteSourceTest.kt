@@ -163,17 +163,17 @@ class HttpDataUpdateRemoteSourceTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"NO_ACTIVE_RELEASE"}"""))
         try {
             remote.fetchLatestMetadata()
-            fail("Expected IOException on 404 metadata")
-        } catch (_: IOException) {
-            // Expected
+            fail("Expected HttpStatusException on 404 metadata")
+        } catch (error: HttpStatusException) {
+            assertEquals(404, error.code)
         }
 
         server.enqueue(MockResponse().setResponseCode(500).setBody("server error"))
         try {
             remote.downloadPackage("/api/releases/1.0.0/package.zip", tempFolder.newFile("fail.zip"))
-            fail("Expected IOException on 500 download")
-        } catch (_: IOException) {
-            // Expected
+            fail("Expected HttpStatusException on 500 download")
+        } catch (error: HttpStatusException) {
+            assertEquals(500, error.code)
         }
 
         server.enqueue(MockResponse().setResponseCode(200).setBody("{not json"))
@@ -368,6 +368,32 @@ class HttpDataUpdateRemoteSourceTest {
         val source = repo.activeSource() as ActiveDataSource.Remote
         assertEquals("1.0.0", source.version)
         assertEquals(zipSha256, source.packageSha256)
+    }
+
+    @Test
+    fun abortsAndDeletesPartialFileWhenDownloadExceedsMaxPackageBytes() = runBlocking {
+        val oversizedPayload = ByteArray(2048) { 0x42 }
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/zip")
+                .setChunkedBody(Buffer().write(oversizedPayload), 512)
+        )
+
+        val cappedRemote = HttpDataUpdateRemoteSource(
+            endpointStore = inMemoryEndpointStore(),
+            client = testClient(),
+            allowCleartext = true,
+            maxPackageBytes = 1024L
+        )
+        val destFile = File(tempFolder.root, "oversized.zip")
+        try {
+            cappedRemote.downloadPackage("/api/releases/1.0.0/package.zip", destFile)
+            fail("Expected IOException when stream exceeds maxPackageBytes")
+        } catch (_: IOException) {
+            // Expected
+        }
+        assertTrue("Partial oversized file should be deleted", !destFile.exists())
     }
 }
 

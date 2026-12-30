@@ -218,4 +218,82 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       await ctx.close();
     }
   });
+
+  it("serializes concurrent publishRelease calls into distinct sequential versions with valid SHA-256 and enforces single-active DB index", async () => {
+    const ctx = await createTestContext();
+    try {
+      seedMinimalRoute(ctx.db);
+
+      // Seed initial 1.0.0 release.
+      const initRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/publish",
+        headers: ctx.authHeader,
+        payload: { bump: "patch", notes: "Initial 1.0.0" },
+      });
+      expect(initRes.statusCode).toBe(201);
+      expect(initRes.json().version).toBe("1.0.0");
+
+      // Fire two concurrent publish requests at once.
+      const [resA, resB] = await Promise.all([
+        ctx.app.inject({
+          method: "POST",
+          url: "/api/admin/releases/publish",
+          headers: ctx.authHeader,
+          payload: { bump: "patch", notes: "Concurrent A" },
+        }),
+        ctx.app.inject({
+          method: "POST",
+          url: "/api/admin/releases/publish",
+          headers: ctx.authHeader,
+          payload: { bump: "patch", notes: "Concurrent B" },
+        }),
+      ]);
+
+      expect(resA.statusCode).toBe(201);
+      expect(resB.statusCode).toBe(201);
+
+      const relA = resA.json();
+      const relB = resB.json();
+      const versions = [relA.version, relB.version].sort();
+      expect(versions).toEqual(["1.0.1", "1.0.2"]);
+
+      // Both packages exist with matching SHA-256 checksums.
+      for (const rel of [relA, relB]) {
+        const pkgRes = await ctx.app.inject({
+          method: "GET",
+          url: `/api/releases/${rel.version}/package.zip`,
+        });
+        expect(pkgRes.statusCode).toBe(200);
+        expect(sha256(pkgRes.rawPayload)).toBe(rel.sha256);
+        expect(pkgRes.rawPayload.length).toBe(rel.sizeBytes);
+      }
+
+      // Only 1.0.2 is active.
+      const listRes = await ctx.app.inject({
+        method: "GET",
+        url: "/api/admin/releases",
+        headers: ctx.authHeader,
+      });
+      const activeReleases = listRes
+        .json()
+        .items.filter((r: { isActive: boolean }) => r.isActive);
+      expect(activeReleases).toHaveLength(1);
+      expect(activeReleases[0].version).toBe("1.0.2");
+
+      // Partial unique index prevents two active rows at SQLite level.
+      expect(() =>
+        ctx.db
+          .prepare(
+            `INSERT INTO dataset_releases (
+              version, released_at, size_bytes, sha256, storage_key,
+              notes, rollback_from_version, counts_json, is_active, created_at
+            ) VALUES ('9.9.9', '2026-12-31T00:00:00+07:00', 10, 'abc', 'baseline-9.9.9.zip', '', NULL, '{}', 1, '2026-12-31T00:00:00.000Z')`,
+          )
+          .run(),
+      ).toThrow();
+    } finally {
+      await ctx.close();
+    }
+  });
 });

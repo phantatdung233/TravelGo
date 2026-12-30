@@ -83,7 +83,7 @@ interface VisitJoinRow {
 export interface RouteFilterParams {
   q?: string;
   status?: RouteStatus | "";
-  category?: "" | "subsidized" | "vinbus" | "non_subsidized";
+  category?: "" | "subsidized" | "vinbus";
 }
 
 export interface RouteWriteInput {
@@ -129,9 +129,6 @@ export class TransitService {
         return false;
       }
       if (filter.category === "subsidized" && !isSubsidizedRoute(row.type)) {
-        return false;
-      }
-      if (filter.category === "non_subsidized" && isSubsidizedRoute(row.type)) {
         return false;
       }
       if (filter.category === "vinbus" && !isVinBusRoute(row.operator)) {
@@ -376,19 +373,21 @@ export class TransitService {
   }
 
   deleteStop(id: number): void {
-    const existing = this.db
-      .prepare("SELECT id FROM stops WHERE id = ?")
-      .get(id);
-    if (!existing) {
-      throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
-    }
+    withTransaction(this.db, () => {
+      const existing = this.db
+        .prepare("SELECT id FROM stops WHERE id = ?")
+        .get(id);
+      if (!existing) {
+        throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
+      }
 
-    const refs = this.loadStopRouteRefs([id]).get(id) ?? [];
-    if (refs.length > 0) {
-      throw new StopInUseError(id, refs);
-    }
+      const refs = this.loadStopRouteRefs([id]).get(id) ?? [];
+      if (refs.length > 0) {
+        throw new StopInUseError(id, refs);
+      }
 
-    this.db.prepare("DELETE FROM stops WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM stops WHERE id = ?").run(id);
+    });
   }
 
   getDirectionDetail(directionId: string): AdminDirectionDetailDto {
@@ -468,6 +467,13 @@ export class TransitService {
 
     const now = new Date().toISOString();
     withTransaction(this.db, () => {
+      const existingBaseRow = this.db
+        .prepare(
+          "SELECT MIN(station_order) AS min_order FROM stop_visits WHERE direction_id = ?",
+        )
+        .get(directionId) as { min_order: number | null } | undefined;
+      const baseStationOrder = existingBaseRow?.min_order ?? 0;
+
       this.db.prepare("DELETE FROM stop_visits WHERE direction_id = ?").run(directionId);
 
       const insertStmt = this.db.prepare(
@@ -477,7 +483,7 @@ export class TransitService {
 
       for (let i = 0; i < visits.length; i += 1) {
         const item = visits[i]!;
-        const stationOrder = i + 1;
+        const stationOrder = baseStationOrder + i;
         const normalizedPath = i === 0 ? "" : item.pathPoints.trim();
         let lengthMeters = 0;
         if (i > 0 && normalizedPath) {

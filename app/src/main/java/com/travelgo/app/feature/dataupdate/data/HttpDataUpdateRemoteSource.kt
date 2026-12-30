@@ -21,6 +21,11 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
+class HttpStatusException(
+    val code: Int,
+    message: String
+) : IOException(message)
+
 @Serializable
 private data class LatestReleaseDto(
     val version: String? = null,
@@ -35,7 +40,8 @@ class HttpDataUpdateRemoteSource(
     private val client: OkHttpClient = defaultClient(),
     private val allowCleartext: Boolean = BuildConfig.DEBUG,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val userAgent: String = DEFAULT_USER_AGENT
+    private val userAgent: String = DEFAULT_USER_AGENT,
+    private val maxPackageBytes: Long = MAX_PACKAGE_BYTES
 ) : DataUpdateRemoteSource {
 
     private val json = Json {
@@ -55,7 +61,10 @@ class HttpDataUpdateRemoteSource(
         executeCancellable(request) { response ->
             val rawBody = response.body.string()
             if (!response.isSuccessful) {
-                throw IOException("Máy chủ trả về mã lỗi HTTP ${response.code} khi lấy thông tin phiên bản")
+                throw HttpStatusException(
+                    code = response.code,
+                    message = "Máy chủ trả về mã lỗi HTTP ${response.code} khi lấy thông tin phiên bản"
+                )
             }
             val dto = try {
                 json.decodeFromString<LatestReleaseDto>(rawBody)
@@ -97,18 +106,40 @@ class HttpDataUpdateRemoteSource(
             destinationFile.parentFile?.mkdirs()
             executeCancellable(request) { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("Tải gói dữ liệu thất bại với mã lỗi HTTP ${response.code}")
+                    throw HttpStatusException(
+                        code = response.code,
+                        message = "Tải gói dữ liệu thất bại với mã lỗi HTTP ${response.code}"
+                    )
+                }
+                val contentLength = response.body.contentLength()
+                if (contentLength > maxPackageBytes) {
+                    destinationFile.delete()
+                    throw IOException(
+                        "Gói dữ liệu vượt quá giới hạn dung lượng cho phép ($contentLength > $maxPackageBytes byte)"
+                    )
                 }
                 val buffer = ByteArray(8 * 1024)
-                response.body.byteStream().use { input ->
-                    destinationFile.outputStream().use { output ->
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
+                var totalRead = 0L
+                try {
+                    response.body.byteStream().use { input ->
+                        destinationFile.outputStream().use { output ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                totalRead += read
+                                if (totalRead > maxPackageBytes) {
+                                    throw IOException(
+                                        "Gói dữ liệu vượt quá giới hạn dung lượng cho phép ($maxPackageBytes byte)"
+                                    )
+                                }
+                                output.write(buffer, 0, read)
+                            }
                         }
                     }
+                } catch (error: Throwable) {
+                    destinationFile.delete()
+                    throw error
                 }
             }
         }
@@ -138,6 +169,7 @@ class HttpDataUpdateRemoteSource(
     companion object {
         const val LATEST_RELEASE_PATH = "/api/releases/latest"
         const val DEFAULT_USER_AGENT = "TravelGo/1.0 (Android; github.com/phantatdung233/TravelGo)"
+        const val MAX_PACKAGE_BYTES = 25L * 1024L * 1024L
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

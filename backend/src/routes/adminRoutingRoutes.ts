@@ -10,7 +10,8 @@ const snapBodySchema = z.object({
         lng: z.number().finite().min(-180).max(180),
       }),
     )
-    .min(2, "Cần tối thiểu 2 điểm tọa độ để bám đường bộ"),
+    .min(2, "Cần tối thiểu 2 điểm tọa độ để bám đường bộ")
+    .max(25, "Tối đa 25 điểm tọa độ mỗi lần bám đường bộ"),
 });
 
 export interface AdminRoutingRoutesDeps {

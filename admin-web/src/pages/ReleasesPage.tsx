@@ -17,6 +17,7 @@ import type {
 } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useApiClient } from '../context/ApiContext';
+import { useReleaseRefresh } from '../context/ReleaseRefreshContext';
 import { formatBytes, formatDateTime, shortSha256 } from '../utils/formatters';
 
 const BUMP_OPTIONS: Array<{ value: SemVerBump; label: string; hint: string }> = [
@@ -27,6 +28,7 @@ const BUMP_OPTIONS: Array<{ value: SemVerBump; label: string; hint: string }> = 
 
 export function ReleasesPage() {
   const api = useApiClient();
+  const { setActiveVersion, refreshActiveVersion } = useReleaseRefresh();
 
   const [releases, setReleases] = useState<AdminReleaseDto[]>([]);
   const [loadingReleases, setLoadingReleases] = useState(true);
@@ -85,6 +87,8 @@ export function ReleasesPage() {
         notes: notes.trim() || undefined,
       });
       setNotes('');
+      setActiveVersion(created.version);
+      void refreshActiveVersion();
       setNotice(`Đã phát hành thành công phiên bản v${created.version}.`);
       await fetchReleases();
     } catch (err) {
@@ -110,6 +114,8 @@ export function ReleasesPage() {
       });
       setRollbackTarget(null);
       setRollbackNotes('');
+      setActiveVersion(created.version);
+      void refreshActiveVersion();
       setNotice(
         `Đã Rollback về nội dung bản v${rollbackTarget.version} dưới phiên bản mới v${created.version}.`,
       );
@@ -250,14 +256,18 @@ export function ReleasesPage() {
                               Lượt trạm #{issue.stationOrder}
                             </span>
                           )}
-                          {issue.routeId !== undefined && (
-                            <Link
-                              to={`/directions?routeId=${issue.routeId}`}
-                              className="ml-auto font-semibold text-[#006B46] hover:underline"
-                            >
-                              Mở lộ trình
-                            </Link>
-                          )}
+                          {issue.routeId !== undefined && (() => {
+                            const dirMatch = issue.directionId?.match(/:(\d+)$/);
+                            const dirParam = dirMatch ? `&direction=${dirMatch[1]}` : '';
+                            return (
+                              <Link
+                                to={`/directions?routeId=${issue.routeId}${dirParam}`}
+                                className="ml-auto font-semibold text-[#006B46] hover:underline"
+                              >
+                                Mở lộ trình
+                              </Link>
+                            );
+                          })()}
                         </div>
                         <p className="mt-1 text-slate-700">{issue.message}</p>
                       </li>

@@ -125,6 +125,12 @@ describe('DirectionEditorPage', () => {
       await screen.findByText('Valhalla tạm thời quá tải — đã dùng đường thẳng dự phòng.'),
     ).toBeInTheDocument();
 
+    // Blank manual vertex inputs must show error instead of inserting (0, 0)
+    await user.click(screen.getByRole('button', { name: 'Chèn đỉnh' }));
+    expect(
+      await screen.findByText('Vui lòng nhập vĩ độ và kinh độ hợp lệ để chèn đỉnh.'),
+    ).toBeInTheDocument();
+
     // Manual vertex insert (adds 4th vertex) and delete vertex #2
     await user.type(screen.getByLabelText('Vĩ độ đỉnh mới'), '10.775');
     await user.type(screen.getByLabelText('Kinh độ đỉnh mới'), '106.694');

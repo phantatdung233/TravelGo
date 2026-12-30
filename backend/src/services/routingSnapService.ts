@@ -56,6 +56,9 @@ interface ValhallaResponse {
   };
 }
 
+export const VALHALLA_USER_AGENT =
+  "TravelGo-Admin/1.0 (Backend; github.com/phantatdung233/TravelGo)";
+
 export class ValhallaRoadRoutingClient implements RoadRoutingClient {
   constructor(
     private readonly endpointUrl: string,
@@ -79,6 +82,7 @@ export class ValhallaRoadRoutingClient implements RoadRoutingClient {
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        "User-Agent": VALHALLA_USER_AGENT,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(this.timeoutMs),

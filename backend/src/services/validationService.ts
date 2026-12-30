@@ -341,7 +341,7 @@ export class ValidationService {
                   if (offset > 150) {
                     warnings.push({
                       code: "PATH_START_OFFSET",
-                      message: `${dir.id} ô ${visit.station_order}: đầu đoạn lệch ${Math.round(offset)} m so với trạm trước.`,
+                      message: `${dir.id} lượt trạm ${visit.station_order}: đầu đoạn lệch ${Math.round(offset)} m so với trạm trước.`,
                       routeId,
                       routeNo,
                       directionId: dir.id,
