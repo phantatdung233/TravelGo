@@ -56,8 +56,13 @@ class StitchDomainExtensionsTest {
         assertTrue(subsidized.matchesFilter(RouteFilter.SUBSIDIZED, savedIds))
         assertFalse(nonSubsidized.matchesFilter(RouteFilter.SUBSIDIZED, savedIds))
 
+        assertTrue(nonSubsidized.matchesFilter(RouteFilter.NON_SUBSIDIZED, savedIds))
+        assertFalse(subsidized.matchesFilter(RouteFilter.NON_SUBSIDIZED, savedIds))
+        assertFalse(vinBus.matchesFilter(RouteFilter.NON_SUBSIDIZED, savedIds))
+
         assertTrue(vinBus.matchesFilter(RouteFilter.VINBUS, savedIds))
         assertFalse(subsidized.matchesFilter(RouteFilter.VINBUS, savedIds))
+        assertFalse(nonSubsidized.matchesFilter(RouteFilter.VINBUS, savedIds))
 
         assertTrue(vinBus.matchesFilter(RouteFilter.SAVED, savedIds))
         assertTrue(nonSubsidized.matchesFilter(RouteFilter.SAVED, savedIds))

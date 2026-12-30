@@ -6,9 +6,10 @@ import java.util.Locale
 
 enum class RouteFilter {
     ALL,
-    SAVED,
     SUBSIDIZED,
-    VINBUS
+    NON_SUBSIDIZED,
+    VINBUS,
+    SAVED
 }
 
 fun Route.isSubsidized(): Boolean =
@@ -20,9 +21,10 @@ fun Route.isVinBus(): Boolean =
 fun Route.matchesFilter(filter: RouteFilter, savedRouteIds: Set<Int> = emptySet()): Boolean =
     when (filter) {
         RouteFilter.ALL -> true
-        RouteFilter.SAVED -> id in savedRouteIds
         RouteFilter.SUBSIDIZED -> isSubsidized()
+        RouteFilter.NON_SUBSIDIZED -> !isSubsidized()
         RouteFilter.VINBUS -> isVinBus()
+        RouteFilter.SAVED -> id in savedRouteIds
     }
 
 fun formatFareCompact(fareVnd: Int): String =

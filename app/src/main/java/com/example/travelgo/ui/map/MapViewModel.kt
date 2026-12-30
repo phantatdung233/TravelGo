@@ -1,6 +1,5 @@
 package com.example.travelgo.ui.map
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
@@ -18,7 +17,6 @@ sealed interface MapStatus {
 data class MapUiState(
     val permission: LocationPermissionState = LocationPermissionState.Denied,
     val myLocation: LatLng? = null,
-    val selectedPoint: LatLng? = null,
     val locating: Boolean = false,
     val online: Boolean = true,
     val tileError: Boolean = false,
@@ -27,20 +25,14 @@ data class MapUiState(
     val status: MapStatus get() = when {
         locating -> MapStatus.Loading
         permission != LocationPermissionState.Granted || !online || tileError || locationUnavailable -> MapStatus.Error
-        myLocation == null && selectedPoint == null -> MapStatus.Empty
+        myLocation == null -> MapStatus.Empty
         else -> MapStatus.Success
     }
 }
 
-class MapViewModel(private val savedState: SavedStateHandle) : ViewModel() {
-    private val mutableState = MutableStateFlow(MapUiState(selectedPoint = restoredPoint()))
+class MapViewModel : ViewModel() {
+    private val mutableState = MutableStateFlow(MapUiState())
     val state = mutableState.asStateFlow()
-
-    private fun restoredPoint(): LatLng? {
-        val latitude = savedState.get<Double>("selectedLatitude") ?: return null
-        val longitude = savedState.get<Double>("selectedLongitude") ?: return null
-        return LatLng(latitude, longitude)
-    }
 
     fun updatePermission(permission: LocationPermissionState) {
         mutableState.update {
@@ -62,12 +54,6 @@ class MapViewModel(private val savedState: SavedStateHandle) : ViewModel() {
 
     fun locationUnavailable() {
         mutableState.update { it.copy(locating = false, locationUnavailable = it.myLocation == null) }
-    }
-
-    fun selectPoint(point: LatLng) {
-        savedState["selectedLatitude"] = point.latitude
-        savedState["selectedLongitude"] = point.longitude
-        mutableState.update { it.copy(selectedPoint = point) }
     }
 
     fun updateConnectivity(online: Boolean) {

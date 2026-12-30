@@ -193,6 +193,18 @@ class StitchViewModelsTest {
 
         assertEquals(3, model.state.value.totalCount)
         assertEquals(3, model.state.value.rows.size)
+        assertEquals(
+            mapOf(
+                RouteFilter.ALL to 3,
+                RouteFilter.SUBSIDIZED to 2,
+                RouteFilter.NON_SUBSIDIZED to 1,
+                RouteFilter.VINBUS to 1,
+                RouteFilter.SAVED to 1
+            ),
+            model.state.value.filterCounts
+        )
+        assertTrue(model.state.value.rows.first { it.number == "D4" }.isVinBus)
+        assertFalse(model.state.value.rows.first { it.number == "01" }.isVinBus)
 
         model.setFilter(RouteFilter.VINBUS)
         assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
@@ -200,12 +212,16 @@ class StitchViewModelsTest {
         model.setFilter(RouteFilter.SUBSIDIZED)
         assertEquals(listOf("01", "D4"), model.state.value.rows.map { it.number })
 
+        model.setFilter(RouteFilter.NON_SUBSIDIZED)
+        assertEquals(listOf("109"), model.state.value.rows.map { it.number })
+
         model.setFilter(RouteFilter.SAVED)
         assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
 
         model.toggleSaved(1)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("01", "D4"), model.state.value.rows.map { it.number })
+        assertEquals(2, model.state.value.filterCounts[RouteFilter.SAVED])
 
         model.clearFilters()
         assertEquals(RouteFilter.ALL, model.state.value.filter)

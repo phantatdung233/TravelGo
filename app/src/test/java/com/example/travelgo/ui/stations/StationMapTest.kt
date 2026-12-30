@@ -80,21 +80,36 @@ abstract class StationChecks {
         compose.onNodeWithText("Mở cài đặt").assertExists()
         compose.onNodeWithTag("map-grant-location").assertExists()
 
-        // Có vị trí: bottom sheet tập trung vào 1 trạm gần nhất cùng tuyến đi qua & nút Tìm đường
+        // Có vị trí: bottom sheet tập trung vào 1 trạm gần nhất cùng danh sách tuyến cuộn được & nút Chỉ đường
         compose.runOnIdle {
             map = MapUiState(permission = LocationPermissionState.Granted, myLocation = stop.location)
         }
+        val services = index.services(stop.id)
         compose.onNodeWithText(stop.name).assertExists()
         compose.onNodeWithText("Cách bạn 0 m").assertExists()
-        compose.onNodeWithText("Tuyến đi qua").assertExists()
-        compose.onNodeWithTag("map-toggle-all-routes").performClick()
+        compose.onNodeWithText("Tuyến đi qua (${services.size})").assertExists()
+        compose.onNodeWithTag("map-toggle-all-routes").assertDoesNotExist()
 
-        val firstService = index.services(stop.id).first()
+        val firstService = services.first()
         compose.onNodeWithTag("map-stop-route-${firstService.route.id}").performClick()
         assertEquals(firstService.route.id, openedRoute)
 
+        // Mặc định danh sách tuyến gọn (~2 tuyến), khi cuộn xuống chiều cao mở rộng dần và hiển thị đủ mọi tuyến
+        val initialListHeight = compose.onNodeWithTag("map-stop-sheet-list")
+            .fetchSemanticsNode().boundsInRoot.height
+        val lastService = services.last()
         compose.onNodeWithTag("map-stop-sheet-list")
-            .performScrollToNode(hasTestTag("map-find-route-cta"))
+            .performScrollToNode(hasTestTag("map-stop-route-${lastService.route.id}"))
+        compose.waitForIdle()
+        val expandedListHeight = compose.onNodeWithTag("map-stop-sheet-list")
+            .fetchSemanticsNode().boundsInRoot.height
+        assert(expandedListHeight > initialListHeight) {
+            "Expected routes list to expand when scrolled (initial=$initialListHeight, expanded=$expandedListHeight)"
+        }
+        compose.onNodeWithTag("map-stop-route-${lastService.route.id}").assertExists()
+
+        // Nút CTA được đổi tên thành "Chỉ đường" và cố định ở cuối thẻ trạm
+        compose.onNodeWithText("Chỉ đường").assertExists()
         compose.onNodeWithTag("map-find-route-cta").performClick()
         assertNotNull(routeSearchStop)
         assertEquals(stop.id, routeSearchStop!!.id)
@@ -113,7 +128,6 @@ abstract class StationChecks {
             map = map.copy(online = false)
         }
         compose.onNodeWithText("Không tải được nền bản đồ").assertExists()
-        compose.onNodeWithTag("map-stop-sheet-list").performScrollToIndex(0)
         compose.onNodeWithText("Offline").assertExists()
     }
 
@@ -125,8 +139,7 @@ abstract class StationChecks {
         val stop = index.stops.getValue(35)
         val map = MapUiState(
             permission = LocationPermissionState.Granted,
-            myLocation = stop.location,
-            selectedPoint = stop.location
+            myLocation = stop.location
         )
         val stations = StationsState(index = index, radius = 500, selectedStopId = stop.id)
 
@@ -158,6 +171,6 @@ abstract class StationChecks {
             "Expected collapsed sheet top (${collapsedBounds.top}) to move down below expanded top (${expandedBounds.top})"
         }
         compose.onNodeWithTag("map-stop-collapsed-bar").assertIsDisplayed()
-        compose.onNodeWithText("Tuyến đi qua").assertDoesNotExist()
+        compose.onNodeWithText("Tuyến đi qua (${index.services(stop.id).size})").assertDoesNotExist()
     }
 }

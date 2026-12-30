@@ -43,17 +43,26 @@ abstract class RoutesChecks {
         compose.onNodeWithText("Không có tuyến phù hợp").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Xoá bộ lọc").performScrollTo().performClick()
 
-        // Lọc theo danh mục Trợ giá & VinBus trên dữ liệu thật (không còn danh mục Đặc biệt)
+        // Bộ lọc dạng dropdown: lọc chính xác Trợ giá, Không trợ giá, VinBus và nút Xoá lọc
+        compose.onNodeWithTag("routes-filter-dropdown").assertIsDisplayed().performClick()
         compose.onNodeWithTag("routes-filter-special").assertDoesNotExist()
-        compose.onNodeWithTag("routes-filter-subsidized").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-filter-subsidized").performClick()
         compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến 01"))
         compose.onNodeWithText("Tuyến 01").assertIsDisplayed()
 
-        compose.onNodeWithTag("routes-filter-vinbus").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-filter-dropdown").performClick()
+        compose.onNodeWithTag("routes-filter-non_subsidized").performClick()
+        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến 109"))
+        compose.onNodeWithText("Tuyến 109").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến 01").assertDoesNotExist()
+
+        compose.onNodeWithTag("routes-filter-dropdown").performClick()
+        compose.onNodeWithTag("routes-filter-vinbus").performClick()
         compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến D4"))
         compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến D2").assertDoesNotExist()
 
-        compose.onNodeWithTag("routes-filter-all").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-filter-reset").performClick()
         search.performTextReplacement("D4")
         compose.onNodeWithText("Tuyến D4").performClick()
         compose.waitUntil(30000) { compose.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }

@@ -706,7 +706,7 @@ fun TravelGoMap(
                 }.toArgb()
                 outlinePaint.strokeWidth = 4 * density
                 if (line.dashed) outlinePaint.pathEffect = android.graphics.DashPathEffect(
-                    floatArrayOf(8 * density, 4 * density), 0f
+                    floatArrayOf(10 * density, 6 * density), 0f
                 )
             })
         }

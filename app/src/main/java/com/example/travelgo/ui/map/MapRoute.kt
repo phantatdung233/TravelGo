@@ -178,7 +178,7 @@ fun MapRoute(
         onOpenRouteSearch = onOpenRouteSearch,
         onFindAddress = onFindAddress,
         state = state,
-        onTap = model::selectPoint,
+        onTap = {},
         onRequestPermission = {
             if (state.permission == LocationPermissionState.PermanentlyDenied || activity == null) {
                 context.startActivity(

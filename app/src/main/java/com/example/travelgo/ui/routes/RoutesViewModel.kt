@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.travelgo.domain.DataRepository
 import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.RouteFilter
+import com.example.travelgo.domain.isVinBus
 import com.example.travelgo.domain.matchesFilter
 import com.example.travelgo.domain.matchesWordPrefix
 import com.example.travelgo.domain.model.OperatingHours
@@ -26,7 +27,8 @@ data class RouteRow(
     val endpoints: String,
     val fareVnd: Int = 0,
     val operatingHours: OperatingHours = OperatingHours(0, 0),
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    val isVinBus: Boolean = false
 ) {
     private val code = normalizeQuery(number)
     private val normalizedName = normalizeQuery(name)
@@ -43,7 +45,8 @@ data class RoutesUiState(
     val error: Boolean = false,
     val filter: RouteFilter = RouteFilter.ALL,
     val totalCount: Int = 0,
-    val savedRouteIds: Set<Int> = emptySet()
+    val savedRouteIds: Set<Int> = emptySet(),
+    val filterCounts: Map<RouteFilter, Int> = emptyMap()
 )
 
 class RoutesViewModel(
@@ -71,7 +74,8 @@ class RoutesViewModel(
                     val current = mutableState.value
                     mutableState.value = current.copy(
                         savedRouteIds = ids,
-                        rows = filteredRows(current.query, current.filter)
+                        rows = filteredRows(current.query, current.filter),
+                        filterCounts = computeFilterCounts()
                     )
                 }
             } catch (e: CancellationException) {
@@ -107,7 +111,8 @@ class RoutesViewModel(
                             endpoints = ends,
                             fareVnd = route.fareVnd,
                             operatingHours = route.operatingHours,
-                            saved = route.id in savedIds
+                            saved = route.id in savedIds,
+                            isVinBus = route.isVinBus()
                         )
                     }.sortedWith { a, b -> naturalCompare(a.second.number, b.second.number) }
                 }
@@ -118,7 +123,8 @@ class RoutesViewModel(
                     loading = false,
                     error = false,
                     totalCount = entries.size,
-                    savedRouteIds = savedIds
+                    savedRouteIds = savedIds,
+                    filterCounts = computeFilterCounts()
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -164,6 +170,11 @@ class RoutesViewModel(
             }
         }
     }
+
+    private fun computeFilterCounts(): Map<RouteFilter, Int> =
+        RouteFilter.entries.associateWith { filter ->
+            entries.count { (route, _) -> route.matchesFilter(filter, savedIds) }
+        }
 
     private fun filteredRows(input: String, filter: RouteFilter): List<RouteRow> {
         val byCategory = entries

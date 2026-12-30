@@ -349,4 +349,68 @@ abstract class MapScreenChecks {
             assertNotSame(unselectedStopIcon, locationIcon)
         }
     }
+
+    @Test fun stationMapDrawsDashedLineFromLocationToSelectedStopAndIgnoresEmptyMapTap() {
+        val baseline = kotlinx.coroutines.runBlocking {
+            com.example.travelgo.data.source.asset.AssetDataRepository {
+                java.io.File("src/main/assets/baseline", it).readBytes()
+            }.loadBaseline()
+        }
+        val index = com.example.travelgo.domain.StationIndex(baseline)
+        val stop = index.stops.getValue(35)
+        val myLoc = LatLng(stop.location.latitude + 0.002, stop.location.longitude + 0.002)
+        var stations by mutableStateOf(StationsState(index = index, radius = 500, selectedStopId = stop.id))
+        var mapTapForwarded = 0
+
+        compose.setContent {
+            TravelGoTheme {
+                StationMap(
+                    state = MapUiState(
+                        permission = LocationPermissionState.Granted,
+                        myLocation = myLoc,
+                        online = false
+                    ),
+                    onTap = { mapTapForwarded++ },
+                    onOpenSettings = {},
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    data = stations,
+                    onRetry = {},
+                    onSelectStop = { stations = stations.copy(selectedStopId = it) }
+                )
+            }
+        }
+
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            val polylines = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>()
+            assertEquals("Expected 1 dashed walking line from GPS to selected stop", 1, polylines.size)
+            val line = polylines.single()
+            assertNotNull("Line to selected stop must be dashed", line.outlinePaint.pathEffect)
+            assertEquals(2, line.actualPoints.size)
+            assertEquals(myLoc.latitude, line.actualPoints[0].latitude, 1e-5)
+            assertEquals(myLoc.longitude, line.actualPoints[0].longitude, 1e-5)
+            assertEquals(stop.location.latitude, line.actualPoints[1].latitude, 1e-5)
+            assertEquals(stop.location.longitude, line.actualPoints[1].longitude, 1e-5)
+
+            // Không tạo thêm ghim khi chạm vào khoảng trống trên bản đồ
+            val markersBefore = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .count { it.isEnabled }
+            val eventsOverlay = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.MapEventsOverlay>()
+                .single()
+            val receiverField = org.osmdroid.views.overlay.MapEventsOverlay::class.java
+                .getDeclaredField("mReceiver")
+                .apply { isAccessible = true }
+            val receiver = receiverField.get(eventsOverlay) as org.osmdroid.events.MapEventsReceiver
+            receiver.singleTapConfirmedHelper(GeoPoint(10.0, 106.0))
+            val markersAfter = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .count { it.isEnabled }
+            assertEquals("Empty map tap must not drop a new pin marker", markersBefore, markersAfter)
+            assertEquals(0, mapTapForwarded)
+        }
+    }
 }

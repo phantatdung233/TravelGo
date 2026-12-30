@@ -1,5 +1,6 @@
 package com.example.travelgo.ui.stations
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,10 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -52,6 +53,7 @@ import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,25 +62,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.SearchIndex
 import com.example.travelgo.domain.StationRoute
 import com.example.travelgo.domain.formatFareCompact
-import com.example.travelgo.domain.formatHeadwayPerTrip
+import com.example.travelgo.domain.isVinBus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.nearbyStops
 import com.example.travelgo.domain.normalizeQuery
-import com.example.travelgo.ui.components.FarePill
+import com.example.travelgo.ui.components.MapLineRole
+import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
 import com.example.travelgo.ui.components.StitchPillSearchField
@@ -90,7 +99,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val MAP_VISIBLE_STOPS_RADIUS_METERS = 1_500
-private const val MAP_COLLAPSED_ROUTE_COUNT = 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +121,6 @@ fun StationMap(
     val index = data.index
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    var expandedRoutes by rememberSaveable(data.selectedStopId) { mutableStateOf(false) }
     val normalizedQuery = remember(query) { normalizeQuery(query) }
     val searching = normalizedQuery.length >= SearchIndex.MIN_QUERY_LENGTH
     val searchResults = remember(index, query, searching) {
@@ -148,6 +155,19 @@ fun StationMap(
     val services = remember(index, focusedStop) {
         if (index != null && focusedStop != null) index.services(focusedStop.stop.id) else emptyList()
     }
+    val dashedLineToStop = remember(location, focusedStop, searching) {
+        if (!searching && location != null && focusedStop != null) {
+            listOf(
+                MapPolyline(
+                    points = listOf(location, focusedStop.stop.location),
+                    role = MapLineRole.Walking,
+                    dashed = true
+                )
+            )
+        } else {
+            emptyList()
+        }
+    }
     val isOffline = !state.online || state.tileError
     val needsPermission = focusedStop == null && state.permission != LocationPermissionState.Granted
 
@@ -179,7 +199,7 @@ fun StationMap(
             focusedStop != null -> minOf(measuredCollapsedPeek, maxHeight * 0.28f)
             else -> minOf(96.dp, maxHeight * 0.22f)
         }
-        val maxSheetHeight = maxHeight * 0.72f
+        val maxSheetHeight = maxHeight * 0.78f
 
         BottomSheetScaffold(
             scaffoldState = sheetState,
@@ -364,8 +384,7 @@ fun StationMap(
                                 distanceMeters = if (location != null) focusedStop.meters else null,
                                 services = services,
                                 isOffline = isOffline,
-                                expanded = expandedRoutes,
-                                onToggleExpand = { expandedRoutes = !expandedRoutes },
+                                maxRoutesListHeight = (maxSheetHeight - 172.dp).coerceAtLeast(160.dp),
                                 onOpenStopDetail = { onStation(focusedStop.stop.id) },
                                 onRouteClick = onRoute,
                                 onSaveStop = onSaveStop?.let { cb -> { cb(focusedStop.stop) } },
@@ -379,7 +398,6 @@ fun StationMap(
             MapScreen(
                 state = state,
                 onTap = { point ->
-                    onTap(point)
                     val hit = index?.let { nearbyStops(it.stops.values, point, 120).firstOrNull() }
                     if (hit != null) {
                         onSelectStop(hit.stop.id)
@@ -392,6 +410,7 @@ fun StationMap(
                 onTileError = onTileError,
                 onOpenSettings = onOpenSettings,
                 stationPoints = if (searching) emptyList() else mapPoints,
+                polylines = dashedLineToStop,
                 selectedStation = if (searching) -1 else activeMarkerIndex,
                 onMarker = { idx ->
                     mapStops.getOrNull(idx)?.let {
@@ -436,7 +455,7 @@ fun StationMap(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.Directions,
-                                        contentDescription = "Tìm đường",
+                                        contentDescription = "Chỉ đường",
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -693,216 +712,126 @@ private fun FocusedStopSheetContent(
     distanceMeters: Double?,
     services: List<StationRoute>,
     isOffline: Boolean,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
+    maxRoutesListHeight: Dp,
     onOpenStopDetail: () -> Unit,
     onRouteClick: (Int) -> Unit,
     onSaveStop: (() -> Unit)?,
     onFindRoute: (() -> Unit)?
 ) {
-    val visibleServices = if (expanded) services else services.take(MAP_COLLAPSED_ROUTE_COUNT)
+    val density = LocalDensity.current
+    val fontScale = density.fontScale.coerceIn(1f, 1.35f)
+    val routesListState = rememberLazyListState()
+    var maxScrolledPx by remember(stop.id) { mutableIntStateOf(0) }
 
-    LazyColumn(
+    LaunchedEffect(stop.id) {
+        routesListState.scrollToItem(0)
+    }
+
+    val approxItemHeightPx = with(density) { (52f * fontScale).dp.roundToPx() }
+    val currentScrolledPx = routesListState.firstVisibleItemIndex * approxItemHeightPx +
+        routesListState.firstVisibleItemScrollOffset
+    LaunchedEffect(stop.id, currentScrolledPx) {
+        if (currentScrolledPx > maxScrolledPx) {
+            maxScrolledPx = currentScrolledPx
+        }
+    }
+
+    val expandRangePx = with(density) { 140.dp.toPx() }.coerceAtLeast(1f)
+    val expansionFraction = (maxScrolledPx / expandRangePx).coerceIn(0f, 1f)
+    val defaultTwoRoutesHeight = (104f * fontScale).dp
+    val targetListMaxHeight = minOf(
+        defaultTwoRoutesHeight +
+            (maxRoutesListHeight - defaultTwoRoutesHeight).coerceAtLeast(0.dp) * expansionFraction,
+        maxRoutesListHeight
+    )
+    val animatedListMaxHeight by animateDpAsState(
+        targetValue = targetListMaxHeight,
+        label = "stop-routes-list-height"
+    )
+    val scrollbarColor = MaterialTheme.colorScheme.outlineVariant
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("map-stop-sheet-list"),
-        contentPadding = PaddingValues(
-            start = Spacing.md,
-            end = Spacing.md,
-            bottom = Spacing.md
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
-        item(key = "stop-header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.Top
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = Spacing.minTouchTarget)
+                    .clickable(onClick = onOpenStopDetail),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = Spacing.minTouchTarget)
-                        .clickable(onClick = onOpenStopDetail),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Text(
+                    text = stop.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (distanceMeters != null) {
                     Text(
-                        text = stop.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        text = "Cách bạn ${distanceMeters.roundToInt()} m",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (distanceMeters != null) {
-                        Text(
-                            text = "Cách bạn ${distanceMeters.roundToInt()} m",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else if (stop.address.isNotBlank()) {
-                        Text(
-                            text = stop.address,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isOffline) {
-                        Text(
-                            text = "Dữ liệu ngoại tuyến",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isOffline) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ) {
-                            Text(
-                                text = "Offline",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.sm,
-                                    vertical = Spacing.xxs
-                                )
-                            )
-                        }
-                    }
-                    if (onSaveStop != null) {
-                        Surface(
-                            onClick = onSaveStop,
-                            modifier = Modifier.size(48.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.BookmarkBorder,
-                                    contentDescription = "Lưu ${stop.name}",
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (services.isNotEmpty()) {
-            item(key = "routes-header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                } else if (stop.address.isNotBlank()) {
                     Text(
-                        text = "Tuyến đi qua",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = stop.address,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (services.size > MAP_COLLAPSED_ROUTE_COUNT) {
-                        Surface(
-                            onClick = onToggleExpand,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.testTag("map-toggle-all-routes")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.sm,
-                                    vertical = 6.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (expanded) "Thu gọn" else "Tất cả tuyến (${services.size})",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                Icon(
-                                    imageVector = if (expanded) {
-                                        Icons.Default.KeyboardArrowUp
-                                    } else {
-                                        Icons.Default.KeyboardArrowDown
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
+                }
+                if (isOffline) {
+                    Text(
+                        text = "Dữ liệu ngoại tuyến",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-
-            itemsIndexed(visibleServices, key = { _, service -> service.route.id }) { idx, service ->
-                val route = service.route
-                Surface(
-                    onClick = { onRouteClick(route.id) },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("map-stop-route-${route.id}")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(Spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isOffline) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RouteBadgePill(
-                                    label = "Tuyến ${route.routeNo}",
-                                    useTertiary = idx % 2 == 1
-                                )
-                                FarePill(text = formatFareCompact(route.fareVnd))
-                            }
-                            Text(
-                                text = formatHeadwayPerTrip(route.headway),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Text(
+                            text = "Offline",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(
+                                horizontal = Spacing.sm,
+                                vertical = Spacing.xxs
                             )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = route.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                        )
+                    }
+                }
+                if (onSaveStop != null) {
+                    Surface(
+                        onClick = onSaveStop,
+                        modifier = Modifier.size(44.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Outlined.BookmarkBorder,
+                                contentDescription = "Lưu ${stop.name}",
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -911,26 +840,127 @@ private fun FocusedStopSheetContent(
             }
         }
 
-        if (onFindRoute != null) {
-            item(key = "find-route-cta") {
-                Button(
-                    onClick = onFindRoute,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Spacing.xxs)
-                        .heightIn(min = 52.dp)
-                        .testTag("map-find-route-cta")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Directions,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(end = Spacing.xs)
-                            .size(20.dp)
+        if (services.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tuyến đi qua (${services.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (services.size > 2 && expansionFraction < 0.05f) {
+                    Text(
+                        text = "Cuộn xem thêm",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Tìm đường")
                 }
+            }
+
+            LazyColumn(
+                state = routesListState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = animatedListMaxHeight)
+                    .drawWithContent {
+                        drawContent()
+                        val layoutInfo = routesListState.layoutInfo
+                        val total = layoutInfo.totalItemsCount
+                        val visible = layoutInfo.visibleItemsInfo.size
+                        if (total > visible && visible > 0) {
+                            val thumbWidth = 3.dp.toPx()
+                            val thumbHeight = (size.height * (visible.toFloat() / total)).coerceAtLeast(24.dp.toPx())
+                            val maxOffset = (total - visible).coerceAtLeast(1)
+                            val fraction = (routesListState.firstVisibleItemIndex.toFloat() / maxOffset).coerceIn(0f, 1f)
+                            val top = (size.height - thumbHeight) * fraction
+                            drawRoundRect(
+                                color = scrollbarColor,
+                                topLeft = Offset(size.width - thumbWidth, top),
+                                size = Size(thumbWidth, thumbHeight),
+                                cornerRadius = CornerRadius(thumbWidth, thumbWidth)
+                            )
+                        }
+                    }
+                    .testTag("map-stop-sheet-list"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                itemsIndexed(services, key = { _, service -> service.route.id }) { idx, service ->
+                    val route = service.route
+                    val isVinBus = route.isVinBus()
+                    Surface(
+                        onClick = { onRouteClick(route.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Spacing.minTouchTarget)
+                            .testTag("map-stop-route-${route.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RouteBadgePill(
+                                label = route.routeNo,
+                                showBusIcon = false,
+                                usePrimaryContainer = isVinBus,
+                                useTertiary = !isVinBus && idx % 3 == 1,
+                                useSecondary = !isVinBus && idx % 3 == 2
+                            )
+                            Text(
+                                text = route.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = formatFareCompact(route.fareVnd),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onFindRoute != null) {
+            Button(
+                onClick = onFindRoute,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Spacing.minTouchTarget)
+                    .testTag("map-find-route-cta")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Directions,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(end = Spacing.xs)
+                        .size(20.dp)
+                )
+                Text("Chỉ đường")
             }
         }
     }

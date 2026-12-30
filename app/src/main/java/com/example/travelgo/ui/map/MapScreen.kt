@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.LocationPermissionState
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.components.MapMode
+import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.StitchCard
 import com.example.travelgo.ui.components.StitchErrorBanner
 import com.example.travelgo.ui.components.TravelGoMap
@@ -58,6 +59,7 @@ fun MapScreen(
     onTileError: (Boolean) -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
     stationPoints: List<LatLng> = emptyList(),
+    polylines: List<MapPolyline> = emptyList(),
     selectedStation: Int = -1,
     onMarker: (Int) -> Unit = {},
     topOverlay: (@Composable () -> Unit)? = null,
@@ -82,8 +84,9 @@ fun MapScreen(
             mapContent(Modifier.fillMaxSize(), locationRequest)
         } else {
             TravelGoMap(
-                points = stationPoints + listOfNotNull(state.selectedPoint),
-                cameraPoints = listOfNotNull(state.selectedPoint),
+                points = stationPoints,
+                polylines = polylines,
+                cameraPoints = emptyList(),
                 highlightedIndex = selectedStation,
                 onPointClick = { if (it in stationPoints.indices) onMarker(it) },
                 myLocation = state.myLocation,
@@ -181,7 +184,7 @@ fun MapScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Text(
-                        "Chưa lấy được vị trí. Bật dịch vụ vị trí hoặc chạm bản đồ để chọn điểm.",
+                        "Chưa lấy được vị trí. Hãy bật dịch vụ vị trí hoặc tìm tên trạm.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(Spacing.sm)
                     )

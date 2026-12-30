@@ -2,7 +2,6 @@ package com.example.travelgo.ui.routes
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +24,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.ElectricBolt
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,12 +45,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.RouteFilter
@@ -56,10 +68,19 @@ import com.example.travelgo.ui.components.StitchPillSearchField
 import com.example.travelgo.ui.theme.Spacing
 
 private fun RouteFilter.label(): String = when (this) {
-    RouteFilter.ALL -> "Tất cả"
-    RouteFilter.SAVED -> "Đã lưu"
-    RouteFilter.SUBSIDIZED -> "Trợ giá"
+    RouteFilter.ALL -> "Tất cả tuyến"
+    RouteFilter.SUBSIDIZED -> "Có trợ giá"
+    RouteFilter.NON_SUBSIDIZED -> "Không trợ giá"
     RouteFilter.VINBUS -> "VinBus"
+    RouteFilter.SAVED -> "Đã lưu"
+}
+
+private fun RouteFilter.icon(): ImageVector = when (this) {
+    RouteFilter.ALL -> Icons.Outlined.DirectionsBus
+    RouteFilter.SUBSIDIZED -> Icons.Outlined.Verified
+    RouteFilter.NON_SUBSIDIZED -> Icons.Outlined.Payments
+    RouteFilter.VINBUS -> Icons.Outlined.ElectricBolt
+    RouteFilter.SAVED -> Icons.Outlined.BookmarkBorder
 }
 
 @Composable
@@ -132,54 +153,174 @@ fun RoutesScreen(
             )
         }
 
-        Surface(
+        var filterMenuExpanded by remember { mutableStateOf(false) }
+        val activeFilterCount = state.filterCounts[state.filter]
+        val isActiveFilter = state.filter != RouteFilter.ALL
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(Spacing.xxs),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RouteFilter.entries.forEach { filter ->
-                    val isSelected = state.filter == filter
-                    Surface(
-                        onClick = { onFilter(filter) },
-                        shape = CircleShape,
-                        color = if (isSelected) {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                Surface(
+                    onClick = { filterMenuExpanded = true },
+                    shape = CircleShape,
+                    color = if (isActiveFilter) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
+                    contentColor = if (isActiveFilter) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    border = BorderStroke(
+                        width = if (isActiveFilter) 1.5.dp else 1.dp,
+                        color = if (isActiveFilter) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .semantics(mergeDescendants = true) {
-                                this.selected = isSelected
-                            }
-                            .testTag("routes-filter-${filter.name.lowercase()}")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
-                        ) {
-                            Text(
-                                text = filter.label(),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
+                            MaterialTheme.colorScheme.outlineVariant
                         }
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .testTag("routes-filter-dropdown")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            start = Spacing.sm,
+                            end = Spacing.xs,
+                            top = Spacing.xs,
+                            bottom = Spacing.xs
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isActiveFilter) state.filter.icon() else Icons.Outlined.FilterList,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (activeFilterCount != null) {
+                                "${state.filter.label()} ($activeFilterCount)"
+                            } else {
+                                state.filter.label()
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = if (filterMenuExpanded) {
+                                Icons.Default.KeyboardArrowUp
+                            } else {
+                                Icons.Default.KeyboardArrowDown
+                            },
+                            contentDescription = "Chọn bộ lọc tuyến",
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                }
+
+                DropdownMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false },
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    RouteFilter.entries.forEach { filter ->
+                        val isSelected = state.filter == filter
+                        val count = state.filterCounts[filter]
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("routes-filter-${filter.name.lowercase()}"),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = filter.icon(),
+                                    contentDescription = null,
+                                    tint = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = filter.label(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            trailingIcon = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (count != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainer
+                                            },
+                                            contentColor = if (isSelected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        ) {
+                                            Text(
+                                                text = count.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(
+                                                    horizontal = Spacing.xs,
+                                                    vertical = 2.dp
+                                                )
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier.size(18.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            onClick = {
+                                filterMenuExpanded = false
+                                onFilter(filter)
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (isActiveFilter) {
+                TextButton(
+                    onClick = { onFilter(RouteFilter.ALL) },
+                    modifier = Modifier.testTag("routes-filter-reset")
+                ) {
+                    Text("Xoá lọc")
                 }
             }
         }
@@ -258,7 +399,7 @@ private fun RouteListCard(
     onToggleSaved: () -> Unit
 ) {
     val hoursText = formatHours(route.operatingHours)
-    val isVinBus = route.number.startsWith("D", ignoreCase = true)
+    val isVinBus = route.isVinBus
     StitchCard(
         onClick = onClick,
         modifier = Modifier
