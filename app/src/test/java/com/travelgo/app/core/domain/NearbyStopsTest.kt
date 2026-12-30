@@ -1,5 +1,6 @@
 package com.travelgo.app.core.domain
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Stop
@@ -10,7 +11,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class NearbyStopsTest {
     private val center = LatLng(0.0, 0.0)
@@ -28,7 +28,7 @@ class NearbyStopsTest {
 
     @Test
     fun baselineSearchAndVisits() = runBlocking {
-        val data = AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+        val data = AssetDataRepository(::readTestBaselineResource).loadBaseline()
         val index = StationIndex(data)
         assertEquals(42, data.directions.sumOf { d -> d.visits.count { it.stopId == 35 } })
         assertEquals(1, index.search("ben xe buyt sai gon").orEmpty().count { it.id == 35 })

@@ -1,5 +1,6 @@
 package com.travelgo.app.feature.journey.domain
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.domain.haversineMeters
 import com.travelgo.app.core.model.BaselineData
@@ -452,7 +453,7 @@ class JourneyPlannerTest {
     }
 
     private suspend fun loadRealBaseline(): BaselineData {
-        val repo = AssetDataRepository { name -> File("src/main/assets/baseline", name).readBytes() }
+        val repo = AssetDataRepository(::readTestBaselineResource)
         return repo.loadBaseline()
     }
 

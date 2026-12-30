@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.SearchIndex
@@ -55,7 +56,7 @@ abstract class StationChecks {
 
     @Test fun focusedStopSheetPermissionSearchExpandAndDirections() {
         val baseline = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val index = StationIndex(baseline)
         val searchIdx = SearchIndex.from(data = baseline)
@@ -148,7 +149,7 @@ abstract class StationChecks {
 
     @Test fun focusedStopSheetCanCollapseAndHasNoFloatingSavePointButton() {
         val baseline = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val index = StationIndex(baseline)
         val stop = index.stops.getValue(35)

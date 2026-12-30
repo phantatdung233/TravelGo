@@ -4,6 +4,7 @@ import android.util.Log
 import com.travelgo.app.core.baseline.BaselineDataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.domain.DataUpdater
+import com.travelgo.app.core.model.BaselineNotSyncedException
 import com.travelgo.app.core.model.DataUpdateFailureReason
 import com.travelgo.app.core.model.DataUpdateResult
 import com.travelgo.app.core.model.RemoteDatasetMetadata
@@ -44,12 +45,21 @@ class BaselineDataUpdater(
             withContext(ioDispatcher) {
                 val now = clockMillis()
                 val persisted = stateStore.read()
-                if (!manual && !shouldRunAutoCheck(persisted.lastCheckedAtEpochMillis, now)) {
+                val hasLocal = repository.hasLocalRelease()
+                if (!manual && hasLocal && !shouldRunAutoCheck(persisted.lastCheckedAtEpochMillis, now)) {
                     return@withContext DataUpdateResult.Throttled
                 }
 
-                val currentVersion = repository.loadBaseline().manifest.version
-                val metadata = when (val fetched = fetchMetadata()) {
+                val currentVersion = if (hasLocal) {
+                    try {
+                        repository.loadBaseline().manifest.version
+                    } catch (_: BaselineNotSyncedException) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                val metadata = when (val fetched = fetchMetadata(hasCurrentData = currentVersion != null)) {
                     is FetchOutcome.Success -> fetched.metadata
                     is FetchOutcome.Failure -> return@withContext fetched.result
                 }
@@ -57,7 +67,14 @@ class BaselineDataUpdater(
                 if (SemVer.parseOrNull(metadata.version) == null) {
                     stateStore.recordLastChecked(clockMillis())
                     logger("Bỏ qua phiên bản không đúng định dạng semver: ${metadata.version}", null)
-                    return@withContext DataUpdateResult.UpToDate(currentVersion)
+                    return@withContext if (currentVersion != null) {
+                        DataUpdateResult.UpToDate(currentVersion)
+                    } else {
+                        fail(
+                            DataUpdateFailureReason.INVALID_METADATA,
+                            "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
+                        )
+                    }
                 }
 
                 if (!isValidMetadata(metadata)) {
@@ -68,7 +85,7 @@ class BaselineDataUpdater(
                     )
                 }
 
-                if (!isNewerSemVer(metadata.version, currentVersion)) {
+                if (currentVersion != null && !isNewerSemVer(metadata.version, currentVersion)) {
                     stateStore.recordLastChecked(clockMillis())
                     return@withContext DataUpdateResult.UpToDate(currentVersion)
                 }
@@ -77,7 +94,12 @@ class BaselineDataUpdater(
             }
         }
 
-    private suspend fun fetchMetadata(): FetchOutcome {
+    private suspend fun fetchMetadata(hasCurrentData: Boolean): FetchOutcome {
+        val networkMessage = if (hasCurrentData) {
+            "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại."
+        } else {
+            "Không thể kết nối máy chủ dữ liệu. Kiểm tra kết nối mạng và thử lại."
+        }
         return try {
             val metadata = withTimeout(metadataTimeoutMillis) {
                 remoteSource.fetchLatestMetadata()
@@ -87,7 +109,7 @@ class BaselineDataUpdater(
             FetchOutcome.Failure(
                 fail(
                     DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                    "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại.",
+                    networkMessage,
                     timeout
                 )
             )
@@ -107,7 +129,7 @@ class BaselineDataUpdater(
                 FetchOutcome.Failure(
                     fail(
                         DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                        "Không thể kết nối máy chủ cập nhật. Đang giữ nguyên bản dữ liệu hiện tại.",
+                        networkMessage,
                         error
                     )
                 )

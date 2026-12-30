@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.domain.DataUpdater
+import com.travelgo.app.core.domain.ServerEndpointStore
 import com.travelgo.app.core.model.ActiveDataSource
 import com.travelgo.app.core.model.DataUpdateFailureReason
 import com.travelgo.app.core.model.DataUpdateResult
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -31,13 +33,20 @@ sealed interface UpdateCheckStatus {
     data class Error(val reason: DataUpdateFailureReason) : UpdateCheckStatus
 }
 
+data class DebugServerEndpointUiState(
+    val currentBaseUrl: String = "",
+    val defaultBaseUrl: String = "",
+    val errorMessage: String? = null,
+    val savedMessage: String? = null
+)
+
 sealed interface DataVersionUiState {
     data object Loading : DataVersionUiState
     data object Empty : DataVersionUiState
     data object Error : DataVersionUiState
     data class Success(
         val manifest: DatasetManifest,
-        val source: ActiveDataSource = ActiveDataSource.Embedded,
+        val source: ActiveDataSource = ActiveDataSource.NotSynced,
         val shortSha256: String? = null,
         val updateStatus: UpdateCheckStatus = UpdateCheckStatus.Idle,
         val lastCheckedAtEpochMillis: Long? = null
@@ -47,21 +56,21 @@ sealed interface DataVersionUiState {
 fun DataVersionUiState.toSummary(): DataUpdateSummary = when (this) {
     DataVersionUiState.Loading -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Bản nhúng sẵn",
+        sourceLabel = "Chưa đồng bộ",
         checking = false,
         errorMessage = null,
         datasetSummary = "Đang tải dữ liệu nền..."
     )
     DataVersionUiState.Empty -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Bản nhúng sẵn",
+        sourceLabel = "Chưa đồng bộ",
         checking = false,
         errorMessage = null,
         datasetSummary = "Chưa có dữ liệu nền"
     )
     DataVersionUiState.Error -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Bản nhúng sẵn",
+        sourceLabel = "Chưa đồng bộ",
         checking = false,
         errorMessage = "Không đọc được bộ dữ liệu nền",
         datasetSummary = "Không đọc được bộ dữ liệu nền"
@@ -84,15 +93,30 @@ fun DataVersionUiState.toSummary(): DataUpdateSummary = when (this) {
 class DataVersionViewModel @Inject constructor(
     private val dataRepository: DataRepository,
     private val dataUpdater: DataUpdater,
-    private val stateStore: DataUpdateStateStore
+    private val stateStore: DataUpdateStateStore,
+    private val serverEndpointStore: ServerEndpointStore
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow<DataVersionUiState>(DataVersionUiState.Loading)
     val state = mutableState.asStateFlow()
+
+    private val mutableServerEndpointState = MutableStateFlow(
+        DebugServerEndpointUiState(
+            currentBaseUrl = serverEndpointStore.defaultBaseUrl(),
+            defaultBaseUrl = serverEndpointStore.defaultBaseUrl()
+        )
+    )
+    val serverEndpointState = mutableServerEndpointState.asStateFlow()
+
     private var loading: Job? = null
     private var updateJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            serverEndpointStore.observeBaseUrl().collect { baseUrl ->
+                mutableServerEndpointState.update { it.copy(currentBaseUrl = baseUrl) }
+            }
+        }
         retry()
     }
 
@@ -182,6 +206,46 @@ class DataVersionViewModel @Inject constructor(
             current.updateStatus is UpdateCheckStatus.Updated
         ) {
             mutableState.value = current.copy(updateStatus = UpdateCheckStatus.Idle)
+        }
+    }
+
+    fun updateServerUrl(rawUrl: String) {
+        viewModelScope.launch {
+            try {
+                serverEndpointStore.saveOverrideBaseUrl(rawUrl.trim().ifBlank { null })
+                val updated = serverEndpointStore.readBaseUrl()
+                mutableServerEndpointState.update {
+                    it.copy(
+                        currentBaseUrl = updated,
+                        errorMessage = null,
+                        savedMessage = "Đã lưu địa chỉ máy chủ"
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: IllegalArgumentException) {
+                mutableServerEndpointState.update {
+                    it.copy(
+                        errorMessage = error.message
+                            ?: "Địa chỉ máy chủ không hợp lệ (cần bắt đầu bằng http:// hoặc https://)",
+                        savedMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetServerUrl() {
+        viewModelScope.launch {
+            serverEndpointStore.saveOverrideBaseUrl(null)
+            val updated = serverEndpointStore.readBaseUrl()
+            mutableServerEndpointState.update {
+                it.copy(
+                    currentBaseUrl = updated,
+                    errorMessage = null,
+                    savedMessage = "Đã đặt lại địa chỉ mặc định"
+                )
+            }
         }
     }
 

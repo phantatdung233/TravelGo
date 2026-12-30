@@ -150,25 +150,36 @@ class AcceptanceServiceScenariosTest {
     }
 
     @Test
-    fun scenario4_firebaseBundleWithBadSha256IsRejectedAndCurrentDataPreserved() = runBlocking {
-        val assetsDir = File("src/main/assets/baseline")
+    fun scenario4_httpSnapshotWithBadSha256IsRejectedAndCurrentDataPreserved() = runBlocking {
         val bundleZip = tempFolder.newFile("bad-sha-1.0.1.zip")
         ZipOutputStream(bundleZip.outputStream()).use { zip ->
-            val manifestText = File(assetsDir, "manifest.json").readText()
+            val manifestText = readTestBaselineResource("manifest.json").decodeToString()
                 .replace("\"version\": \"1.0.0\"", "\"version\": \"1.0.1\"")
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(manifestText.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             for (name in listOf("stops.json", "directions.json", "routes.json")) {
                 zip.putNextEntry(ZipEntry(name))
-                zip.write(File(assetsDir, name).readBytes())
+                zip.write(readTestBaselineResource(name))
                 zip.closeEntry()
             }
         }
 
         val layout = BaselineStorageLayout(tempFolder.newFolder("updates"))
         val store = InMemoryDataUpdateStateStore()
-        val repo = BaselineDataRepository({ baseline }, layout, store, logger = { _, _ -> })
+        val stagedCurrent = tempFolder.newFolder("current-1.0.0").apply {
+            for (name in listOf("manifest.json", "stops.json", "directions.json", "routes.json")) {
+                File(this, name).writeBytes(readTestBaselineResource(name))
+            }
+        }
+        val repo = BaselineDataRepository(layout, store, fallbackLoader = null, logger = { _, _ -> })
+        val currentSource = repo.activateRemote(
+            version = "1.0.0",
+            validatedDir = stagedCurrent,
+            validatedData = baseline,
+            appliedAtEpochMillis = 1_765_800_000_000L,
+            packageSha256 = "a".repeat(64)
+        )
         val updater = BaselineDataUpdater(
             repository = repo,
             remoteSource = object : DataUpdateRemoteSource {
@@ -177,7 +188,7 @@ class AcceptanceServiceScenariosTest {
                     releasedAt = "2026-12-25T00:00:00+07:00",
                     sizeBytes = bundleZip.length(),
                     sha256 = "0".repeat(64),
-                    url = "gs://travelgo-qa/baseline/baseline-1.0.1.zip"
+                    url = "/api/releases/1.0.1/package.zip"
                 )
 
                 override suspend fun downloadPackage(url: String, destinationFile: File) {
@@ -192,7 +203,7 @@ class AcceptanceServiceScenariosTest {
         assertEquals(DataUpdateFailureReason.CHECKSUM_MISMATCH, (result as DataUpdateResult.Failed).reason)
         assertFalse(layout.pendingDir.exists())
         assertEquals("1.0.0", repo.loadBaseline().manifest.version)
-        assertEquals(ActiveDataSource.Embedded, repo.activeSource())
+        assertEquals(currentSource, repo.activeSource())
     }
 
     @Test

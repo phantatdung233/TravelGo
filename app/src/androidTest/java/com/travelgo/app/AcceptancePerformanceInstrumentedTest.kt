@@ -6,9 +6,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.travelgo.app.core.baseline.BaselineDataRepository
 import com.travelgo.app.core.database.TravelGoDatabase
+import com.travelgo.app.core.model.DataUpdateResult
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
+import com.travelgo.app.feature.dataupdate.data.BaselineDataUpdater
+import com.travelgo.app.feature.dataupdate.data.HttpDataUpdateRemoteSource
 import com.travelgo.app.feature.dataupdate.data.PreferencesDataUpdateStateStore
+import com.travelgo.app.feature.dataupdate.data.PreferencesServerEndpointStore
 import com.travelgo.app.feature.journey.data.CachingWalkRouteProvider
 import com.travelgo.app.feature.journey.data.RemoteWalkRouteProvider
 import com.travelgo.app.feature.journey.domain.JourneyPlanner
@@ -59,7 +63,17 @@ class AcceptancePerformanceInstrumentedTest {
     @Test
     fun measuresColdAndWarmCachePlanningLatency() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val dataRepo = BaselineDataRepository(context, PreferencesDataUpdateStateStore(context))
+        val stateStore = PreferencesDataUpdateStateStore(context)
+        val dataRepo = BaselineDataRepository(context, stateStore)
+        if (!dataRepo.hasLocalRelease()) {
+            val updater = BaselineDataUpdater(
+                repository = dataRepo,
+                remoteSource = HttpDataUpdateRemoteSource(PreferencesServerEndpointStore(context)),
+                stateStore = stateStore
+            )
+            val syncResult = updater.checkAndApply(manual = true)
+            assertTrue("Đồng bộ dữ liệu nền thất bại trước benchmark: $syncResult", syncResult is DataUpdateResult.Updated)
+        }
         val baseline = dataRepo.loadBaseline()
         val dao = TravelGoDatabase.getInstance(context).walkRouteCacheDao()
         val walkProvider = CachingWalkRouteProvider(dao, RemoteWalkRouteProvider())

@@ -1,5 +1,6 @@
 package com.travelgo.app.feature.dataupdate.data
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.BaselineDataParser
 import com.travelgo.app.core.baseline.BaselineDataRepository
 import com.travelgo.app.core.baseline.BaselineStorageLayout
@@ -28,12 +29,9 @@ class BaselineDataUpdaterTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private val assetsDir = File("src/main/assets/baseline")
     private var nowMillis = 1_765_843_200_000L
 
-    private fun loadEmbedded() = BaselineDataParser.parse { name ->
-        File(assetsDir, name).readBytes()
-    }
+    private fun loadFixture() = BaselineDataParser.parse(::readTestBaselineResource)
 
     private fun sha256Of(file: File): String = MessageDigest.getInstance("SHA-256")
         .digest(file.readBytes())
@@ -47,7 +45,7 @@ class BaselineDataUpdaterTest {
     ): File {
         val zipFile = tempFolder.newFile("bundle-$version-${System.nanoTime()}.zip")
         val files = linkedMapOf<String, ByteArray>()
-        val manifestText = File(assetsDir, "manifest.json").readText()
+        val manifestText = readTestBaselineResource("manifest.json").decodeToString()
             .replace("\"version\": \"1.0.0\"", "\"version\": \"$version\"")
         files["manifest.json"] = manifestText.toByteArray(Charsets.UTF_8)
         for (name in listOf("stops.json", "directions.json", "routes.json")) {
@@ -55,7 +53,7 @@ class BaselineDataUpdaterTest {
                 files[name] = if (name == "routes.json" && routesOverride != null) {
                     routesOverride
                 } else {
-                    File(assetsDir, name).readBytes()
+                    readTestBaselineResource(name)
                 }
             }
         }
@@ -80,17 +78,38 @@ class BaselineDataUpdaterTest {
             releasedAt = "2026-12-16T00:00:00+07:00",
             sizeBytes = zipFile.length(),
             sha256 = sha256,
-            url = "gs://travelgo-test/baseline/baseline-$version.zip"
+            url = "/api/releases/$version/package.zip"
         )
 
     private fun createFixture(
         remoteSource: DataUpdateRemoteSource,
         metadataTimeoutMillis: Long = 5_000L,
         store: InMemoryDataUpdateStateStore = InMemoryDataUpdateStateStore(),
+        seedInitialLocalRelease: Boolean = true,
         logs: MutableList<String> = mutableListOf()
     ): Triple<BaselineDataRepository, BaselineDataUpdater, InMemoryDataUpdateStateStore> {
         val layout = BaselineStorageLayout(tempFolder.newFolder("updates-${System.nanoTime()}"))
-        val repository = BaselineDataRepository(::loadEmbedded, layout, store, logger = { msg, _ -> logs += msg })
+        val repository = BaselineDataRepository(
+            storageLayout = layout,
+            stateStore = store,
+            fallbackLoader = null,
+            logger = { msg, _ -> logs += msg }
+        )
+        if (seedInitialLocalRelease) {
+            val staged = tempFolder.newFolder("seed-${System.nanoTime()}")
+            for (name in listOf("manifest.json", "stops.json", "directions.json", "routes.json")) {
+                File(staged, name).writeBytes(readTestBaselineResource(name))
+            }
+            runBlocking {
+                repository.activateRemote(
+                    version = "1.0.0",
+                    validatedDir = staged,
+                    validatedData = loadFixture(),
+                    appliedAtEpochMillis = nowMillis - 100_000L,
+                    packageSha256 = "f".repeat(64)
+                )
+            }
+        }
         val updater = BaselineDataUpdater(
             repository = repository,
             remoteSource = remoteSource,
@@ -112,13 +131,70 @@ class BaselineDataUpdaterTest {
     }
 
     @Test
-    fun updatesSuccessfullyWhenRemoteVersionIsNewerAndValid() = runBlocking {
-        val zipFile = createValidBundleZip("1.0.1")
-        val metadata = metadataFor(zipFile, "1.0.1")
+    fun coldStartWithoutLocalReleaseDownloadsAndActivatesDirectly() = runBlocking {
+        val zipFile = createValidBundleZip("1.0.0")
+        val metadata = metadataFor(zipFile, "1.0.0")
         val (repo, updater, store) = createFixture(
-            fakeRemote(
+            remoteSource = fakeRemote(
                 metadataBlock = { metadata },
                 downloadBlock = { _, dest -> zipFile.copyTo(dest, overwrite = true) }
+            ),
+            seedInitialLocalRelease = false
+        )
+
+        assertFalse(repo.hasLocalRelease())
+        assertEquals(ActiveDataSource.NotSynced, repo.activeSource())
+
+        val result = updater.checkAndApply(manual = true)
+        assertTrue("Expected Updated on cold start, got $result", result is DataUpdateResult.Updated)
+        assertTrue(repo.hasLocalRelease())
+        assertEquals("1.0.0", repo.loadBaseline().manifest.version)
+        val source = repo.activeSource() as ActiveDataSource.Remote
+        assertEquals("1.0.0", source.version)
+        assertEquals(metadata.sha256, source.packageSha256)
+        assertEquals(nowMillis, store.read().lastCheckedAtEpochMillis)
+    }
+
+    @Test
+    fun coldStartWithBadChecksumOrMalformedSemVerFailsWithoutLocalRelease() = runBlocking {
+        val zipFile = createValidBundleZip("1.0.0")
+        val (repo1, badShaUpdater, _) = createFixture(
+            remoteSource = fakeRemote(
+                metadataBlock = { metadataFor(zipFile, "1.0.0", sha256 = "0".repeat(64)) },
+                downloadBlock = { _, dest -> zipFile.copyTo(dest, overwrite = true) }
+            ),
+            seedInitialLocalRelease = false
+        )
+        assertEquals(
+            DataUpdateFailureReason.CHECKSUM_MISMATCH,
+            (badShaUpdater.checkAndApply(manual = true) as DataUpdateResult.Failed).reason
+        )
+        assertFalse(repo1.hasLocalRelease())
+
+        val (repo2, badSemVerUpdater, _) = createFixture(
+            remoteSource = fakeRemote(
+                metadataBlock = { metadataFor(zipFile, "not-semver") }
+            ),
+            seedInitialLocalRelease = false
+        )
+        assertEquals(
+            DataUpdateFailureReason.INVALID_METADATA,
+            (badSemVerUpdater.checkAndApply(manual = true) as DataUpdateResult.Failed).reason
+        )
+        assertFalse(repo2.hasLocalRelease())
+    }
+
+    @Test
+    fun updatesSuccessfullyWhenRemoteVersionIsNewerAndValidIncludingMonotonicRollback() = runBlocking {
+        val zip101 = createValidBundleZip("1.0.1")
+        val zip102 = createValidBundleZip("1.0.2")
+        var currentMetadata = metadataFor(zip101, "1.0.1")
+        var currentZip = zip101
+
+        val (repo, updater, store) = createFixture(
+            fakeRemote(
+                metadataBlock = { currentMetadata },
+                downloadBlock = { _, dest -> currentZip.copyTo(dest, overwrite = true) }
             )
         )
 
@@ -129,9 +205,17 @@ class BaselineDataUpdaterTest {
         assertEquals("1.0.1", repo.loadBaseline().manifest.version)
         val activeSource = repo.activeSource() as ActiveDataSource.Remote
         assertEquals("1.0.1", activeSource.version)
-        assertEquals(metadata.sha256, activeSource.packageSha256)
+        assertEquals(currentMetadata.sha256, activeSource.packageSha256)
         assertEquals(nowMillis, store.read().lastCheckedAtEpochMillis)
         assertFalse(repo.storageLayout.pendingDir.exists())
+
+        // Rollback published as monotonically bumped 1.0.2 adopts smoothly
+        nowMillis += 1_000L
+        currentMetadata = metadataFor(zip102, "1.0.2")
+        currentZip = zip102
+        val rollbackResult = updater.checkAndApply(manual = true)
+        assertTrue(rollbackResult is DataUpdateResult.Updated)
+        assertEquals("1.0.2", repo.loadBaseline().manifest.version)
     }
 
     @Test
@@ -149,7 +233,8 @@ class BaselineDataUpdaterTest {
         val result = updater.checkAndApply(manual = true)
         assertEquals(DataUpdateFailureReason.CHECKSUM_MISMATCH, (result as DataUpdateResult.Failed).reason)
         assertEquals("1.0.0", repo.loadBaseline().manifest.version)
-        assertEquals(ActiveDataSource.Embedded, repo.activeSource())
+        val active = repo.activeSource() as ActiveDataSource.Remote
+        assertEquals("1.0.0", active.version)
         assertFalse(repo.storageLayout.pendingDir.exists())
         assertTrue(logs.isNotEmpty())
     }
@@ -228,7 +313,13 @@ class BaselineDataUpdaterTest {
         val (_, timeoutUpdater, _) = createFixture(
             fakeRemote(metadataBlock = {
                 delay(500)
-                RemoteDatasetMetadata("1.0.1", "2026-12-16T00:00:00+07:00", 10, "a".repeat(64), "gs://b/x.zip")
+                RemoteDatasetMetadata(
+                    "1.0.1",
+                    "2026-12-16T00:00:00+07:00",
+                    10,
+                    "a".repeat(64),
+                    "/api/releases/1.0.1/package.zip"
+                )
             }),
             metadataTimeoutMillis = 50L
         )
@@ -260,7 +351,13 @@ class BaselineDataUpdaterTest {
         val (_, updater, _) = createFixture(
             fakeRemote(metadataBlock = {
                 fetchCalls++
-                RemoteDatasetMetadata(remoteVersion, "2026-12-16T00:00:00+07:00", 10, "a".repeat(64), "gs://b/x.zip")
+                RemoteDatasetMetadata(
+                    remoteVersion,
+                    "2026-12-16T00:00:00+07:00",
+                    10,
+                    "a".repeat(64),
+                    "/api/releases/$remoteVersion/package.zip"
+                )
             }),
             logs = logs
         )

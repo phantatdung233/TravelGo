@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarker
@@ -388,7 +389,7 @@ abstract class MapScreenChecks {
 
     @Test fun stationMapDrawsDashedLineFromLocationToSelectedStopAndIgnoresEmptyMapTap() {
         val baseline = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val index = StationIndex(baseline)
         val stop = index.stops.getValue(35)

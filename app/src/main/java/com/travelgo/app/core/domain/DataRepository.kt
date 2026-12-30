@@ -5,5 +5,6 @@ import com.travelgo.app.core.model.BaselineData
 
 interface DataRepository {
     suspend fun loadBaseline(): BaselineData
-    suspend fun activeSource(): ActiveDataSource = ActiveDataSource.Embedded
+    suspend fun activeSource(): ActiveDataSource = ActiveDataSource.NotSynced
+    suspend fun hasLocalRelease(): Boolean = true
 }

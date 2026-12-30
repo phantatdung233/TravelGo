@@ -4,9 +4,11 @@ import android.content.Context
 import com.travelgo.app.core.baseline.BaselineDataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.domain.DataUpdater
+import com.travelgo.app.core.domain.ServerEndpointStore
 import com.travelgo.app.feature.dataupdate.data.BaselineDataUpdater
-import com.travelgo.app.feature.dataupdate.data.FirebaseDataUpdateRemoteSource
+import com.travelgo.app.feature.dataupdate.data.HttpDataUpdateRemoteSource
 import com.travelgo.app.feature.dataupdate.data.PreferencesDataUpdateStateStore
+import com.travelgo.app.feature.dataupdate.data.PreferencesServerEndpointStore
 import com.travelgo.app.feature.dataupdate.domain.DataUpdateRemoteSource
 import dagger.Module
 import dagger.Provides
@@ -26,9 +28,15 @@ object DataUpdateModule {
 
     @Provides
     @Singleton
-    fun provideDataUpdateRemoteSource(
+    fun provideServerEndpointStore(
         @ApplicationContext context: Context
-    ): DataUpdateRemoteSource = FirebaseDataUpdateRemoteSource(context)
+    ): ServerEndpointStore = PreferencesServerEndpointStore(context)
+
+    @Provides
+    @Singleton
+    fun provideDataUpdateRemoteSource(
+        endpointStore: ServerEndpointStore
+    ): DataUpdateRemoteSource = HttpDataUpdateRemoteSource(endpointStore = endpointStore)
 
     @Provides
     @Singleton

@@ -1,5 +1,6 @@
 package com.travelgo.app.feature.routes.domain
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.OperatingHours
@@ -10,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class RouteDetailTest {
     @Test fun formatsMinutesAndFares() {
@@ -21,7 +21,7 @@ class RouteDetailTest {
     }
 
     @Test fun verifiesBaselineFaresAndCompletePaths() = runBlocking {
-        val data = AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+        val data = AssetDataRepository(::readTestBaselineResource).loadBaseline()
         val stops = data.stops.associateBy { it.id }
         assertEquals("5.000đ", formatFare(data.routes.single { it.routeNo == "01" }.fareVnd))
         assertEquals("7.000đ", formatFare(data.routes.single { it.routeNo == "D4" }.fareVnd))

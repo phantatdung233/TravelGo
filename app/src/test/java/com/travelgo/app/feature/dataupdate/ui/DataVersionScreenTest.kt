@@ -7,13 +7,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.model.ActiveDataSource
 import com.travelgo.app.core.model.DataUpdateFailureReason
@@ -72,7 +75,7 @@ abstract class DataVersionScreenChecks {
                 )
             )
         }
-        for (label in listOf("Phiên bản 1.0.0", "Bản nhúng sẵn", "118", "4.279", "Chưa rõ ngày thu thập gốc")) {
+        for (label in listOf("Phiên bản 1.0.0", "Chưa đồng bộ dữ liệu", "118", "4.279", "Chưa rõ ngày thu thập gốc")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
@@ -141,7 +144,7 @@ abstract class DataVersionScreenChecks {
 
         for (label in listOf(
             "Phiên bản 1.0.1",
-            "Cập nhật từ xa ($expectedDate)",
+            "Đã đồng bộ ($expectedDate)",
             "abcdef012345"
         )) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
@@ -178,5 +181,44 @@ abstract class DataVersionScreenChecks {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Đang dùng phiên bản dữ liệu mới nhất").assertIsDisplayed()
+    }
+
+    @Test
+    fun displaysDebugServerEndpointCardOnlyInDebugBuilds() {
+        val manifest = DatasetManifest(
+            "1.0.0", "2026-12-16T00:00:00+07:00", 623456, emptyMap(),
+            DatasetCounts(118, 236, 4279, 9888)
+        )
+        val isDebug = mutableStateOf(true)
+        var savedUrl: String? = null
+        var resetCount = 0
+
+        compose.setContent {
+            TravelGoTheme {
+                DataVersionScreen(
+                    state = DataVersionUiState.Success(manifest = manifest),
+                    onRetry = {},
+                    onBack = {},
+                    isDebugBuild = isDebug.value,
+                    serverEndpointState = DebugServerEndpointUiState(
+                        currentBaseUrl = "http://10.0.2.2:3001",
+                        defaultBaseUrl = "http://10.0.2.2:3001"
+                    ),
+                    onSaveServerUrl = { savedUrl = it },
+                    onResetServerUrl = { resetCount++ }
+                )
+            }
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("debug-server-card"))
+        compose.onNodeWithText("Địa chỉ máy chủ (Debug)").assertIsDisplayed()
+        compose.onNodeWithTag("debug-server-url-input").performTextReplacement("http://192.168.1.10:3001")
+        compose.onNodeWithTag("debug-server-url-save").performClick()
+        assertEquals("http://192.168.1.10:3001", savedUrl)
+        compose.onNodeWithTag("debug-server-url-reset").performClick()
+        assertEquals(1, resetCount)
+
+        compose.runOnIdle { isDebug.value = false }
+        compose.onNodeWithTag("debug-server-card").assertDoesNotExist()
     }
 }

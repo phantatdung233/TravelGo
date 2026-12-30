@@ -5,6 +5,7 @@ import android.os.Looper
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.domain.DataUpdater
+import com.travelgo.app.core.domain.ServerEndpointStore
 import com.travelgo.app.core.model.ActiveDataSource
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DataUpdateFailureReason
@@ -15,6 +16,7 @@ import com.travelgo.app.core.model.DatasetManifest
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
+import com.travelgo.app.feature.dataupdate.data.InMemoryServerEndpointStore
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,8 +75,9 @@ class DataVersionViewModelTest {
     private fun createModel(
         repository: DataRepository,
         updater: DataUpdater = noOpUpdater,
-        stateStore: DataUpdateStateStore = emptyStateStore
-    ) = DataVersionViewModel(repository, updater, stateStore)
+        stateStore: DataUpdateStateStore = emptyStateStore,
+        endpointStore: ServerEndpointStore = InMemoryServerEndpointStore()
+    ) = DataVersionViewModel(repository, updater, stateStore, endpointStore)
 
     @Test
     fun loadingThenEmpty() {
@@ -151,7 +154,7 @@ class DataVersionViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
         val afterError = model.state.value as DataVersionUiState.Success
         assertEquals("1.0.0", afterError.manifest.version)
-        assertEquals(ActiveDataSource.Embedded, afterError.source)
+        assertEquals(ActiveDataSource.NotSynced, afterError.source)
         assertEquals(UpdateCheckStatus.Error(DataUpdateFailureReason.CHECKSUM_MISMATCH), afterError.updateStatus)
         assertNotNull(afterError.toSummary().errorMessage)
 
@@ -184,9 +187,39 @@ class DataVersionViewModelTest {
     }
 
     @Test
+    fun updatesValidatesAndResetsDebugServerEndpoint() {
+        val endpointStore = InMemoryServerEndpointStore("http://10.0.2.2:3001")
+        val model = createModel(
+            repository = object : DataRepository {
+                override suspend fun loadBaseline() =
+                    BaselineData(manifest, emptyList(), emptyList(), listOf(sampleRoute))
+            },
+            endpointStore = endpointStore
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("http://10.0.2.2:3001", model.serverEndpointState.value.currentBaseUrl)
+
+        model.updateServerUrl("not-a-valid-url")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(model.serverEndpointState.value.errorMessage)
+        assertEquals("http://10.0.2.2:3001", model.serverEndpointState.value.currentBaseUrl)
+
+        model.updateServerUrl("http://192.168.1.99:3001/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(model.serverEndpointState.value.errorMessage)
+        assertEquals("http://192.168.1.99:3001", model.serverEndpointState.value.currentBaseUrl)
+        assertNotNull(model.serverEndpointState.value.savedMessage)
+
+        model.resetServerUrl()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("http://10.0.2.2:3001", model.serverEndpointState.value.currentBaseUrl)
+    }
+
+    @Test
     fun toSummaryMapsLoadingEmptyAndErrorStates() {
         val loading = DataVersionUiState.Loading.toSummary()
         assertNull(loading.version)
+        assertEquals("Chưa đồng bộ", loading.sourceLabel)
         assertEquals("Đang tải dữ liệu nền...", loading.datasetSummary)
 
         val empty = DataVersionUiState.Empty.toSummary()

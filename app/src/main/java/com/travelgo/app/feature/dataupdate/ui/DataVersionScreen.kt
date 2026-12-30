@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.travelgo.app.BuildConfig
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.theme.Spacing
@@ -66,6 +67,10 @@ fun DataVersionScreen(
     onCheckForUpdates: () -> Unit = {},
     onCancelUpdateCheck: () -> Unit = {},
     onDismissUpdateFeedback: () -> Unit = {},
+    isDebugBuild: Boolean = BuildConfig.DEBUG,
+    serverEndpointState: DebugServerEndpointUiState? = null,
+    onSaveServerUrl: (String) -> Unit = {},
+    onResetServerUrl: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -398,6 +403,20 @@ fun DataVersionScreen(
                                 Text("Kiểm tra cập nhật")
                             }
                         }
+                    }
+                }
+
+                if (isDebugBuild && serverEndpointState != null) {
+                    item(key = "debug-server-endpoint-card") {
+                        DebugServerEndpointCard(
+                            currentBaseUrl = serverEndpointState.currentBaseUrl,
+                            defaultBaseUrl = serverEndpointState.defaultBaseUrl,
+                            errorMessage = serverEndpointState.errorMessage,
+                            savedMessage = serverEndpointState.savedMessage,
+                            saveLabel = "Lưu địa chỉ",
+                            onSave = onSaveServerUrl,
+                            onReset = onResetServerUrl
+                        )
                     }
                 }
 

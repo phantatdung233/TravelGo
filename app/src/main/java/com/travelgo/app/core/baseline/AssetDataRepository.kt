@@ -1,6 +1,5 @@
 package com.travelgo.app.core.baseline
 
-import android.content.Context
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
@@ -173,10 +172,6 @@ internal object BaselineDataParser {
 class AssetDataRepository(
     private val readAsset: (String) -> ByteArray
 ) : DataRepository {
-    constructor(context: Context) : this({ name ->
-        context.applicationContext.assets.open("baseline/$name").use { it.readBytes() }
-    })
-
     private val mutex = Mutex()
     private var cached: BaselineData? = null
 

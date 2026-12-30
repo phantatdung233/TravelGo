@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.SavedStateHandle
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.DataRepository
@@ -48,7 +49,7 @@ abstract class RouteDetailChecks {
 
     @Test fun checksDirectionsFaresBookmarkAndOmitsFindRoute() {
         val data = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val stops = data.stops.associateBy { it.id }
         fun ready(code: String): RouteDetailState.Ready {
@@ -108,7 +109,7 @@ abstract class RouteDetailChecks {
 
     @Test fun stopsListHasBoundedScrollableHeight() {
         val data = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val stops = data.stops.associateBy { it.id }
         val route = data.routes.single { it.routeNo == "01" }
@@ -148,7 +149,7 @@ abstract class RouteDetailChecks {
 class RouteDetailViewModelTest {
     @Test fun loadsRouteFromSavedStateHandleSwitchesDirectionAndTogglesSaved() {
         val baseline = runBlocking {
-            AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val route01 = baseline.routes.single { it.routeNo == "01" }
         var shouldFail = true

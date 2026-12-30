@@ -272,7 +272,7 @@ fun SettingsScreen(
                             information = SettingsInfoDialog(
                                 icon = Icons.Outlined.Storage,
                                 title = "Nguồn dữ liệu",
-                                message = "Bộ dữ liệu nền ($datasetSummaryText) được đóng gói sẵn trong ứng dụng để tra cứu ngoại tuyến."
+                                message = "Bộ dữ liệu nền ($datasetSummaryText) được đồng bộ từ máy chủ TravelGo và lưu cục bộ để tra cứu ngoại tuyến."
                             )
                         }
                     )

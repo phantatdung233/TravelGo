@@ -1,7 +1,9 @@
 package com.travelgo.app.core.baseline
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.model.ActiveDataSource
+import com.travelgo.app.core.model.BaselineNotSyncedException
 import com.travelgo.app.core.model.DataUpdatePersistedState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -21,25 +23,21 @@ class BaselineDataRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private val assetsDir = File("src/main/assets/baseline")
-
-    private fun copyAssetsWithVersion(targetDir: File, version: String): File {
+    private fun copyFixtureWithVersion(targetDir: File, version: String): File {
         targetDir.mkdirs()
         for (name in listOf("stops.json", "directions.json", "routes.json")) {
-            File(assetsDir, name).copyTo(File(targetDir, name), overwrite = true)
+            File(targetDir, name).writeBytes(readTestBaselineResource(name))
         }
-        val manifestText = File(assetsDir, "manifest.json").readText()
+        val manifestText = readTestBaselineResource("manifest.json").decodeToString()
             .replace("\"version\": \"1.0.0\"", "\"version\": \"$version\"")
         File(targetDir, "manifest.json").writeText(manifestText)
         return targetDir
     }
 
-    private fun loadEmbedded() = BaselineDataParser.parse { name ->
-        File(assetsDir, name).readBytes()
-    }
+    private fun loadFixture() = BaselineDataParser.parse(::readTestBaselineResource)
 
     @Test
-    fun cleansOrphanedPendingDirectoryAndUsesEmbeddedWhenNoRemoteActive() = runBlocking {
+    fun reportsNotSyncedThrowsOnLoadAndCleansOrphanedPendingWhenNoLocalRelease() = runBlocking {
         val root = tempFolder.newFolder("updates")
         val layout = BaselineStorageLayout(root)
         val stalePendingFile = File(layout.pendingDir, "partial.zip").apply {
@@ -47,21 +45,27 @@ class BaselineDataRepositoryTest {
             writeText("partial")
         }
         val store = InMemoryDataUpdateStateStore()
-        val repo = BaselineDataRepository(::loadEmbedded, layout, store, logger = { _, _ -> })
+        val repo = BaselineDataRepository(layout, store, fallbackLoader = null, logger = { _, _ -> })
 
-        val data = repo.loadBaseline()
-        assertEquals("1.0.0", data.manifest.version)
-        assertEquals(ActiveDataSource.Embedded, repo.activeSource())
+        assertFalse(repo.hasLocalRelease())
+        assertEquals(ActiveDataSource.NotSynced, repo.activeSource())
         assertFalse(stalePendingFile.exists())
         assertFalse(layout.pendingDir.exists())
+
+        try {
+            repo.loadBaseline()
+            fail("Expected BaselineNotSyncedException when no local release is present")
+        } catch (_: BaselineNotSyncedException) {
+            // Expected in production mode without fallback
+        }
     }
 
     @Test
-    fun prefersActivatedRemoteDirectoryOverEmbeddedAssets() = runBlocking {
+    fun prefersActivatedRemoteDirectoryOverFallbackLoader() = runBlocking {
         val root = tempFolder.newFolder("updates")
         val layout = BaselineStorageLayout(root)
         val releaseDir = layout.releaseDir("1.0.1-1000")
-        copyAssetsWithVersion(releaseDir, "1.0.1")
+        copyFixtureWithVersion(releaseDir, "1.0.1")
         val store = InMemoryDataUpdateStateStore(
             DataUpdatePersistedState(
                 activeVersion = "1.0.1",
@@ -70,20 +74,21 @@ class BaselineDataRepositoryTest {
                 packageSha256 = "a".repeat(64)
             )
         )
-        val embeddedCalls = AtomicInteger()
+        val fallbackCalls = AtomicInteger()
         val repo = BaselineDataRepository(
-            embeddedLoader = {
-                embeddedCalls.incrementAndGet()
-                loadEmbedded()
-            },
             storageLayout = layout,
             stateStore = store,
+            fallbackLoader = {
+                fallbackCalls.incrementAndGet()
+                loadFixture()
+            },
             logger = { _, _ -> }
         )
 
+        assertTrue(repo.hasLocalRelease())
         val data = repo.loadBaseline()
         assertEquals("1.0.1", data.manifest.version)
-        assertEquals(0, embeddedCalls.get())
+        assertEquals(0, fallbackCalls.get())
         val source = repo.activeSource() as ActiveDataSource.Remote
         assertEquals("1.0.1", source.version)
         assertEquals(1_765_843_200_000L, source.appliedAtEpochMillis)
@@ -91,11 +96,11 @@ class BaselineDataRepositoryTest {
     }
 
     @Test
-    fun fallsBackToEmbeddedAndClearsStateWhenRemoteDirectoryCorruptedOrMissing() = runBlocking {
+    fun clearsStateAndThrowsNotSyncedWhenRemoteDirectoryCorruptedOrMissing() = runBlocking {
         val root = tempFolder.newFolder("updates")
         val layout = BaselineStorageLayout(root)
         val brokenDir = layout.releaseDir("1.0.1-broken")
-        copyAssetsWithVersion(brokenDir, "1.0.1")
+        copyFixtureWithVersion(brokenDir, "1.0.1")
         File(brokenDir, "routes.json").writeText("{corrupt")
 
         val logs = mutableListOf<String>()
@@ -107,22 +112,33 @@ class BaselineDataRepositoryTest {
                 packageSha256 = "b".repeat(64)
             )
         )
-        val repo = BaselineDataRepository(::loadEmbedded, layout, store, logger = { msg, _ -> logs += msg })
+        val repo = BaselineDataRepository(
+            storageLayout = layout,
+            stateStore = store,
+            fallbackLoader = null,
+            logger = { msg, _ -> logs += msg }
+        )
 
-        val data = repo.loadBaseline()
-        assertEquals("1.0.0", data.manifest.version)
-        assertEquals(ActiveDataSource.Embedded, repo.activeSource())
+        assertFalse(repo.hasLocalRelease())
+        assertEquals(ActiveDataSource.NotSynced, repo.activeSource())
         assertTrue(logs.isNotEmpty())
         assertEquals(null, store.read().activeVersion)
+
+        try {
+            repo.loadBaseline()
+            fail("Expected BaselineNotSyncedException after corrupted remote state was cleared")
+        } catch (_: BaselineNotSyncedException) {
+            // Expected
+        }
     }
 
     @Test
     fun loadFromRejectsMissingFileOrChecksumMismatchOrBadJson() {
         val layout = BaselineStorageLayout(tempFolder.newFolder("updates"))
-        val repo = BaselineDataRepository(::loadEmbedded, layout, InMemoryDataUpdateStateStore(), logger = { _, _ -> })
+        val repo = BaselineDataRepository(layout, InMemoryDataUpdateStateStore(), fallbackLoader = null, logger = { _, _ -> })
 
         val missingRoutes = tempFolder.newFolder("missing-routes")
-        copyAssetsWithVersion(missingRoutes, "1.0.1")
+        copyFixtureWithVersion(missingRoutes, "1.0.1")
         File(missingRoutes, "routes.json").delete()
         try {
             repo.loadFrom(missingRoutes)
@@ -132,7 +148,7 @@ class BaselineDataRepositoryTest {
         }
 
         val badChecksum = tempFolder.newFolder("bad-checksum")
-        copyAssetsWithVersion(badChecksum, "1.0.1")
+        copyFixtureWithVersion(badChecksum, "1.0.1")
         File(badChecksum, "stops.json").appendText(" ")
         try {
             repo.loadFrom(badChecksum)
@@ -142,7 +158,7 @@ class BaselineDataRepositoryTest {
         }
 
         val badManifestJson = tempFolder.newFolder("bad-manifest")
-        copyAssetsWithVersion(badManifestJson, "1.0.1")
+        copyFixtureWithVersion(badManifestJson, "1.0.1")
         File(badManifestJson, "manifest.json").writeText("{bad")
         try {
             repo.loadFrom(badManifestJson)
@@ -157,10 +173,12 @@ class BaselineDataRepositoryTest {
         val root = tempFolder.newFolder("updates")
         val layout = BaselineStorageLayout(root)
         val oldDir = layout.releaseDir("1.0.1-100").apply { mkdirs(); File(this, "stale.txt").writeText("old") }
-        val stagedDir = copyAssetsWithVersion(tempFolder.newFolder("staged"), "1.0.2")
+        val stagedDir = copyFixtureWithVersion(tempFolder.newFolder("staged"), "1.0.2")
         val validated = BaselineDataParser.loadFromDirectory(stagedDir)
         val store = InMemoryDataUpdateStateStore()
-        val repo = BaselineDataRepository(::loadEmbedded, layout, store, logger = { _, _ -> })
+        val repo = BaselineDataRepository(layout, store, fallbackLoader = null, logger = { _, _ -> })
+
+        assertFalse(repo.hasLocalRelease())
 
         val newSource = repo.activateRemote(
             version = "1.0.2",
@@ -170,6 +188,7 @@ class BaselineDataRepositoryTest {
             packageSha256 = "c".repeat(64)
         )
 
+        assertTrue(repo.hasLocalRelease())
         assertEquals("1.0.2", newSource.version)
         assertEquals("1.0.2", repo.loadBaseline().manifest.version)
         assertEquals(newSource, repo.activeSource())

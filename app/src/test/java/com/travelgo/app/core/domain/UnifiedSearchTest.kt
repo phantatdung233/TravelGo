@@ -1,5 +1,6 @@
 package com.travelgo.app.core.domain
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
@@ -22,16 +23,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class UnifiedSearchTest {
 
     private val realData: BaselineData by lazy {
         runBlocking {
-            val repo = AssetDataRepository { name ->
-                File("src/main/assets/baseline", name).readBytes()
-            }
-            repo.loadBaseline()
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
     }
 

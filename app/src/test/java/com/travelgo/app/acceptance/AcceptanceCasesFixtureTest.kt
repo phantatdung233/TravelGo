@@ -21,7 +21,7 @@ import kotlin.math.abs
 
 /**
  * Kiểm định độc lập fixture `acceptance/cases.json` và tài liệu `docs/qa/acceptance-cases.md`
- * trực tiếp trên dữ liệu nền `app/src/main/assets/baseline/` (không gọi `JourneyPlanner`).
+ * trực tiếp trên dữ liệu nền `app/src/test/resources/baseline/` (không gọi `JourneyPlanner`).
  */
 class AcceptanceCasesFixtureTest {
 

@@ -67,14 +67,37 @@ class DataUpdateDomainTest {
 
     @Test
     fun formatsActiveDataSourceLabels() {
-        assertEquals("Bản nhúng sẵn", formatActiveDataSourceLabel(ActiveDataSource.Embedded))
+        assertEquals("Chưa đồng bộ dữ liệu", formatActiveDataSourceLabel(ActiveDataSource.NotSynced))
         val appliedAt = Instant.parse("2026-12-16T08:30:00Z").toEpochMilli()
         assertEquals(
-            "Cập nhật từ xa (16/12/2026)",
+            "Đã đồng bộ (16/12/2026)",
             formatActiveDataSourceLabel(
                 ActiveDataSource.Remote("1.0.1", appliedAt),
                 ZoneOffset.UTC
             )
         )
+    }
+
+    @Test
+    fun normalizesAndValidatesServerBaseUrls() {
+        assertEquals(
+            "http://10.0.2.2:3001",
+            normalizeServerBaseUrl("  http://10.0.2.2:3001/  ", allowCleartext = true)
+        )
+        assertEquals(
+            "https://api.travelgo.app",
+            normalizeServerBaseUrl("https://api.travelgo.app///", allowCleartext = false)
+        )
+        assertNull(normalizeServerBaseUrl("http://10.0.2.2:3001", allowCleartext = false))
+        assertNull(normalizeServerBaseUrl("ftp://api.travelgo.app", allowCleartext = true))
+        assertNull(normalizeServerBaseUrl("http://", allowCleartext = true))
+        assertNull(normalizeServerBaseUrl("   ", allowCleartext = true))
+        assertNull(normalizeServerBaseUrl("https://api.travelgo.app?x=1", allowCleartext = false))
+    }
+
+    @Test
+    fun baselineNotSyncedExceptionHasDefaultVietnameseMessage() {
+        val ex = BaselineNotSyncedException()
+        assertTrue(ex.message!!.contains("xe buýt"))
     }
 }

@@ -1,9 +1,11 @@
 package com.travelgo.app.core.model
 
+import java.net.URI
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 const val AUTO_CHECK_INTERVAL_MILLIS: Long = 24L * 60L * 60L * 1_000L
 
@@ -11,13 +13,17 @@ private val SEMVER_REGEX = Regex("""^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$""
 private val REMOTE_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 sealed interface ActiveDataSource {
-    data object Embedded : ActiveDataSource
+    data object NotSynced : ActiveDataSource
     data class Remote(
         val version: String,
         val appliedAtEpochMillis: Long,
         val packageSha256: String? = null
     ) : ActiveDataSource
 }
+
+class BaselineNotSyncedException(
+    message: String = "Chưa có bộ dữ liệu xe buýt trên máy"
+) : IllegalStateException(message)
 
 data class SemVer(
     val major: Int,
@@ -93,7 +99,7 @@ data class DataUpdatePersistedState(
 
 data class DataUpdateSummary(
     val version: String? = null,
-    val sourceLabel: String = "Bản nhúng sẵn",
+    val sourceLabel: String = "Chưa đồng bộ",
     val checking: Boolean = false,
     val errorMessage: String? = null,
     val datasetSummary: String? = null
@@ -129,11 +135,30 @@ fun formatActiveDataSourceLabel(
     source: ActiveDataSource,
     zoneId: ZoneId = ZoneId.systemDefault()
 ): String = when (source) {
-    ActiveDataSource.Embedded -> "Bản nhúng sẵn"
+    ActiveDataSource.NotSynced -> "Chưa đồng bộ dữ liệu"
     is ActiveDataSource.Remote -> {
         val date = Instant.ofEpochMilli(source.appliedAtEpochMillis)
             .atZone(zoneId)
             .toLocalDate()
-        "Cập nhật từ xa (${REMOTE_DATE_FORMATTER.format(date)})"
+        "Đã đồng bộ (${REMOTE_DATE_FORMATTER.format(date)})"
     }
+}
+
+fun normalizeServerBaseUrl(
+    raw: String,
+    allowCleartext: Boolean = true
+): String? {
+    val trimmed = raw.trim().trimEnd('/')
+    if (trimmed.isEmpty()) return null
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+    val schemeAllowed = when (scheme) {
+        "https" -> true
+        "http" -> allowCleartext
+        else -> false
+    }
+    if (!schemeAllowed) return null
+    if (uri.host.isNullOrBlank()) return null
+    if (!uri.rawQuery.isNullOrEmpty() || !uri.rawFragment.isNullOrEmpty()) return null
+    return trimmed
 }

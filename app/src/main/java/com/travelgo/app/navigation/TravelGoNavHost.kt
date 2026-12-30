@@ -70,6 +70,7 @@ fun TravelGoNavHost(
     val routesModel: RoutesViewModel = hiltViewModel(sharedOwner)
     val dataVersionModel: DataVersionViewModel = hiltViewModel(sharedOwner)
     val dataVersionState by dataVersionModel.state.collectAsState()
+    val serverEndpointState by dataVersionModel.serverEndpointState.collectAsState()
     val favoritesModel: FavoritesViewModel = hiltViewModel(sharedOwner)
     val favoritesState by favoritesModel.state.collectAsState()
     val placeSearchModel: PlaceSearchViewModel = hiltViewModel(sharedOwner)
@@ -263,7 +264,10 @@ fun TravelGoNavHost(
                     onBack = { navController.popBackStack() },
                     onCheckForUpdates = dataVersionModel::checkForUpdates,
                     onCancelUpdateCheck = dataVersionModel::cancelUpdateCheck,
-                    onDismissUpdateFeedback = dataVersionModel::dismissUpdateFeedback
+                    onDismissUpdateFeedback = dataVersionModel::dismissUpdateFeedback,
+                    serverEndpointState = serverEndpointState,
+                    onSaveServerUrl = dataVersionModel::updateServerUrl,
+                    onResetServerUrl = dataVersionModel::resetServerUrl
                 )
             }
 

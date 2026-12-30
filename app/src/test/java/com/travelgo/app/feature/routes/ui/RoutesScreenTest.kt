@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
@@ -57,7 +58,7 @@ abstract class RoutesChecks {
     @get:Rule val compose = createComposeRule()
 
     @Test fun filtersActualBaselineByCategorySearchClearsAndSelectsRoute() {
-        val dataRepo = AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }
+        val dataRepo = AssetDataRepository(::readTestBaselineResource)
         val favRepo = FakeFavoriteRoutesRepository()
         val viewModel = RoutesViewModel(
             repository = dataRepo,

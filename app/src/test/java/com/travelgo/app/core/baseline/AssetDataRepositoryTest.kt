@@ -1,5 +1,6 @@
 package com.travelgo.app.core.baseline
 
+import com.travelgo.app.acceptance.readTestBaselineResource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -7,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 class AssetDataRepositoryTest {
@@ -22,7 +22,7 @@ class AssetDataRepositoryTest {
         }
     }
 
-    private fun read(name: String) = File("src/main/assets/baseline", name).readBytes()
+    private fun read(name: String) = readTestBaselineResource(name)
 
     @Test
     fun loadsRealAssetsOnceForConcurrentCallers() = runBlocking {

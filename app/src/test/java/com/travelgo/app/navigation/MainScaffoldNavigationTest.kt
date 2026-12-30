@@ -212,9 +212,9 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNode(navTab("Cài đặt")).performClick()
         composeRule.onNodeWithTag("settings-data-version").performClick()
         composeRule.waitUntil(timeoutMillis = 15_000) {
-            composeRule.onAllNodesWithText("Bản nhúng sẵn").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Chưa đồng bộ dữ liệu").fetchSemanticsNodes().isNotEmpty()
         }
-        for (label in listOf("Bản nhúng sẵn", "118", "4.279")) {
+        for (label in listOf("Chưa đồng bộ dữ liệu", "118", "4.279")) {
             composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }

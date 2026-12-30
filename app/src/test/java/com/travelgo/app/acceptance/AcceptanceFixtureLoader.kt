@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.File
 import kotlin.math.roundToInt
 
 @Serializable
@@ -127,10 +126,15 @@ internal fun loadAcceptanceFixture(): AcceptanceFixture {
     return Json.decodeFromString(AcceptanceFixture.serializer(), rawJson)
 }
 
+internal fun readTestBaselineResource(name: String): ByteArray {
+    val stream = AcceptanceFixture::class.java.classLoader
+        ?.getResourceAsStream("baseline/$name")
+        ?: error("Missing test resource baseline/$name on classpath")
+    return stream.use { it.readBytes() }
+}
+
 internal suspend fun loadRealBaseline(): BaselineData {
-    val repo = AssetDataRepository { name ->
-        File("src/main/assets/baseline", name).readBytes()
-    }
+    val repo = AssetDataRepository(::readTestBaselineResource)
     return repo.loadBaseline()
 }
 

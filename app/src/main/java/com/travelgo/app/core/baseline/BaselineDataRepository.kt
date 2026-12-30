@@ -6,6 +6,7 @@ import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.DataUpdateStateStore
 import com.travelgo.app.core.model.ActiveDataSource
 import com.travelgo.app.core.model.BaselineData
+import com.travelgo.app.core.model.BaselineNotSyncedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,9 +40,9 @@ class BaselineStorageLayout(val rootDir: File) {
 }
 
 class BaselineDataRepository(
-    private val embeddedLoader: () -> BaselineData,
     val storageLayout: BaselineStorageLayout,
     private val stateStore: DataUpdateStateStore,
+    private val fallbackLoader: (() -> BaselineData)? = null,
     private val logger: (String, Throwable?) -> Unit = { message, error ->
         Log.w(TAG, message, error)
     }
@@ -50,35 +51,70 @@ class BaselineDataRepository(
         context: Context,
         stateStore: DataUpdateStateStore
     ) : this(
-        embeddedLoader = {
-            BaselineDataParser.parse { name ->
-                context.applicationContext.assets.open("baseline/$name").use { it.readBytes() }
-            }
-        },
         storageLayout = BaselineStorageLayout(
             File(context.applicationContext.filesDir, "baseline_updates")
         ),
-        stateStore = stateStore
+        stateStore = stateStore,
+        fallbackLoader = null
     )
 
     private val mutex = Mutex()
     private var cached: BaselineData? = null
-    private var cachedSource: ActiveDataSource = ActiveDataSource.Embedded
+    private var cachedSource: ActiveDataSource = ActiveDataSource.NotSynced
 
     fun loadFrom(dir: File): BaselineData = BaselineDataParser.loadFromDirectory(dir)
 
-    override suspend fun loadBaseline(): BaselineData = mutex.withLock {
-        cached ?: withContext(Dispatchers.IO) {
-            resolveActiveBaseline().also { (data, source) ->
-                cached = data
-                cachedSource = source
-            }.first
+    override suspend fun hasLocalRelease(): Boolean = mutex.withLock {
+        if (cached != null) return@withLock true
+        withContext(Dispatchers.IO) {
+            val resolved = resolveRemoteBaseline()
+            if (resolved != null) {
+                cached = resolved.first
+                cachedSource = resolved.second
+                true
+            } else {
+                fallbackLoader != null
+            }
         }
     }
 
-    override suspend fun activeSource(): ActiveDataSource {
-        loadBaseline()
-        return mutex.withLock { cachedSource }
+    override suspend fun loadBaseline(): BaselineData = mutex.withLock {
+        cached ?: withContext(Dispatchers.IO) {
+            val resolved = resolveRemoteBaseline()
+            if (resolved != null) {
+                cached = resolved.first
+                cachedSource = resolved.second
+                resolved.first
+            } else if (fallbackLoader != null) {
+                val data = fallbackLoader.invoke()
+                cached = data
+                cachedSource = ActiveDataSource.NotSynced
+                data
+            } else {
+                cachedSource = ActiveDataSource.NotSynced
+                throw BaselineNotSyncedException()
+            }
+        }
+    }
+
+    override suspend fun activeSource(): ActiveDataSource = mutex.withLock {
+        if (cached != null) return@withLock cachedSource
+        withContext(Dispatchers.IO) {
+            val resolved = resolveRemoteBaseline()
+            if (resolved != null) {
+                cached = resolved.first
+                cachedSource = resolved.second
+                resolved.second
+            } else if (fallbackLoader != null) {
+                val data = fallbackLoader.invoke()
+                cached = data
+                cachedSource = ActiveDataSource.NotSynced
+                ActiveDataSource.NotSynced
+            } else {
+                cachedSource = ActiveDataSource.NotSynced
+                ActiveDataSource.NotSynced
+            }
+        }
     }
 
     suspend fun activateRemote(
@@ -115,7 +151,7 @@ class BaselineDataRepository(
         }
     }
 
-    private suspend fun resolveActiveBaseline(): Pair<BaselineData, ActiveDataSource> {
+    private suspend fun resolveRemoteBaseline(): Pair<BaselineData, ActiveDataSource.Remote>? {
         storageLayout.cleanupOrphanedPendingIfIdle()
         val persisted = stateStore.read()
         val activeVersion = persisted.activeVersion
@@ -136,15 +172,15 @@ class BaselineDataRepository(
                     )
                     return data to source
                 } catch (error: Exception) {
-                    logger("Không đọc được bản cập nhật từ xa $activeVersion, quay về bản nhúng sẵn", error)
+                    logger("Không đọc được bộ dữ liệu đã đồng bộ $activeVersion, cần đồng bộ lại", error)
                     stateStore.clearActiveRemote()
                 }
             } else {
-                logger("Thiếu thư mục bản cập nhật $activeDirName, quay về bản nhúng sẵn", null)
+                logger("Thiếu thư mục bộ dữ liệu $activeDirName, cần đồng bộ lại", null)
                 stateStore.clearActiveRemote()
             }
         }
-        return embeddedLoader() to ActiveDataSource.Embedded
+        return null
     }
 
     private fun cleanupInactiveReleases(keepDirName: String) {

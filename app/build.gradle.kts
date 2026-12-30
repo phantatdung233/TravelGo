@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,9 +8,27 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
-val googleServicesFile = layout.projectDirectory.file("google-services.json").asFile
-if (googleServicesFile.isFile && googleServicesFile.readText().contains("\"project_info\"")) {
-    apply(plugin = "com.google.gms.google-services")
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val configuredApiBaseUrl: String? = providers
+    .gradleProperty("TRAVELGO_API_BASE_URL")
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: localProps.getProperty("api.base.url")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+fun String.toBuildConfigStringLiteral(): String {
+    val normalized = trim().trimEnd('/')
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+    return "\"$normalized\""
 }
 
 android {
@@ -28,7 +48,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            val debugApiBaseUrl = configuredApiBaseUrl ?: "http://10.0.2.2:3001"
+            buildConfigField("String", "API_BASE_URL", debugApiBaseUrl.toBuildConfigStringLiteral())
+        }
         release {
+            val releaseApiBaseUrl = configuredApiBaseUrl ?: "https://api.travelgo.app"
+            buildConfigField("String", "API_BASE_URL", releaseApiBaseUrl.toBuildConfigStringLiteral())
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -42,6 +68,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests {
@@ -354,10 +381,6 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
-
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.storage)
-    implementation(libs.firebase.firestore)
 
     implementation(libs.osmdroid.android)
 
