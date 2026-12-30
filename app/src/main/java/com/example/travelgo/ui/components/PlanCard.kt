@@ -23,11 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.travelgo.domain.FormattedPlanFare
 import com.example.travelgo.domain.Plan
 import com.example.travelgo.domain.formatPlanDistance
 import com.example.travelgo.domain.formatPlanDurationCompact
@@ -118,9 +116,7 @@ fun PlanCard(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (formattedFare is FormattedPlanFare.Normal) {
-                        FarePill(text = formattedFare.text)
-                    }
+                    FarePill(text = formattedFare)
                     Text(
                         text = formatPlanDurationCompact(plan.totalSeconds),
                         style = MaterialTheme.typography.titleMedium,
@@ -178,58 +174,6 @@ fun PlanCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-
-            if (formattedFare !is FormattedPlanFare.Normal) {
-                PlanFareText(
-                    fare = formattedFare,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun PlanFareText(
-    fare: FormattedPlanFare,
-    contentColor: Color,
-    mutedColor: Color,
-    modifier: Modifier = Modifier
-) {
-    when (fare) {
-        is FormattedPlanFare.Normal -> {
-            Text(
-                text = "Giá vé ${fare.text}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor,
-                modifier = modifier
-            )
-        }
-        is FormattedPlanFare.Missing -> {
-            Text(
-                text = fare.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = mutedColor,
-                modifier = modifier
-            )
-        }
-        is FormattedPlanFare.Conflict -> {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = MaterialTheme.shapes.medium,
-                modifier = modifier
-            ) {
-                Text(
-                    text = fare.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(
-                        horizontal = Spacing.xs,
-                        vertical = Spacing.xxs
-                    )
-                )
             }
         }
     }

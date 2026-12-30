@@ -563,7 +563,6 @@ fun TravelGoNavHost(
                     state = state,
                     onBack = { navController.popBackStack() },
                     onSelect = model::select,
-                    onIllustrations = model::showIllustrations,
                     onStation = { id -> navController.navigate("station/$id") },
                     onRetry = model::load,
                     onToggleSaved = model::toggleSaved,

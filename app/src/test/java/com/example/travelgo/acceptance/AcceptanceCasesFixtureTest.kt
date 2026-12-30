@@ -5,7 +5,6 @@ import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
 import kotlinx.coroutines.runBlocking
@@ -77,11 +76,6 @@ class AcceptanceCasesFixtureTest {
                     val route = routesById[leg.routeId]
                     assertNotNull("${case.id}: missing routeId=${leg.routeId}", route)
                     assertEquals("${case.id}: routeNo mismatch", route!!.routeNo, leg.routeNo)
-                    assertEquals(
-                        "${case.id}: route ${leg.routeId} must be REGULAR",
-                        RouteGroup.REGULAR,
-                        route.group
-                    )
 
                     val direction = directionsById[leg.directionId]
                     assertNotNull("${case.id}: missing directionId=${leg.directionId}", direction)
@@ -493,15 +487,8 @@ class AcceptanceCasesFixtureTest {
             stopsById = baseline.stops.associateBy { it.id }
             routesById = baseline.routes.associateBy { it.id }
             directionsById = baseline.directions.associateBy { it.id }
-            val regularRouteIds = baseline.routes
-                .asSequence()
-                .filter { it.group == RouteGroup.REGULAR }
-                .map { it.id }
-                .toSet()
-            regularDirections = baseline.directions.filter { it.routeId in regularRouteIds }
-            val regularStopIds = regularDirections
-                .flatMapTo(mutableSetOf()) { dir -> dir.visits.map { it.stopId } }
-            regularStops = regularStopIds.mapNotNull { stopsById[it] }
+            regularDirections = baseline.directions
+            regularStops = baseline.stops
 
             val maxWalk = fixture.walkModel.maxTransferWalkMeters.toDouble()
             val factor = fixture.walkModel.distanceFactor

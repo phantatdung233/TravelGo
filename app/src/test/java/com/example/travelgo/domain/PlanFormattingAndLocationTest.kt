@@ -1,6 +1,5 @@
 package com.example.travelgo.domain
 
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,44 +29,12 @@ class PlanFormattingAndLocationTest {
     }
 
     @Test
-    fun formatPlanFareHandlesNormalMissingAndConflictBranches() {
-        val singleNormal = summarizeFares(listOf(FareStatus.Normal(7000)))
-        assertEquals(
-            FormattedPlanFare.Normal("7.000đ"),
-            formatPlanFare(singleNormal)
-        )
+    fun formatPlanFareSumsSingleAndMultiLegFares() {
+        val single = summarizeFares(listOf(7000))
+        assertEquals("7.000đ", formatPlanFare(single))
 
-        val twoNormal = summarizeFares(listOf(FareStatus.Normal(7000), FareStatus.Normal(7000)))
-        assertEquals(
-            FormattedPlanFare.Normal("14.000đ"),
-            formatPlanFare(twoNormal)
-        )
-
-        val allMissing = summarizeFares(listOf(FareStatus.FareMissing))
-        assertEquals(
-            FormattedPlanFare.Missing("Chưa có dữ liệu giá vé"),
-            formatPlanFare(allMissing)
-        )
-
-        val mixedMissing = summarizeFares(listOf(FareStatus.Normal(7000), FareStatus.FareMissing))
-        assertEquals(
-            FormattedPlanFare.Missing("7.000đ + Chưa có dữ liệu giá vé"),
-            formatPlanFare(mixedMissing)
-        )
-
-        val singleConflict = summarizeFares(listOf(FareStatus.FareConflict(330000, "330000 VND")))
-        assertEquals(
-            FormattedPlanFare.Conflict("330000 VND · Dữ liệu giá vé chưa thống nhất"),
-            formatPlanFare(singleConflict)
-        )
-
-        val mixedConflict = summarizeFares(
-            listOf(FareStatus.Normal(7000), FareStatus.FareConflict(330000, "330000 VND"))
-        )
-        assertEquals(
-            FormattedPlanFare.Conflict("7.000đ + 330000 VND · Dữ liệu giá vé chưa thống nhất"),
-            formatPlanFare(mixedConflict)
-        )
+        val twoLegs = summarizeFares(listOf(7000, 7000))
+        assertEquals("14.000đ", formatPlanFare(twoLegs))
     }
 
     @Test
@@ -75,17 +42,17 @@ class PlanFormattingAndLocationTest {
         val plan = Plan(
             legs = listOf(
                 Leg.Walk(LatLng(10.77, 106.69), LatLng(10.771, 106.691), emptyList(), 120.0, 90),
-                Leg.Ride(1, "1-0", 10, 20, 4, emptyList(), estimated = false),
+                Leg.Ride(1, "1-0", 10, 20, 4, emptyList(), fareVnd = 7000),
                 Leg.Walk(LatLng(10.78, 106.70), LatLng(10.781, 106.701), emptyList(), 80.0, 60),
-                Leg.Ride(999, "999-0", 21, 30, 3, emptyList(), estimated = false)
+                Leg.Ride(999, "999-0", 21, 30, 3, emptyList(), fareVnd = 7000)
             ),
             totalSeconds = 900,
             transferCount = 1,
             walkMeters = 200.0,
-            fare = summarizeFares(listOf(FareStatus.Normal(7000), FareStatus.Normal(7000)))
+            fare = summarizeFares(listOf(7000, 7000))
         )
 
-        assertEquals(listOf("08", "#999"), plan.routeNumbers(mapOf(1 to "08")))
+        assertEquals(listOf("01", "#999"), plan.routeNumbers(mapOf(1 to "01")))
     }
 
     @Test

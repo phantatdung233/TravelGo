@@ -71,7 +71,6 @@ import com.example.travelgo.domain.SearchIndex
 import com.example.travelgo.domain.StationRoute
 import com.example.travelgo.domain.formatFareCompact
 import com.example.travelgo.domain.formatHeadwayPerTrip
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.nearbyStops
@@ -444,7 +443,6 @@ fun StationMap(
                                     leadingContent = {
                                         RouteBadgePill(
                                             label = "Tuyến ${route.routeNo}",
-                                            useTertiary = route.special,
                                             showBusIcon = false
                                         )
                                     },
@@ -740,10 +738,7 @@ private fun FocusedStopSheetContent(
                                     label = "Tuyến ${route.routeNo}",
                                     useTertiary = idx % 2 == 1
                                 )
-                                FarePill(
-                                    text = formatFareCompact(route.fare),
-                                    isConflict = route.fare is FareStatus.FareConflict
-                                )
+                                FarePill(text = formatFareCompact(route.fareVnd))
                             }
                             Text(
                                 text = formatHeadwayPerTrip(route.headway),

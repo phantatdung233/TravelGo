@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.example.travelgo.domain.FareTierSummary
 import com.example.travelgo.domain.formatFare
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.StitchCard
 import com.example.travelgo.ui.components.StitchEmptyCard
@@ -106,26 +105,20 @@ fun FareGuideScreen(
                             StitchCard(modifier = Modifier.fillMaxWidth()) {
                                 FareTierRow(
                                     title = "Tuyến có trợ giá",
-                                    subtitle = "${summary.subsidized.routeCount} tuyến phổ thông · tham gia tìm đường",
+                                    subtitle = "${summary.subsidized.routeCount} tuyến phổ thông",
                                     tier = summary.subsidized
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 FareTierRow(
                                     title = "Tuyến không trợ giá",
-                                    subtitle = "${summary.nonSubsidizedRegular.routeCount} tuyến phổ thông · sân bay / liên tỉnh",
-                                    tier = summary.nonSubsidizedRegular
+                                    subtitle = "${summary.nonSubsidized.routeCount} tuyến phổ thông · sân bay / liên tỉnh",
+                                    tier = summary.nonSubsidized
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 FareTierRow(
                                     title = "VinBus",
                                     subtitle = "${summary.vinBus.routeCount} tuyến xe buýt điện",
                                     tier = summary.vinBus
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                FareTierRow(
-                                    title = "Tuyến đặc biệt",
-                                    subtitle = "${summary.special.routeCount} tuyến (buýt sông, phà, du lịch) · chỉ tra cứu",
-                                    tier = summary.special
                                 )
                             }
                         }
@@ -186,11 +179,6 @@ fun FareGuideScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Thời gian chờ mặc định khi thiếu giãn cách: ${config.defaultWaitMinutes} phút.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
                                         text = "Khoảng cách đi bộ tối đa từ điểm đi/đến tới trạm lên xuống: ${config.maxEndWalkMeters} m (tính theo đường đi bộ thực tế).",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -212,9 +200,9 @@ private fun FareTierRow(
     tier: FareTierSummary
 ) {
     val rangeText = when {
-        tier.minFareVnd == null || tier.maxFareVnd == null -> "Chưa rõ giá"
-        tier.minFareVnd == tier.maxFareVnd -> formatFare(FareStatus.Normal(tier.minFareVnd))
-        else -> "${formatFare(FareStatus.Normal(tier.minFareVnd))} – ${formatFare(FareStatus.Normal(tier.maxFareVnd))}"
+        tier.minFareVnd == null || tier.maxFareVnd == null -> "Chưa có tuyến"
+        tier.minFareVnd == tier.maxFareVnd -> formatFare(tier.minFareVnd)
+        else -> "${formatFare(tier.minFareVnd)} – ${formatFare(tier.maxFareVnd)}"
     }
     Row(
         modifier = Modifier

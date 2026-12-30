@@ -150,11 +150,10 @@ abstract class StitchSettingsAndHistoryChecks {
         assertTrue(retried)
 
         val summary = FareGuideSummary(
-            totalRoutes = 129,
+            totalRoutes = 118,
             subsidized = FareTierSummary(95, 5000, 7000),
-            nonSubsidizedRegular = FareTierSummary(25, 10000, 40000),
-            vinBus = FareTierSummary(5, 7000, 7000),
-            special = FareTierSummary(9, 15000, 330000)
+            nonSubsidized = FareTierSummary(23, 10000, 40000),
+            vinBus = FareTierSummary(1, 7000, 7000)
         )
         compose.runOnIdle { state = FareGuideUiState.Success(summary) }
         compose.onNodeWithText("Tuyến có trợ giá").assertIsDisplayed()

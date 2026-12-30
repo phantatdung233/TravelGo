@@ -4,13 +4,11 @@ import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
@@ -194,7 +192,7 @@ class UnifiedSearchTest {
     }
 
     @Test
-    fun syntheticDataMatchesWordPrefixAndMarksSpecialRoutes() {
+    fun syntheticDataMatchesWordPrefix() {
         val stopA = Stop(1, "Bến Thành", "Quận 1", LatLng(10.77, 106.69), "ben thanh quan 1")
         val stopB = Stop(2, "Chợ Lớn", "Quận 5", LatLng(10.75, 106.65), "cho lon quan 5")
         val dir = RouteDirection(
@@ -203,20 +201,19 @@ class UnifiedSearchTest {
             direction = 0,
             name = "Bến Thành → Chợ Lớn",
             visits = listOf(
-                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(2, 2, ShapeSegment(emptyList(), 0.0), false, null)
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(2, 2, ShapeSegment(listOf(stopA.location, stopB.location), 4000.0))
             )
         )
         val route = Route(
             id = 1,
-            routeNo = "DL01",
-            name = "Tuyến du lịch Bến Thành",
-            type = "Du lịch",
-            group = RouteGroup.SPECIAL,
+            routeNo = "01",
+            name = "Bến Thành - Chợ Lớn",
+            type = "Phổ thông - Có trợ giá",
             operator = "Test",
-            fare = FareStatus.FareMissing,
-            headway = Headway.Minutes(10, 15),
-            operatingHours = OperatingHours.Minutes(300, 1200),
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
             totalTrip = "20",
             timetableIn = "",
@@ -233,7 +230,6 @@ class UnifiedSearchTest {
         val index = SearchIndex.from(data)
         val results = index.search("cho lon")
         assertEquals(listOf(1), results.routes.map { it.routeId })
-        assertTrue(results.routes.single().special)
         assertEquals(listOf(2), results.stops.map { it.stationId })
     }
 }

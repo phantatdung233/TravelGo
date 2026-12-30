@@ -43,22 +43,20 @@ abstract class RoutesChecks {
         compose.onNodeWithText("Không có tuyến phù hợp").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Xoá bộ lọc").performScrollTo().performClick()
 
-        // Lọc theo danh mục Đặc biệt & VinBus trên dữ liệu thật
-        compose.onNodeWithTag("routes-filter-special").performScrollTo().performClick()
-        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến DL01"))
-        compose.onNodeWithText("Tuyến DL01").assertIsDisplayed()
+        // Lọc theo danh mục Trợ giá & VinBus trên dữ liệu thật (không còn danh mục Đặc biệt)
+        compose.onNodeWithTag("routes-filter-special").assertDoesNotExist()
+        compose.onNodeWithTag("routes-filter-subsidized").performScrollTo().performClick()
+        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến 01"))
+        compose.onNodeWithText("Tuyến 01").assertIsDisplayed()
 
         compose.onNodeWithTag("routes-filter-vinbus").performScrollTo().performClick()
         compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến D4"))
         compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
 
         compose.onNodeWithTag("routes-filter-all").performScrollTo().performClick()
-        search.performTextReplacement("water   bus")
-        compose.onNodeWithText("Tuyến Water Bus 01").assertIsDisplayed()
-
-        search.performTextReplacement("D2")
-        compose.onNodeWithText("Tuyến D2").performClick()
+        search.performTextReplacement("D4")
+        compose.onNodeWithText("Tuyến D4").performClick()
         compose.waitUntil(30000) { compose.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Tuyến D2").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
     }
 }

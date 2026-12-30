@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.travelgo.domain.formatFareCompact
 import com.example.travelgo.domain.formatHeadwayPerTrip
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.RouteBadgePill
@@ -151,10 +150,7 @@ fun StationDetailScreen(
                                             label = "Tuyến ${route.routeNo}",
                                             useTertiary = idx % 2 == 1
                                         )
-                                        FarePill(
-                                            text = formatFareCompact(route.fare),
-                                            isConflict = route.fare is FareStatus.FareConflict
-                                        )
+                                        FarePill(text = formatFareCompact(route.fareVnd))
                                     }
                                     Text(
                                         text = formatHeadwayPerTrip(route.headway),

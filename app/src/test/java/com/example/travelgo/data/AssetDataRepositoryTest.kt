@@ -1,7 +1,6 @@
 package com.example.travelgo.data
 
 import com.example.travelgo.data.source.asset.AssetDataRepository
-import com.example.travelgo.domain.model.FareStatus
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -21,6 +20,7 @@ class AssetDataRepositoryTest {
             // JSON syntax errors must propagate to the ViewModel error state.
         }
     }
+
     private fun read(name: String) = File("src/main/assets/baseline", name).readBytes()
 
     @Test
@@ -31,32 +31,47 @@ class AssetDataRepositoryTest {
         val data = results.first()
         assertTrue(results.all { it === data })
         assertEquals(4, reads.get())
-        assertEquals(129, data.routes.size)
-        assertEquals(256, data.directions.size)
-        assertEquals(4343, data.stops.size)
-        assertEquals(124, data.routes.count { it.group == com.example.travelgo.domain.model.RouteGroup.REGULAR })
-        assertEquals(5, data.routes.count { it.group == com.example.travelgo.domain.model.RouteGroup.SPECIAL })
-        for ((id, fare) in mapOf(24 to 15000, 82 to 23000, 134 to 15000)) {
-            assertEquals(FareStatus.Normal(fare), data.routes.single { it.id == id }.fare)
-        }
-        val expectedSources = mapOf(
-            "R8:0" to Triple(535, 1, 56),
-            "R57:0" to Triple(43, 1, 13),
-            "R130:1" to Triple(3678, 0, 13)
-        )
-        for ((directionId, expected) in expectedSources) {
-            val visit = data.directions.single { it.id == directionId }.visits.single { it.synthesized }
-            assertEquals(expected.first, visit.stopId)
-            assertEquals(expected.second, visit.synthesizedFrom!!.direction)
-            assertEquals(expected.third, visit.synthesizedFrom.stationOrder)
-        }
-        assertEquals(10462, data.directions.sumOf { it.visits.size })
+        assertEquals(118, data.routes.size)
+        assertEquals(236, data.directions.size)
+        assertEquals(4279, data.stops.size)
+        assertEquals(9888, data.directions.sumOf { it.visits.size })
         assertEquals(1, data.stops.count { it.id == 35 })
-        assertEquals(3, data.directions.sumOf { row -> row.visits.count { it.synthesized } })
-        assertEquals(330000, (data.routes.single { it.id == 336 }.fare as FareStatus.FareConflict).amountVnd)
-        assertEquals(FareStatus.FareMissing, data.routes.single { it.routeNo == "DL02" }.fare)
-        for (routeNo in listOf("DL01", "DL02")) {
-            assertEquals(1, data.routes.single { it.routeNo == routeNo }.directionIds.size)
+
+        for ((id, fare) in mapOf(1 to 5000, 24 to 15000, 134 to 15000, 340 to 7000)) {
+            assertEquals(fare, data.routes.single { it.id == id }.fareVnd)
+        }
+
+        val droppedRoutes = setOf("DL01", "DL02", "Water Bus 01", "Tuyến Phà 01", "70-3", "08", "36", "90", "62-4", "62-5", "60-3")
+        assertTrue(data.routes.none { it.routeNo in droppedRoutes })
+        assertTrue(data.routes.all { it.directionIds.size == 2 && it.fareVnd > 0 })
+        assertTrue(data.routes.all { it.headway.minimum > 0 && it.headway.maximum >= it.headway.minimum })
+        assertTrue(data.routes.all { it.operatingHours.endMinutes > it.operatingHours.startMinutes })
+        assertTrue(data.directions.all { dir ->
+            dir.visits.size >= 2 &&
+                dir.visits.drop(1).all { it.segment.path.size >= 2 }
+        })
+        val referencedStopIds = data.directions.flatMapTo(mutableSetOf()) { dir -> dir.visits.map { it.stopId } }
+        assertEquals(data.stops.map { it.id }.toSet(), referencedStopIds)
+    }
+
+    @Test
+    fun rejectsIncompleteRoutePayloadStrictly() = runBlocking {
+        val manifest = """{"version":"1.0.0","releasedAt":"2026-12-30","sizeBytes":1,"files":{},"counts":{"routes":1,"directions":1,"stops":2,"stopVisits":2}}"""
+        val stops = """[{"id":1,"name":"A","address":"Q1","lat":10.77,"lng":106.7,"searchKey":"a"},{"id":2,"name":"B","address":"Q1","lat":10.78,"lng":106.7,"searchKey":"b"}]"""
+        val directions = """[{"id":"R1:0","routeId":1,"direction":0,"name":"A-B","stopIds":[1,2],"stationOrders":[0,1],"segments":[{"pathPoints":[]},{"pathPoints":[[10.77,106.7],[10.78,106.7]]}]}]"""
+        val routes = """[{"id":1,"routeNo":"01","name":"A - B","type":"Phổ thông - Có trợ giá","operator":"Test","fareVnd":6000,"headwayMinutes":[10,15],"operatingHours":{"startMinutes":300,"endMinutes":1200},"timeOfTrip":"30","totalTrip":"50","timetableIn":"","timetableOut":"","directionIds":["R1:0"]}]"""
+        val files = mapOf(
+            "manifest.json" to manifest.toByteArray(),
+            "stops.json" to stops.toByteArray(),
+            "directions.json" to directions.toByteArray(),
+            "routes.json" to routes.toByteArray()
+        )
+        val repository = AssetDataRepository { name -> files.getValue(name) }
+        try {
+            repository.loadBaseline()
+            fail("Expected single-direction route to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Strict completeness invariant enforced.
         }
     }
 
@@ -74,6 +89,6 @@ class AssetDataRepositoryTest {
             // A failed result must not enter the cache.
         }
         broken = false
-        assertEquals(129, repository.loadBaseline().routes.size)
+        assertEquals(118, repository.loadBaseline().routes.size)
     }
 }

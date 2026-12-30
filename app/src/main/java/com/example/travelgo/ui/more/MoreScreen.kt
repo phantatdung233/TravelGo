@@ -97,7 +97,7 @@ fun MoreScreen(
     onFareGuide: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    datasetSummary: String = "129 tuyến, 4.343 trạm",
+    datasetSummary: String = "118 tuyến, 4.279 trạm",
     datasetVersion: String = "v1.0.0"
 ) {
     var information by remember { mutableStateOf<String?>(null) }

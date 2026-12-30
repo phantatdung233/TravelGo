@@ -1,10 +1,10 @@
 # TravelGo
 
-Ứng dụng Android tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM, viết bằng Kotlin, Jetpack Compose Material 3 và bản đồ OpenStreetMap. Ứng dụng nhúng sẵn bộ dữ liệu nền 129 tuyến để dùng ngay khi ngoại tuyến, không yêu cầu đăng nhập.
+Ứng dụng Android tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM, viết bằng Kotlin, Jetpack Compose Material 3 và bản đồ OpenStreetMap. Ứng dụng nhúng sẵn bộ dữ liệu nền 118 tuyến xe buýt đầy đủ dữ liệu để dùng ngay khi ngoại tuyến, không yêu cầu đăng nhập.
 
 ## Tính năng chính
 
-- **Tra cứu tuyến & chi tiết lộ trình**: Lọc 129 tuyến theo nhóm (`Tất cả`, `Đã lưu`, `Trợ giá`, `VinBus`, `Đặc biệt`), tìm kiếm không dấu, xem bản đồ chiều đi/chiều về, giờ hoạt động, giá vé, giãn cách và danh sách trạm dừng.
+- **Tra cứu tuyến & chi tiết lộ trình**: Lọc 118 tuyến theo nhóm (`Tất cả`, `Đã lưu`, `Trợ giá`, `VinBus`), tìm kiếm không dấu, xem bản đồ chiều đi/chiều về, giờ hoạt động, giá vé, giãn cách và danh sách trạm dừng.
 - **Bản đồ & trạm gần**: Hiển thị các trạm quanh vị trí hiện tại trên nền OpenStreetMap, xem tuyến đi qua trạm, tìm trạm/tuyến/địa chỉ trực tiếp trên bản đồ và mở tìm đường nhanh.
 - **Tìm đường A→B**: Tính tối đa 3 phương án xe buýt (tối đa 1 lần chuyển tuyến) kết hợp đường đi bộ thực tế (cache cục bộ 30 ngày), hỗ trợ 3 chế độ sắp xếp `Ít chuyển`, `Nhanh nhất`, `Đi bộ ít` và vẽ chi tiết từng chặng lên bản đồ.
 - **Địa điểm & tuyến yêu thích**: Lưu cục bộ bằng Room; ghim `Nhà` và `Nơi làm` để tìm đường một chạm từ Trang chính.
@@ -47,7 +47,7 @@
 
 ## Dữ liệu nền & ghi công
 
-- Bộ dữ liệu nền cố định gồm **129 tuyến** (124 tuyến phổ thông, 5 tuyến đặc biệt), **256 chiều tuyến**, **4.343 trạm** và **10.462 lượt trạm** (bao gồm 3 lượt suy ra từ chiều ngược, xem [docs/data/gap-fills.md](./docs/data/gap-fills.md)).
+- Bộ dữ liệu nền cố định gồm **118 tuyến phổ thông** đầy đủ dữ liệu (đã lọc bỏ các tuyến đặc biệt hoặc thiếu dữ liệu ở bước chuẩn hoá), **236 chiều tuyến**, **4.279 trạm** và **9.888 lượt trạm** (xem [docs/data-report.md](./docs/data-report.md)).
 - Ứng dụng không theo dõi vị trí xe thời gian thực; mọi thời lượng chuyến đi đều là ước tính phục vụ học tập và nghiên cứu.
 - Thành viên thực hiện: Minh Đức ([@mduc204](https://github.com/mduc204)), LeeYooDak ([@didatium](https://github.com/didatium)), Phan Tất Dũng ([@phantatdung233](https://github.com/phantatdung233)).
 - Bản đồ và dữ liệu địa chỉ sử dụng nguồn từ OpenStreetMap (`© OpenStreetMap contributors`), tuân thủ [OSM Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) và [Nominatim Usage Policy](https://operations.osmfoundation.org/policies/nominatim/).

@@ -47,18 +47,16 @@ import com.example.travelgo.domain.Plan
 import com.example.travelgo.domain.PlanFare
 import com.example.travelgo.domain.PlanOverlay
 import com.example.travelgo.domain.PlanResult
-import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.RoutePlanner
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.ui.home.HomeScreen
 import com.example.travelgo.ui.home.HomeUiState
@@ -115,32 +113,30 @@ abstract class RouteSearchScreenChecks {
         stops = sampleStations(),
         directions = emptyList(),
         routes = listOf(
-            Route(1, "08", "Bến Thành - Thủ Đức", "Phổ thông", RouteGroup.REGULAR, "Test", FareStatus.Normal(7000), null, OperatingHours.Minutes(300, 1200), "", "", "", "", emptyList()),
-            Route(2, "19", "Bến Thành - ĐHQG", "Phổ thông", RouteGroup.REGULAR, "Test", FareStatus.Normal(7000), null, OperatingHours.Minutes(300, 1200), "", "", "", "", emptyList())
+            Route(1, "01", "Bến Thành - Chợ Lớn", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", "", "", "", emptyList()),
+            Route(2, "19", "Bến Thành - ĐHQG", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", "", "", "", emptyList())
         )
     )
 
     private fun samplePlans(): List<Plan> = listOf(
         Plan(
             legs = listOf(
-                Leg.Ride(1, "1-0", 10, 11, 5, emptyList(), estimated = true, fare = FareStatus.Normal(7000), distanceMeters = 14_200.0)
+                Leg.Ride(1, "1-0", 10, 11, 5, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), fareVnd = 7000, distanceMeters = 14_200.0)
             ),
             totalSeconds = 2400,
             transferCount = 0,
             walkMeters = 250.0,
-            fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000))),
-            estimated = true
+            fare = PlanFare(7000, listOf(7000))
         ),
         Plan(
             legs = listOf(
-                Leg.Ride(1, "1-0", 10, 11, 2, emptyList(), estimated = false, fare = FareStatus.FareMissing, distanceMeters = 8_000.0),
-                Leg.Ride(2, "2-0", 11, 10, 2, emptyList(), estimated = false, fare = FareStatus.FareMissing, distanceMeters = 7_100.0)
+                Leg.Ride(1, "1-0", 10, 11, 2, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), fareVnd = 7000, distanceMeters = 8_000.0),
+                Leg.Ride(2, "2-0", 11, 10, 2, listOf(LatLng(10.866, 106.803), LatLng(10.772, 106.698)), fareVnd = 7000, distanceMeters = 7_100.0)
             ),
             totalSeconds = 900,
             transferCount = 1,
             walkMeters = 120.0,
-            fare = PlanFare(null, hasConflict = false, hasMissing = true, legFares = listOf(FareStatus.FareMissing, FareStatus.FareMissing)),
-            estimated = true
+            fare = PlanFare(14000, listOf(7000, 7000))
         ),
         Plan(
             legs = listOf(
@@ -151,16 +147,14 @@ abstract class RouteSearchScreenChecks {
                     11,
                     4,
                     listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)),
-                    estimated = false,
-                    fare = FareStatus.FareConflict(330000, "330000 VND"),
+                    fareVnd = 15000,
                     distanceMeters = 12_500.0
                 )
             ),
             totalSeconds = 1800,
             transferCount = 0,
             walkMeters = 310.0,
-            fare = PlanFare(null, hasConflict = true, hasMissing = false, legFares = listOf(FareStatus.FareConflict(330000, "330000 VND"))),
-            estimated = false
+            fare = PlanFare(15000, listOf(15000))
         )
     )
 
@@ -385,7 +379,7 @@ abstract class RouteSearchScreenChecks {
         list.performScrollToNode(hasTestTag("plan-card-0"))
         compose.onNodeWithTag("plan-card-0").assertIsSelected()
         compose.onNodeWithText("30 phút").assertIsDisplayed()
-        compose.onNodeWithText("330000 VND · Dữ liệu giá vé chưa thống nhất").assertIsDisplayed()
+        compose.onNodeWithText("15.000đ").assertIsDisplayed()
 
         list.performScrollToNode(hasTestTag("plan-card-1"))
         compose.onNodeWithTag("plan-card-1").assertIsNotSelected()
@@ -395,7 +389,7 @@ abstract class RouteSearchScreenChecks {
 
         list.performScrollToNode(hasTestTag("plan-card-2"))
         compose.onNodeWithText("15 phút").assertIsDisplayed()
-        compose.onNodeWithText("Chưa có dữ liệu giá vé").assertIsDisplayed()
+        compose.onNodeWithText("14.000đ").assertIsDisplayed()
 
         // Chuyển sang Nhanh nhất không gọi lại planner
         list.performScrollToNode(hasTestTag("route-search-ranking"))
@@ -679,8 +673,7 @@ abstract class RouteSearchScreenChecks {
 
         compose.onNodeWithTag("plan-map-detail-screen").assertIsDisplayed()
         compose.onNodeWithTag("route-search-plan-map").assertIsDisplayed()
-        assertEquals(true, observedOverlays.last().hasIllustrativeSegments)
-        compose.onNodeWithTag("route-search-map-illustrative-caption").assertIsDisplayed()
+        assertTrue(observedOverlays.last().polylines.isNotEmpty())
         compose.onNodeWithText("Bắt đầu theo dõi").assertDoesNotExist()
 
         compose.onNodeWithContentDescription("Quay lại").performClick()

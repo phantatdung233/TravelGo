@@ -10,33 +10,18 @@ data class Stop(
     val searchKey: String
 )
 
-enum class RouteGroup { REGULAR, SPECIAL }
+data class Headway(val minimum: Int, val maximum: Int)
 
-sealed interface FareStatus {
-    data class Normal(val amountVnd: Int) : FareStatus
-    data class FareConflict(val amountVnd: Int, val rawText: String) : FareStatus
-    data object FareMissing : FareStatus
-}
-
-sealed interface Headway {
-    data class Minutes(val minimum: Int, val maximum: Int) : Headway
-    data class RawText(val rawText: String) : Headway
-}
-
-sealed interface OperatingHours {
-    data class Minutes(val startMinutes: Int, val endMinutes: Int) : OperatingHours
-    data class RawText(val rawText: String) : OperatingHours
-}
+data class OperatingHours(val startMinutes: Int, val endMinutes: Int)
 
 data class Route(
     val id: Int,
     val routeNo: String,
     val name: String,
     val type: String,
-    val group: RouteGroup,
     val operator: String,
-    val fare: FareStatus,
-    val headway: Headway?,
+    val fareVnd: Int,
+    val headway: Headway,
     val operatingHours: OperatingHours,
     val timeOfTrip: String,
     val totalTrip: String,
@@ -45,17 +30,13 @@ data class Route(
     val directionIds: List<String>
 )
 
-data class SynthesizedFrom(val direction: Int, val stationOrder: Int)
-
 /** Shape ending at this visit. The first visit has an empty path. */
 data class ShapeSegment(val path: List<LatLng>, val lengthMeters: Double)
 
 data class StopVisit(
     val stopId: Int,
     val stationOrder: Int,
-    val segment: ShapeSegment,
-    val synthesized: Boolean,
-    val synthesizedFrom: SynthesizedFrom?
+    val segment: ShapeSegment
 )
 
 data class RouteDirection(

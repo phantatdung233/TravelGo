@@ -20,8 +20,8 @@ import org.robolectric.annotation.Config
 class DataVersionViewModelTest {
     private val manifest = DatasetManifest("1.0.0", "2026-11-29", 0, emptyMap(),
         DatasetCounts(0, 0, 0, 0))
-    private val sampleRoute = Route(1, "01", "Test", "", RouteGroup.REGULAR, "", FareStatus.FareMissing,
-        null, OperatingHours.RawText(""), "", "", "", "", emptyList())
+    private val sampleRoute = Route(1, "01", "Test", "Phổ thông - Có trợ giá", "Test", 6000,
+        Headway(10, 15), OperatingHours(300, 1200), "30", "50", "", "", emptyList())
 
     @Test
     fun loadingThenEmpty() {

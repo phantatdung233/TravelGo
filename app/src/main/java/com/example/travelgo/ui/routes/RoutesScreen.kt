@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.RouteFilter
 import com.example.travelgo.domain.formatFareCompact
 import com.example.travelgo.domain.formatHours
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
@@ -57,7 +56,6 @@ private fun RouteFilter.label(): String = when (this) {
     RouteFilter.SAVED -> "Đã lưu"
     RouteFilter.SUBSIDIZED -> "Trợ giá"
     RouteFilter.VINBUS -> "VinBus"
-    RouteFilter.SPECIAL -> "Đặc biệt"
 }
 
 @Composable
@@ -256,7 +254,7 @@ private fun RouteListCard(
     onToggleSaved: () -> Unit
 ) {
     val hoursText = formatHours(route.operatingHours)
-    val isVinBus = route.number.startsWith("D", ignoreCase = true) && !route.special
+    val isVinBus = route.number.startsWith("D", ignoreCase = true)
     StitchCard(
         onClick = onClick,
         modifier = Modifier
@@ -281,15 +279,11 @@ private fun RouteListCard(
                 ) {
                     RouteBadgePill(
                         label = "Tuyến ${route.number}",
-                        useTertiaryContainer = route.special,
                         usePrimaryContainer = isVinBus,
-                        useTertiary = !route.special && !isVinBus && index % 3 == 1,
-                        useSecondary = !route.special && !isVinBus && index % 3 == 2
+                        useTertiary = !isVinBus && index % 3 == 1,
+                        useSecondary = !isVinBus && index % 3 == 2
                     )
-                    FarePill(
-                        text = formatFareCompact(route.fare),
-                        isConflict = route.fare is FareStatus.FareConflict
-                    )
+                    FarePill(text = formatFareCompact(route.fareVnd))
                 }
 
                 Row(
@@ -308,26 +302,12 @@ private fun RouteListCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (hoursText.isNotBlank()) {
-                                Text(
-                                    text = hoursText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                            if (route.special) {
-                                Text(
-                                    text = "· Đặc biệt",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                            }
-                        }
+                        Text(
+                            text = hoursText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

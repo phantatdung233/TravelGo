@@ -106,20 +106,20 @@ TravelGo là ứng dụng tra cứu và tìm đường xe buýt hằng ngày t�
 Giao diện bám theo ba nguyên tắc:
 1. Đọc nhanh ngoài đường: nền xanh nhạt dịu mắt (`#F4FCF1` sáng / `#0E150F` tối), thẻ trắng/nền nổi viền mảnh `1.dp` (`outlineVariant`), phần đầu màn hình bo tròn dưới `28.dp` mang màu thương hiệu `primary`, chữ nội dung tối thiểu `14sp`.
 2. Hệ màu thương hiệu xanh–hổ phách thống nhất Light/Dark kèm tuỳ chọn `Giao diện` (`Theo hệ thống` / `Sáng` / `Tối`) lưu cục bộ (`ADR-0005` cập nhật).
-3. Ngôn ngữ tiếng Việt súc tích, dễ quét theo `GLOSSARY.md` (dùng font **Be Vietnam Pro** nhúng offline, phân biệt rõ 3 trạng thái giá vé, 3 chế độ sắp xếp `Ít chuyển | Nhanh nhất | Đi bộ ít`, và tách bạch các nhánh không có lộ trình / lỗi dịch vụ đi bộ).
+3. Ngôn ngữ tiếng Việt súc tích, dễ quét theo `GLOSSARY.md` (dùng font **Be Vietnam Pro** nhúng offline, hiển thị nhất quán giá vé đã chuẩn hoá, 3 chế độ sắp xếp `Ít chuyển | Nhanh nhất | Đi bộ ít`, và tách bạch các nhánh không có lộ trình / lỗi dịch vụ đi bộ).
 
 ## Colors
 
 Bảng màu thương hiệu được khai báo duy nhất tại `com.example.travelgo.ui.theme.Color` (`ui/theme/Color.kt`) và cung cấp qua `TravelGoTheme`. Mọi file UI khác trong `ui/**` chỉ lấy màu qua `MaterialTheme.colorScheme.<role>`:
 
 - `primary` / `onPrimary`: Phần đầu màn hình bo góc (`StitchHeader` / `StitchSubHeader`), nút hành động chính (Primary CTA), viên thuốc tab đang chọn trên `NavigationBar`, bộ lọc đang chọn, nét liền của chặng xe buýt và chip tuyến chính.
-- `primaryContainer` / `onPrimaryContainer`: Biểu tượng nổi trên phần đầu màn hình và nhãn tuyến đặc biệt trên nền `primary`.
+- `primaryContainer` / `onPrimaryContainer`: Biểu tượng nổi trên phần đầu màn hình và chip tuyến VinBus.
 - `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, `Nhà`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Bản nhúng sẵn`, `Offline`) và chip `Tất cả tuyến (N)`.
 - `tertiary` / `tertiaryContainer`: Đường đi bộ thực tế (nét đứt), biểu tượng điểm đến / chặng đi bộ, chip tuyến xen kẽ, lối tắt `Tuyến xe`, `Nơi làm`, `Lịch sử tìm đường` và biểu tượng tuyến đã lưu.
 - `surface` / `surfaceContainerLowest` / `surfaceContainerLow` / `surfaceContainer` / `surfaceContainerHigh`: Nền màn hình gốc (`surface`), thẻ nội dung/ô tìm kiếm/bottom sheet/NavigationBar (`surfaceContainerLowest`), thẻ tuyến đi qua trên Bản đồ (`surfaceContainerLow`), thanh phân đoạn (`surfaceContainer`) và khung giữ chỗ khi đang tải (`surfaceContainerHigh`).
 - `onSurface` / `onSurfaceVariant`: Chữ chính (`onSurface`) và chữ phụ cho địa chỉ, khoảng cách, giờ hoạt động, ghi công (`onSurfaceVariant`).
-- `outline` / `outlineVariant`: Viền ô nhập liệu (`outline`), viền thẻ `1.dp`, đường phân cách và nét đứt của Đoạn minh hoạ (`outlineVariant`).
-- `error` / `errorContainer`: Banner `Chưa bật vị trí`, cảnh báo `Cập nhật thất bại`, giá vé chưa thống nhất và nút xác nhận xoá.
+- `outline` / `outlineVariant`: Viền ô nhập liệu (`outline`), viền thẻ `1.dp` và đường phân cách (`outlineVariant`).
+- `error` / `errorContainer`: Banner `Chưa bật vị trí`, cảnh báo `Cập nhật thất bại` và nút xác nhận xoá.
 
 ## Typography
 
@@ -129,7 +129,7 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.example.tra
 - `titleMedium` (`16sp / 24sp`, SemiBold): Tên tuyến, tên trạm, thời gian ước tính trên thẻ phương án, tiêu đề mục.
 - `bodyLarge` (`16sp / 24sp`, Regular): Dòng mô tả chính, nội dung ô nhập, tên điểm đi/đến.
 - `bodyMedium` (`14sp / 20sp`, Regular): Giờ hoạt động, khoảng cách, giãn cách, thông tin phụ.
-- `labelSmall` (`12sp / 16sp`, Medium): Nhãn chip tuyến, giá vé trên `FarePill`, giãn cách ngắn, `* Bổ sung từ chiều ngược`, chú thích `Đoạn minh hoạ`, ghi công `© OpenStreetMap contributors`.
+- `labelSmall` (`12sp / 16sp`, Medium): Nhãn chip tuyến, giá vé trên `FarePill`, giãn cách ngắn, ghi công `© OpenStreetMap contributors`.
 
 ## Layout
 

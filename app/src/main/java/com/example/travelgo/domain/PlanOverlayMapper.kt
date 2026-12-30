@@ -6,8 +6,7 @@ import com.example.travelgo.domain.model.Stop
 
 enum class OverlayLineKind {
     WALK,
-    BUS_SOLID,
-    BUS_ILLUSTRATIVE
+    BUS_SOLID
 }
 
 data class OverlayPolyline(
@@ -33,24 +32,16 @@ data class PlanOverlay(
     val polylines: List<OverlayPolyline> = emptyList(),
     val markers: List<OverlayMarker> = emptyList(),
     val cameraBounds: CameraBounds? = null,
-    val cameraPoints: List<LatLng> = emptyList(),
-    val hasIllustrativeSegments: Boolean = false
+    val cameraPoints: List<LatLng> = emptyList()
 ) {
     val isEmpty: Boolean get() = polylines.isEmpty() && markers.isEmpty()
 }
-
-internal data class ResolvedRideSegments(
-    val polylines: List<OverlayPolyline>,
-    val hasIllustrativeSegments: Boolean,
-    val boardSynthesized: Boolean = false,
-    val alightSynthesized: Boolean = false
-)
 
 internal fun resolveRideSegments(
     leg: Leg.Ride,
     stopsById: Map<Int, Stop>,
     directionsById: Map<String, RouteDirection>
-): ResolvedRideSegments {
+): List<OverlayPolyline> {
     val direction = directionsById[leg.directionId]
     if (direction != null) {
         val visits = direction.visits
@@ -69,74 +60,38 @@ internal fun resolveRideSegments(
         }
 
         if (boardIdx >= 0 && alightIdx > boardIdx) {
-            val polylines = mutableListOf<OverlayPolyline>()
-            val openSolid = mutableListOf<LatLng>()
-            var hasIllustrative = false
-
-            fun flushSolid() {
-                if (openSolid.size >= 2) {
-                    polylines += OverlayPolyline(openSolid.toList(), OverlayLineKind.BUS_SOLID)
-                }
-                openSolid.clear()
-            }
-
+            val solid = mutableListOf<LatLng>()
             for (i in (boardIdx + 1)..alightIdx) {
-                val prevVisit = visits[i - 1]
-                val curVisit = visits[i]
-                val hasShape = !prevVisit.synthesized &&
-                    !curVisit.synthesized &&
-                    curVisit.segment.path.size >= 2
-                if (hasShape) {
-                    for (pt in curVisit.segment.path) {
-                        if (openSolid.isEmpty() || openSolid.last() != pt) {
-                            openSolid += pt
-                        }
-                    }
-                } else {
-                    val prevStop = stopsById[prevVisit.stopId]
-                    val curStop = stopsById[curVisit.stopId]
-                    if (prevStop != null && curStop != null) {
-                        flushSolid()
-                        polylines += OverlayPolyline(
-                            points = listOf(prevStop.location, curStop.location),
-                            kind = OverlayLineKind.BUS_ILLUSTRATIVE
-                        )
-                        hasIllustrative = true
+                val path = visits[i].segment.path
+                val segPoints = if (path.size >= 2) path else listOfNotNull(
+                    stopsById[visits[i - 1].stopId]?.location,
+                    stopsById[visits[i].stopId]?.location
+                )
+                for (pt in segPoints) {
+                    if (solid.isEmpty() || solid.last() != pt) {
+                        solid += pt
                     }
                 }
             }
-            flushSolid()
-            return ResolvedRideSegments(
-                polylines = polylines,
-                hasIllustrativeSegments = hasIllustrative,
-                boardSynthesized = visits[boardIdx].synthesized,
-                alightSynthesized = visits[alightIdx].synthesized
-            )
+            if (solid.size >= 2) {
+                return listOf(OverlayPolyline(solid, OverlayLineKind.BUS_SOLID))
+            }
         }
     }
 
     if (leg.geometry.size >= 2) {
-        return ResolvedRideSegments(
-            polylines = listOf(OverlayPolyline(leg.geometry, OverlayLineKind.BUS_SOLID)),
-            hasIllustrativeSegments = false
-        )
+        return listOf(OverlayPolyline(leg.geometry, OverlayLineKind.BUS_SOLID))
     }
 
     val boardStop = stopsById[leg.boardStationId]
     val alightStop = stopsById[leg.alightStationId]
     if (boardStop != null && alightStop != null) {
-        return ResolvedRideSegments(
-            polylines = listOf(
-                OverlayPolyline(
-                    points = listOf(boardStop.location, alightStop.location),
-                    kind = OverlayLineKind.BUS_ILLUSTRATIVE
-                )
-            ),
-            hasIllustrativeSegments = true
+        return listOf(
+            OverlayPolyline(listOf(boardStop.location, alightStop.location), OverlayLineKind.BUS_SOLID)
         )
     }
 
-    return ResolvedRideSegments(polylines = emptyList(), hasIllustrativeSegments = false)
+    return emptyList()
 }
 
 object PlanOverlayMapper {
@@ -168,7 +123,6 @@ object PlanOverlayMapper {
         directionsById: Map<String, RouteDirection>
     ): PlanOverlay {
         val polylines = mutableListOf<OverlayPolyline>()
-        var hasIllustrative = false
 
         for (leg in plan.legs) {
             when (leg) {
@@ -178,9 +132,7 @@ object PlanOverlayMapper {
                     }
                 }
                 is Leg.Ride -> {
-                    val resolved = resolveRideSegments(leg, stopsById, directionsById)
-                    polylines += resolved.polylines
-                    if (resolved.hasIllustrativeSegments) hasIllustrative = true
+                    polylines += resolveRideSegments(leg, stopsById, directionsById)
                 }
             }
         }
@@ -220,8 +172,7 @@ object PlanOverlayMapper {
             polylines = polylines,
             markers = markers,
             cameraBounds = bounds,
-            cameraPoints = bounds.toCameraPoints(),
-            hasIllustrativeSegments = hasIllustrative
+            cameraPoints = bounds.toCameraPoints()
         )
     }
 

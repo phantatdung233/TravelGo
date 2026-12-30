@@ -15,7 +15,6 @@ import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.OTHER_GROUP
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.groupFavoritePlaces
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.ui.theme.TravelGoTheme
 import org.junit.Assert.assertEquals
@@ -117,7 +116,7 @@ abstract class FavoritesScreenChecks {
             FavoritePlace(4, "Điểm lẻ", null, null, 10.77333, 106.69333, 5)
         )
         val savedRoutes = listOf(
-            SavedRouteSummary(19, "19", "Bến Thành - ĐH Quốc Gia", FareStatus.Normal(7000), OperatingHours.Minutes(300, 1260), false)
+            SavedRouteSummary(19, "19", "Bến Thành - ĐH Quốc Gia", 7000, OperatingHours(300, 1260))
         )
         val state = FavoritesScreenState(
             status = FavoritesUiState.Success(

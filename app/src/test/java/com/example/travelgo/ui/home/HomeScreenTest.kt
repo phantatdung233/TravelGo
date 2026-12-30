@@ -209,7 +209,7 @@ abstract class HomeScreenChecks {
 
     @Test fun groupedResultsNavigateAndOpenFavoriteRoleSheet() {
         val routes = listOf(
-            SearchResult.RouteResult(1, "01", "Bến Thành - Chợ Lớn", "Bến Thành → Chợ Lớn", false)
+            SearchResult.RouteResult(1, "01", "Bến Thành - Chợ Lớn", "Bến Thành → Chợ Lớn")
         )
         val stops = listOf(
             SearchResult.StopResult(10, "Chợ Bến Thành", "Quận 1")
@@ -278,7 +278,7 @@ abstract class HomeScreenChecks {
 
     @Test fun hidesEmptyGroupHeadersWhenOnlyRoutesMatch() {
         val routes = listOf(
-            SearchResult.RouteResult(81, "60-1", "BX Miền Tây - BX Biên Hòa", "", false)
+            SearchResult.RouteResult(81, "60-1", "BX Miền Tây - BX Biên Hòa", "")
         )
         compose.setContent {
             TravelGoTheme {

@@ -4,20 +4,16 @@ import com.example.travelgo.data.source.asset.AssetDataRepository
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -49,7 +45,7 @@ class JourneyPlannerTest {
         // Tổng = 80 + 450 + 300 + 96 = 926 s.
         val data = baseline(
             stops = listOf(stopA, stopB, stopC),
-            routes = listOf(route(1, "01", headway = Headway.Minutes(10, 20), fare = FareStatus.Normal(6000))),
+            routes = listOf(route(1, "01", headway = Headway(10, 20), fareVnd = 6000)),
             directions = listOf(
                 direction(
                     id = "R1:0",
@@ -76,10 +72,8 @@ class JourneyPlannerTest {
         assertEquals(0, plan.transferCount)
         assertEquals(926, plan.totalSeconds)
         assertEquals(220.0, plan.walkMeters, 1e-6)
-        assertFalse(plan.estimated)
         assertEquals(6000, plan.fare.totalAmountVnd)
-        assertFalse(plan.fare.hasConflict)
-        assertFalse(plan.fare.hasMissing)
+        assertEquals(listOf(6000), plan.fare.legFaresVnd)
 
         assertEquals(3, plan.legs.size)
         val ride = plan.legs[1] as Leg.Ride
@@ -114,8 +108,8 @@ class JourneyPlannerTest {
         val data = baseline(
             stops = listOf(stopA, stopX, stopB),
             routes = listOf(
-                route(1, "01", headway = Headway.Minutes(6, 10), fare = FareStatus.Normal(5000)),
-                route(2, "02", headway = Headway.Minutes(12, 12), fare = FareStatus.Normal(7000))
+                route(1, "01", headway = Headway(6, 10), fareVnd = 5000),
+                route(2, "02", headway = Headway(12, 12), fareVnd = 7000)
             ),
             directions = listOf(
                 direction("R1:0", 1, listOf(visit(1, 1), visit(2, 2, lengthMeters = 500.0, path = listOf(stopA.location, stopX.location)))),
@@ -136,7 +130,7 @@ class JourneyPlannerTest {
         assertEquals(860, plan.totalSeconds)
         assertEquals(135.0, plan.walkMeters, 1e-6)
         assertEquals(12000, plan.fare.totalAmountVnd)
-        assertEquals(listOf(FareStatus.Normal(5000), FareStatus.Normal(7000)), plan.fare.legFares)
+        assertEquals(listOf(5000, 7000), plan.fare.legFaresVnd)
         assertTrue(plan.legs.none { it is Leg.Walk && it.from == stopX.location && it.to == stopX.location })
         assertTrue(walk.calls.none { it.first == stopX.location || it.second == stopX.location })
     }
@@ -209,25 +203,6 @@ class JourneyPlannerTest {
             if (from == LatLng(dest.lat, dest.lng)) ok(from, to, 801.0, 610) else ok(from, to, 799.0, 600)
         }
         assertEquals(PlanResult.NoRoute, JourneyPlanner(data, dest801).plan(origin, dest))
-    }
-
-    @Test
-    fun specialRoutesAreExcludedFromAllPlans() = runBlocking {
-        val origin = place("A", 10.7700, 106.7000)
-        val stopA = stop(1, 10.7701, 106.7000)
-        val stopB = stop(2, 10.7750, 106.7000)
-        val dest = place("B", 10.7751, 106.7000)
-
-        val data = baseline(
-            stops = listOf(stopA, stopB),
-            routes = listOf(route(336, "DL01", group = RouteGroup.SPECIAL, fare = FareStatus.FareConflict(330000, "330000 VND"))),
-            directions = listOf(
-                direction("R336:1", 336, listOf(visit(1, 1), visit(2, 2, path = listOf(stopA.location, stopB.location), lengthMeters = 500.0)))
-            )
-        )
-        val walk = FakeWalkProvider { from, to -> ok(from, to, 20.0, 15) }
-        // Các trạm chỉ thuộc tuyến đặc biệt nên không có trạm phổ thông ứng viên.
-        assertEquals(PlanResult.OriginTooFar, JourneyPlanner(data, walk).plan(origin, dest))
     }
 
     // --- 2. Bốn nhánh không ra phương án & lỗi một phần warm() ---
@@ -335,33 +310,6 @@ class JourneyPlannerTest {
     }
 
     @Test
-    fun missingHeadwayAndMissingShapeSetEstimatedFlagAndUseFallbackFormulas() = runBlocking {
-        val origin = place("A", 10.7700, 106.7000)
-        val stopA = stop(1, 10.7700, 106.7000)
-        val stopB = stop(2, 10.7745, 106.7000)
-        val dest = place("B", 10.7745, 106.7000)
-        val expectedLength = haversineMeters(stopA.location, stopB.location) * 1.3
-        val expectedRideSeconds = (expectedLength / 5.0).roundToInt()
-
-        val data = baseline(
-            stops = listOf(stopA, stopB),
-            routes = listOf(route(96, "62-4", headway = null, fare = FareStatus.FareMissing)),
-            directions = listOf(direction("R96:0", 96, listOf(visit(1, 1), visit(2, 2, path = emptyList(), lengthMeters = 0.0))))
-        )
-        val walk = FakeWalkProvider { from, to -> ok(from, to, 0.0, 0) }
-        val plan = (JourneyPlanner(data, walk).plan(origin, dest) as PlanResult.Ready).plans.single()
-        val ride = plan.legs.single { it is Leg.Ride } as Leg.Ride
-
-        assertTrue(ride.estimated)
-        assertTrue(plan.estimated)
-        assertEquals(180, ride.waitSeconds)
-        assertEquals(expectedRideSeconds, ride.seconds)
-        assertTrue(plan.fare.hasMissing)
-        assertNull(plan.fare.totalAmountVnd)
-        assertEquals(listOf(stopA.location, stopB.location), ride.geometry)
-    }
-
-    @Test
     fun consecutiveDuplicateStopIdAdvancesByOrderWithoutInfiniteLoop() = runBlocking {
         val stopA = stop(1, 10.7700, 106.7000)
         val stopB = stop(2, 10.7750, 106.7000)
@@ -405,10 +353,10 @@ class JourneyPlannerTest {
         val data = baseline(
             stops = listOf(s1, s1Alt, sMid, sEnd),
             routes = listOf(
-                route(1, "01", headway = Headway.Minutes(20, 20)), // chờ 600 s
-                route(2, "02", headway = Headway.Minutes(24, 24)), // chờ 720 s
-                route(3, "03", headway = Headway.Minutes(2, 2)),   // chờ 60 s (1st leg cho 1-transfer nhanh)
-                route(4, "04", headway = Headway.Minutes(2, 2))    // chờ 60 s (2nd leg)
+                route(1, "01", headway = Headway(20, 20)), // chờ 600 s
+                route(2, "02", headway = Headway(24, 24)), // chờ 720 s
+                route(3, "03", headway = Headway(2, 2)),   // chờ 60 s (1st leg cho 1-transfer nhanh)
+                route(4, "04", headway = Headway(2, 2))    // chờ 60 s (2nd leg)
             ),
             directions = listOf(
                 direction("R1:0", 1, listOf(visit(s1.id, 1), visit(sEnd.id, 2, path = listOf(s1.location, sEnd.location), lengthMeters = 1050.0))),
@@ -460,33 +408,12 @@ class JourneyPlannerTest {
         )
     }
 
-    @Test
-    fun fareConflictIsPreservedInPlanFare() = runBlocking {
-        val origin = place("A", 10.7700, 106.7000)
-        val stopA = stop(1, 10.7701, 106.7000)
-        val stopB = stop(2, 10.7750, 106.7000)
-        val dest = place("B", 10.7751, 106.7000)
-
-        val data = baseline(
-            stops = listOf(stopA, stopB),
-            routes = listOf(route(900, "X1", fare = FareStatus.FareConflict(15000, "15000 VND"))),
-            directions = listOf(direction("R900:0", 900, listOf(visit(1, 1), visit(2, 2, path = listOf(stopA.location, stopB.location), lengthMeters = 500.0))))
-        )
-        val walk = FakeWalkProvider { from, to -> ok(from, to, 20.0, 15) }
-        val plan = (JourneyPlanner(data, walk).plan(origin, dest) as PlanResult.Ready).plans.single()
-        assertTrue(plan.fare.hasConflict)
-        assertFalse(plan.fare.hasMissing)
-        assertNull(plan.fare.totalAmountVnd)
-        assertEquals(listOf(FareStatus.FareConflict(15000, "15000 VND")), plan.fare.legFares)
-    }
-
     // --- 4. Kiểm thử tích hợp dữ liệu nền thật & đo tốc độ 50 lượt JVM ---
 
     @Test
-    fun realBaselineRoutingExcludesSpecialRoutesAndRespectsInvariants() = runBlocking {
+    fun realBaselineRoutingRespectsInvariantsAndBenchmark() = runBlocking {
         val data = loadRealBaseline()
-        val specialIds = data.routes.filter { it.group == RouteGroup.SPECIAL }.map { it.id }.toSet()
-        assertEquals(5, specialIds.size)
+        assertEquals(118, data.routes.size)
 
         val stopsById = data.stops.associateBy { it.id }
         val dirById = data.directions.associateBy { it.id }
@@ -511,40 +438,14 @@ class JourneyPlannerTest {
             val rides = plan.legs.filterIsInstance<Leg.Ride>()
             assertEquals(rides.size, rides.map { it.directionId }.distinct().size)
             for (ride in rides) {
-                assertFalse("Special route leaked: ${ride.routeId}", ride.routeId in specialIds)
                 val dir = dirById.getValue(ride.directionId)
                 val boardIdx = dir.visits.indexOfFirst { it.stopId == ride.boardStationId }
                 val alightIdx = dir.visits.indexOfLast { it.stopId == ride.alightStationId }
                 assertTrue(boardIdx in 0 until alightIdx)
                 assertTrue(dir.visits[boardIdx].stationOrder < dir.visits[alightIdx].stationOrder)
+                assertTrue(ride.fareVnd > 0)
             }
         }
-
-        // Kiểm tra tuyến 62-4 (thiếu giãn cách) và chiều R8:0 (lượt trạm suy ra) bật cờ estimated = true
-        val r96 = dirById.getValue("R96:0")
-        val r96Start = stopsById.getValue(r96.visits.first().stopId)
-        val r96End = stopsById.getValue(r96.visits.last().stopId)
-        val r96Result = planner.plan(
-            place("R96 Start", r96Start.location.latitude, r96Start.location.longitude),
-            place("R96 End", r96End.location.latitude, r96End.location.longitude)
-        ) as PlanResult.Ready
-        val r96Ride = r96Result.plans
-            .flatMap { it.legs.filterIsInstance<Leg.Ride>() }
-            .firstOrNull { it.routeId == 96 }
-        if (r96Ride != null) assertTrue(r96Ride.estimated)
-
-        val r8 = dirById.getValue("R8:0")
-        val synthIdx = r8.visits.indexOfFirst { it.synthesized }
-        val r8Start = stopsById.getValue(r8.visits[synthIdx - 1].stopId)
-        val r8End = stopsById.getValue(r8.visits[synthIdx + 1].stopId)
-        val r8Result = planner.plan(
-            place("R8 Before Synth", r8Start.location.latitude, r8Start.location.longitude),
-            place("R8 After Synth", r8End.location.latitude, r8End.location.longitude)
-        ) as PlanResult.Ready
-        val r8Ride = r8Result.plans
-            .flatMap { it.legs.filterIsInstance<Leg.Ride>() }
-            .firstOrNull { it.directionId == "R8:0" }
-        if (r8Ride != null) assertTrue(r8Ride.estimated)
 
         // Benchmark 50 lượt liên tiếp trên dữ liệu nền thật (Bến Thành -> Đầm Sen)
         val benThanh = place("Chợ Bến Thành", 10.7721, 106.6983)
@@ -590,19 +491,17 @@ class JourneyPlannerTest {
     private fun route(
         id: Int,
         routeNo: String,
-        group: RouteGroup = RouteGroup.REGULAR,
-        headway: Headway? = Headway.Minutes(10, 10),
-        fare: FareStatus = FareStatus.Normal(6000)
+        headway: Headway = Headway(10, 10),
+        fareVnd: Int = 6000
     ) = Route(
         id = id,
         routeNo = routeNo,
         name = "Tuyến $routeNo",
-        type = if (group == RouteGroup.REGULAR) "Phổ thông" else "Đặc biệt",
-        group = group,
+        type = "Phổ thông - Có trợ giá",
         operator = "TravelGo Test",
-        fare = fare,
+        fareVnd = fareVnd,
         headway = headway,
-        operatingHours = OperatingHours.Minutes(300, 1200),
+        operatingHours = OperatingHours(300, 1200),
         timeOfTrip = "30",
         totalTrip = "40",
         timetableIn = "",
@@ -614,14 +513,11 @@ class JourneyPlannerTest {
         stopId: Int,
         order: Int,
         path: List<LatLng> = emptyList(),
-        lengthMeters: Double = 0.0,
-        synthesized: Boolean = false
+        lengthMeters: Double = 0.0
     ) = StopVisit(
         stopId = stopId,
         stationOrder = order,
-        segment = ShapeSegment(path = path, lengthMeters = lengthMeters),
-        synthesized = synthesized,
-        synthesizedFrom = null
+        segment = ShapeSegment(path = path, lengthMeters = lengthMeters)
     )
 
     private fun direction(id: String, routeId: Int, visits: List<StopVisit>) = RouteDirection(

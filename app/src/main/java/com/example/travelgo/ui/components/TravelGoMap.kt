@@ -110,7 +110,7 @@ private fun cachedDotBitmap(outerColor: Int, innerColor: Int, sizePx: Int): Bitm
 }
 
 enum class MapMode { Preview, Full }
-enum class MapLineRole { Primary, Secondary, Walking, Illustrative }
+enum class MapLineRole { Primary, Secondary, Walking }
 data class MapPolyline(
     val points: List<LatLng>,
     val role: MapLineRole = MapLineRole.Primary,
@@ -349,7 +349,6 @@ fun TravelGoMap(
                     MapLineRole.Primary -> colors.primary
                     MapLineRole.Secondary -> colors.secondary
                     MapLineRole.Walking -> colors.tertiary
-                    MapLineRole.Illustrative -> colors.outlineVariant
                 }.toArgb()
                 outlinePaint.strokeWidth = 4 * density
                 if (line.dashed) outlinePaint.pathEffect = android.graphics.DashPathEffect(

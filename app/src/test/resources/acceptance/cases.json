@@ -363,40 +363,40 @@
     },
     {
       "id": "ACC-08",
-      "name": "Đại học Quốc gia → Bến xe buýt Quận 8",
+      "name": "Đại học Nông Lâm → Bến xe buýt Chợ Lớn",
       "category": "DIRECT",
       "transferType": null,
       "origin": {
-        "name": "Gần Đại học Quốc gia (Thủ Đức)",
-        "lat": 10.874105,
-        "lng": 106.802325,
-        "nearestStopId": 538,
-        "nearestStopDistanceMeters": 46.8
+        "name": "Gần Đại học Nông Lâm (Thủ Đức)",
+        "lat": 10.868633,
+        "lng": 106.787595,
+        "nearestStopId": 394,
+        "nearestStopDistanceMeters": 52.6
       },
       "destination": {
-        "name": "Gần Bến xe buýt Quận 8 (Q.8)",
-        "lat": 10.733945,
-        "lng": 106.656057,
-        "nearestStopId": 496,
-        "nearestStopDistanceMeters": 55.2
+        "name": "Gần Bến xe buýt Chợ Lớn (Q.6)",
+        "lat": 10.751703,
+        "lng": 106.652715,
+        "nearestStopId": 7282,
+        "nearestStopDistanceMeters": 50.7
       },
       "acceptableRoutes": [
         {
           "legs": [
             {
-              "routeId": 8,
-              "routeNo": "08",
-              "directionId": "R8:0",
-              "boardStationId": 538,
+              "routeId": 6,
+              "routeNo": "06",
+              "directionId": "R6:0",
+              "boardStationId": 394,
               "boardStationOrder": 0,
-              "alightStationId": 496,
-              "alightStationOrder": 67
+              "alightStationId": 8,
+              "alightStationOrder": 60
             }
           ],
           "transferWalk": null
         }
       ],
-      "notes": "Tuyến 08 (R8:0), hành trình đi qua Lượt trạm suy ra 535 (Chợ Thủ Đức, StationOrder 13) theo ADR-0007."
+      "notes": "Kết nối trực tiếp trục Đông Bắc–Chợ Lớn qua Tuyến 06 (R6:0)."
     },
     {
       "id": "ACC-09",
@@ -525,40 +525,40 @@
     },
     {
       "id": "ACC-12",
-      "name": "Thị trấn Tân Túc → Khu dân cư Nam Long",
+      "name": "Bến xe buýt Sài Gòn → Vinhomes Grand Park (VinBus D4)",
       "category": "DIRECT",
       "transferType": null,
       "origin": {
-        "name": "Gần Thị trấn Tân Túc (Bình Chánh)",
-        "lat": 10.684546,
-        "lng": 106.550055,
-        "nearestStopId": 3933,
-        "nearestStopDistanceMeters": 55.3
+        "name": "Gần Bến xe buýt Sài Gòn (Q.1)",
+        "lat": 10.768126,
+        "lng": 106.689512,
+        "nearestStopId": 35,
+        "nearestStopDistanceMeters": 52.6
       },
       "destination": {
-        "name": "Gần Khu dân cư Nam Long (Chợ An Thạnh)",
-        "lat": 10.6625,
-        "lng": 106.465142,
-        "nearestStopId": 7259,
-        "nearestStopDistanceMeters": 55.3
+        "name": "Gần Phân khu Masteri / Vinhomes Grand Park (Thủ Đức)",
+        "lat": 10.843696,
+        "lng": 106.841169,
+        "nearestStopId": 7795,
+        "nearestStopDistanceMeters": 52.7
       },
       "acceptableRoutes": [
         {
           "legs": [
             {
-              "routeId": 96,
-              "routeNo": "62-4",
-              "directionId": "R96:1",
-              "boardStationId": 3933,
+              "routeId": 340,
+              "routeNo": "D4",
+              "directionId": "R340:0",
+              "boardStationId": 35,
               "boardStationOrder": 0,
-              "alightStationId": 7259,
-              "alightStationOrder": 1
+              "alightStationId": 7795,
+              "alightStationOrder": 33
             }
           ],
           "transferWalk": null
         }
       ],
-      "notes": "Tuyến 62-4 (R96:1) thuộc Tuyến phổ thông nhưng thiếu Giãn cách (Thời gian chờ dùng mặc định 3 phút, ước tính)."
+      "notes": "Kết nối trực tiếp trung tâm Q.1–Vinhomes Grand Park qua Tuyến VinBus D4 (R340:0)."
     },
     {
       "id": "ACC-13",
@@ -1093,8 +1093,8 @@
         "name": "Đảo Thạnh An (Cần Giờ, ngoài vùng phủ Trạm)",
         "lat": 10.506,
         "lng": 106.968,
-        "nearestStopId": 48652,
-        "nearestStopDistanceMeters": 9564.8
+        "nearestStopId": 3681,
+        "nearestStopDistanceMeters": 10152.4
       },
       "destination": {
         "name": "Gần Bến xe buýt Sài Gòn (Q.1)",
@@ -1104,7 +1104,7 @@
         "nearestStopDistanceMeters": 64.5
       },
       "acceptableRoutes": [],
-      "notes": "Ca biên: điểm đi cách mọi Trạm (cả phổ thông lẫn đặc biệt) > 2.000 m → kỳ vọng OriginTooFar."
+      "notes": "Ca biên: điểm đi cách mọi Trạm > 2.000 m → kỳ vọng OriginTooFar."
     },
     {
       "id": "BND-02",

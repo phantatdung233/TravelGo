@@ -1,8 +1,6 @@
 package com.example.travelgo.domain
 
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 
 data class FareTierSummary(
     val routeCount: Int,
@@ -13,9 +11,8 @@ data class FareTierSummary(
 data class FareGuideSummary(
     val totalRoutes: Int,
     val subsidized: FareTierSummary,
-    val nonSubsidizedRegular: FareTierSummary,
+    val nonSubsidized: FareTierSummary,
     val vinBus: FareTierSummary,
-    val special: FareTierSummary,
     val config: PlanningConfig = PlanningConfig()
 )
 
@@ -24,13 +21,7 @@ fun summarizeFareGuide(
     config: PlanningConfig = PlanningConfig()
 ): FareGuideSummary {
     fun tier(subset: List<Route>): FareTierSummary {
-        val amounts = subset.mapNotNull { route ->
-            when (val fare = route.fare) {
-                is FareStatus.Normal -> fare.amountVnd
-                is FareStatus.FareConflict -> fare.amountVnd.takeIf { it > 0 }
-                FareStatus.FareMissing -> null
-            }
-        }
+        val amounts = subset.map { it.fareVnd }
         return FareTierSummary(
             routeCount = subset.size,
             minFareVnd = amounts.minOrNull(),
@@ -39,16 +30,14 @@ fun summarizeFareGuide(
     }
 
     val subsidized = routes.filter { it.isSubsidized() }
-    val nonSubsidizedRegular = routes.filter { it.group == RouteGroup.REGULAR && !it.isSubsidized() }
+    val nonSubsidized = routes.filter { !it.isSubsidized() }
     val vinBus = routes.filter { it.isVinBus() }
-    val special = routes.filter { it.group == RouteGroup.SPECIAL }
 
     return FareGuideSummary(
         totalRoutes = routes.size,
         subsidized = tier(subsidized),
-        nonSubsidizedRegular = tier(nonSubsidizedRegular),
+        nonSubsidized = tier(nonSubsidized),
         vinBus = tier(vinBus),
-        special = tier(special),
         config = config
     )
 }

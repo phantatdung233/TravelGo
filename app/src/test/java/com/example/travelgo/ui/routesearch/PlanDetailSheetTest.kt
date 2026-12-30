@@ -18,13 +18,11 @@ import com.example.travelgo.domain.Plan
 import com.example.travelgo.domain.PlanFare
 import com.example.travelgo.domain.PlanOverlayMapper
 import com.example.travelgo.domain.PlanTimelineMapper
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.RouteDirection
 import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
-import com.example.travelgo.domain.model.SynthesizedFrom
 import com.example.travelgo.ui.theme.TravelGoTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,43 +60,34 @@ abstract class PlanDetailSheetChecks {
         RouteDirection(
             "1-0", 1, 0, "",
             listOf(
-                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(2, 2, ShapeSegment(listOf(pA, pB), 1200.0), false, null),
-                StopVisit(4, 3, ShapeSegment(listOf(pB, pC), 1500.0), false, null)
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(2, 2, ShapeSegment(listOf(pA, pB), 1200.0)),
+                StopVisit(4, 3, ShapeSegment(listOf(pB, pC), 1500.0))
             )
         ),
         RouteDirection(
             "2-0", 2, 0, "",
             listOf(
-                StopVisit(2, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(4, 2, ShapeSegment(listOf(pB, pC), 1400.0), false, null)
+                StopVisit(2, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(4, 2, ShapeSegment(listOf(pB, pC), 1400.0))
             )
         ),
         RouteDirection(
             "3-0", 3, 0, "",
             listOf(
-                StopVisit(3, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(4, 2, ShapeSegment(listOf(pB2, pC), 1300.0), false, null)
-            )
-        ),
-        RouteDirection(
-            "4-0", 4, 0, "",
-            listOf(
-                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(4, 2, ShapeSegment(emptyList(), 0.0), true, SynthesizedFrom(1, 1))
+                StopVisit(3, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(4, 2, ShapeSegment(listOf(pB2, pC), 1300.0))
             )
         )
     ).associateBy { it.id }
 
-    private val routeNumbers = mapOf(1 to "08", 2 to "19", 3 to "53", 4 to "57")
+    private val routeNumbers = mapOf(1 to "01", 2 to "19", 3 to "53")
     private val origin = PlacePoint("Nhà tôi", pO.latitude, pO.longitude, PlaceSource.Favorite)
     private val destination = PlacePoint("Cổng Suối Tiên", pD.latitude, pD.longitude, PlaceSource.Station)
 
     private fun normalFare(count: Int) = PlanFare(
         totalAmountVnd = 7000 * count,
-        hasConflict = false,
-        hasMissing = false,
-        legFares = List(count) { FareStatus.Normal(7000) }
+        legFaresVnd = List(count) { 7000 }
     )
 
     @Test
@@ -106,7 +95,7 @@ abstract class PlanDetailSheetChecks {
         val plan = Plan(
             legs = listOf(
                 Leg.Walk(pO, pA, listOf(pO, pA), 180.0, 130),
-                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 180, distanceMeters = 2700.0),
+                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), fareVnd = 7000, seconds = 600, waitSeconds = 180, distanceMeters = 2700.0),
                 Leg.Walk(pC, pD, listOf(pC, pD), 120.0, 90)
             ),
             totalSeconds = 1000,
@@ -131,7 +120,7 @@ abstract class PlanDetailSheetChecks {
         }
 
         val list = compose.onNodeWithTag("plan-detail-list")
-        compose.onNodeWithText("08").assertIsDisplayed()
+        compose.onNodeWithText("01").assertIsDisplayed()
         compose.onNodeWithText("≈ 17 phút").assertIsDisplayed()
         compose.onNodeWithText("Map Preview").assertIsDisplayed()
         compose.onNodeWithText("Bắt đầu theo dõi").assertDoesNotExist()
@@ -152,8 +141,8 @@ abstract class PlanDetailSheetChecks {
         val plan = Plan(
             legs = listOf(
                 Leg.Walk(pO, pA, listOf(pO, pA), 100.0, 75),
-                Leg.Ride(1, "1-0", 1, 2, 1, listOf(pA, pB), estimated = false, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 120),
-                Leg.Ride(2, "2-0", 2, 4, 1, listOf(pB, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 360, waitSeconds = 180),
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(pA, pB), fareVnd = 7000, seconds = 300, waitSeconds = 120),
+                Leg.Ride(2, "2-0", 2, 4, 1, listOf(pB, pC), fareVnd = 7000, seconds = 360, waitSeconds = 180),
                 Leg.Walk(pC, pD, listOf(pC, pD), 90.0, 65)
             ),
             totalSeconds = 1100,
@@ -176,12 +165,12 @@ abstract class PlanDetailSheetChecks {
     }
 
     @Test
-    fun crossStopTransferAndMissingShapeShowExpectedLabels() {
+    fun crossStopTransferShowsExpectedLabels() {
         val crossStopPlan = Plan(
             legs = listOf(
-                Leg.Ride(1, "1-0", 1, 2, 1, listOf(pA, pB), estimated = false, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 120),
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(pA, pB), fareVnd = 7000, seconds = 300, waitSeconds = 120),
                 Leg.Walk(pB, pB2, listOf(pB, pB2), 145.0, 110),
-                Leg.Ride(3, "3-0", 3, 4, 1, listOf(pB2, pC), estimated = false, fare = FareStatus.Normal(7000), seconds = 300, waitSeconds = 120)
+                Leg.Ride(3, "3-0", 3, 4, 1, listOf(pB2, pC), fareVnd = 7000, seconds = 300, waitSeconds = 120)
             ),
             totalSeconds = 970,
             transferCount = 1,
@@ -201,35 +190,5 @@ abstract class PlanDetailSheetChecks {
         compose.onNodeWithText("Tại trạm Bến Thành — Trung tâm Quận 1").assertIsDisplayed()
         list.performScrollToNode(hasText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức"))
         compose.onNodeWithText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức").assertIsDisplayed()
-    }
-
-    @Test
-    fun missingShapePlanShowsIllustrativeCaptionAndSynthesizedLabel() {
-        val missingPlan = Plan(
-            legs = listOf(
-                Leg.Walk(pO, pA, listOf(pO, pA), 100.0, 75),
-                Leg.Ride(4, "4-0", 1, 4, 1, listOf(pA, pC), estimated = true, fare = FareStatus.Normal(7000), seconds = 420, waitSeconds = 180),
-                Leg.Walk(pC, pD, listOf(pC, pD), 100.0, 75)
-            ),
-            totalSeconds = 750,
-            transferCount = 0,
-            walkMeters = 200.0,
-            fare = normalFare(1),
-            estimated = true
-        )
-        val timeline = PlanTimelineMapper.map(missingPlan, destination, stopsById, directionsById, routeNumbers)
-
-        compose.setContent {
-            TravelGoTheme {
-                PlanDetailContent(timeline = timeline)
-            }
-        }
-
-        compose.onNodeWithTag("plan-detail-list").performScrollToNode(hasText("* Bổ sung từ chiều ngược"))
-        compose.onNodeWithText("* Bổ sung từ chiều ngược").assertIsDisplayed()
-        assertTrue(
-            compose.onAllNodesWithText(PlanTimelineMapper.ILLUSTRATIVE_CAPTION)
-                .fetchSemanticsNodes().isNotEmpty()
-        )
     }
 }

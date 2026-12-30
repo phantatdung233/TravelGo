@@ -29,13 +29,11 @@ import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +48,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,11 +58,8 @@ import com.example.travelgo.domain.directionTabLabel
 import com.example.travelgo.domain.formatFare
 import com.example.travelgo.domain.formatHeadway
 import com.example.travelgo.domain.formatHours
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
-import com.example.travelgo.ui.components.MapLineRole
 import com.example.travelgo.ui.components.MapMode
 import com.example.travelgo.ui.components.MapPolyline
 import com.example.travelgo.ui.components.StitchCard
@@ -78,7 +72,6 @@ fun RouteDetailScreen(
     state: RouteDetailState,
     onBack: () -> Unit,
     onSelect: (Int) -> Unit,
-    onIllustrations: (Boolean) -> Unit,
     onStation: (Int) -> Unit,
     onRetry: () -> Unit,
     onToggleSaved: () -> Unit = {},
@@ -115,22 +108,6 @@ fun RouteDetailScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        if (ready.route.group == RouteGroup.SPECIAL) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "Đặc biệt",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(
-                                        horizontal = Spacing.sm,
-                                        vertical = Spacing.xxs
-                                    )
-                                )
-                            }
                         }
                     }
                 }
@@ -173,22 +150,13 @@ fun RouteDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = metaColor
                         )
-                        val fareText = when (val fare = route.fare) {
-                            is FareStatus.Normal -> "Giá vé: ${formatFare(fare)}"
-                            is FareStatus.FareConflict -> "Giá vé: ${fare.rawText} (chưa thống nhất)"
-                            FareStatus.FareMissing -> "Chưa có dữ liệu giá vé"
-                        }
                         Text(
-                            text = fareText,
+                            text = "Giá vé: ${formatFare(route.fareVnd)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = metaColor
                         )
                         Text(
-                            text = if (route.headway == null) {
-                                formatHeadway(null)
-                            } else {
-                                "Giãn cách: ${formatHeadway(route.headway)}"
-                            },
+                            text = "Giãn cách: ${formatHeadway(route.headway)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = metaColor
                         )
@@ -225,7 +193,6 @@ fun RouteDetailScreen(
                 DirectionContent(
                     state = state,
                     onSelect = onSelect,
-                    onIllustrations = onIllustrations,
                     onStation = onStation,
                     onFindRouteToStop = onFindRouteToStop
                 )
@@ -238,7 +205,6 @@ fun RouteDetailScreen(
 private fun DirectionContent(
     state: RouteDetailState.Ready,
     onSelect: (Int) -> Unit,
-    onIllustrations: (Boolean) -> Unit,
     onStation: (Int) -> Unit,
     onFindRouteToStop: ((Stop) -> Unit)?
 ) {
@@ -261,15 +227,8 @@ private fun DirectionContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         item(key = "route-map-card") {
-            val lines = remember(direction, state.showIllustrativeSegments) {
-                direction.segments.mapNotNull { segment ->
-                    when {
-                        !segment.illustrative -> MapPolyline(segment.points)
-                        state.showIllustrativeSegments ->
-                            MapPolyline(segment.points, MapLineRole.Illustrative, dashed = true)
-                        else -> null
-                    }
-                }
+            val lines = remember(direction) {
+                direction.segments.map { segment -> MapPolyline(segment.points) }
             }
             val stops = remember(direction) { direction.visits.map { it.stop.location } }
             val frame = remember(direction) {
@@ -289,164 +248,79 @@ private fun DirectionContent(
                         .fillMaxWidth()
                         .height(168.dp)
                 )
-                if (direction.hasIllustrations) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Hiện đoạn minh hoạ",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Đoạn minh hoạ — chưa có hình dạng đường",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = state.showIllustrativeSegments,
-                            onCheckedChange = onIllustrations,
-                            modifier = Modifier
-                                .testTag("illustrations")
-                                .semantics { contentDescription = "Hiện đoạn minh hoạ" }
-                        )
-                    }
-                }
             }
         }
 
         item(key = "direction-selector") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                if (state.directions.size >= 2) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.xxs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Spacing.xxs),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            state.directions.forEachIndexed { index, dir ->
-                                val isSelected = state.selected == index
-                                val label = directionTabLabel(
-                                    index = index,
-                                    total = state.directions.size,
-                                    lastStopName = dir.visits.lastOrNull()?.stop?.name
-                                )
-                                Surface(
-                                    onClick = { onSelect(index) },
-                                    shape = CircleShape,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    contentColor = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = Spacing.minTouchTarget)
-                                        .semantics(mergeDescendants = true) {
-                                            this.selected = isSelected
-                                        }
-                                        .testTag("route-direction-tab-$index")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = Spacing.sm),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (index == 0) {
-                                                Icons.Outlined.DirectionsBus
-                                            } else {
-                                                Icons.Outlined.SwapHoriz
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .padding(end = Spacing.xxs)
-                                                .size(18.dp)
-                                        )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                        state.directions.forEachIndexed { index, _ ->
+                            val isSelected = state.selected == index
+                            val label = directionTabLabel(index)
+                            Surface(
+                                onClick = { onSelect(index) },
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                contentColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Spacing.minTouchTarget)
+                                    .semantics(mergeDescendants = true) {
+                                        this.selected = isSelected
                                     }
+                                    .testTag("route-direction-tab-$index")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = Spacing.sm),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (index == 0) {
+                                            Icons.Outlined.DirectionsBus
+                                        } else {
+                                            Icons.Outlined.SwapHoriz
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .padding(end = Spacing.xxs)
+                                            .size(18.dp)
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
                     }
-                    Text(
-                        text = direction.title,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.xs)
-                    )
-                } else {
-                    val onlyDir = state.directions.first()
-                    val singleLabel = directionTabLabel(
-                        index = 0,
-                        total = 1,
-                        lastStopName = onlyDir.visits.lastOrNull()?.stop?.name
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .semantics { selected = true }
-                                .testTag("route-direction-tab-0")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.md,
-                                    vertical = Spacing.xs
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DirectionsBus,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = singleLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Chỉ có 1 chiều",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = Spacing.xs)
-                        )
-                    }
                 }
+                Text(
+                    text = direction.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xs)
+                )
             }
         }
 
@@ -632,11 +506,7 @@ private fun StopTimelineRow(
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(
                             width = 3.dp,
-                            color = if (visit.synthesized) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
+                            color = MaterialTheme.colorScheme.primary
                         )
                     ) {}
                 }
@@ -652,13 +522,6 @@ private fun StopTimelineRow(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (visit.synthesized) {
-                Text(
-                    text = "* Bổ sung từ chiều ngược",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-            }
         }
     }
 }

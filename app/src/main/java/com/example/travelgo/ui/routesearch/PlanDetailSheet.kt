@@ -39,10 +39,8 @@ import com.example.travelgo.domain.OverlayLineKind
 import com.example.travelgo.domain.OverlayMarkerKind
 import com.example.travelgo.domain.PlanOverlay
 import com.example.travelgo.domain.PlanTimeline
-import com.example.travelgo.domain.PlanTimelineMapper
 import com.example.travelgo.domain.TimelineStep
 import com.example.travelgo.domain.formatFare
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.ui.components.MapLineRole
 import com.example.travelgo.ui.components.MapMarker
@@ -141,11 +139,6 @@ fun PlanMapDetailScreen(
                                     role = MapLineRole.Primary,
                                     dashed = false
                                 )
-                                OverlayLineKind.BUS_ILLUSTRATIVE -> MapPolyline(
-                                    points = line.points,
-                                    role = MapLineRole.Illustrative,
-                                    dashed = true
-                                )
                             }
                         }
                         val mapMarkers = overlay.markers.map { marker ->
@@ -168,17 +161,6 @@ fun PlanMapDetailScreen(
                             myLocation = myLocation,
                             mode = MapMode.Preview,
                             modifier = mapModifier
-                        )
-                    }
-                    if (overlay.hasIllustrativeSegments || timeline.hasIllustrativeSegments) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                                .testTag("route-search-map-illustrative-caption")
                         )
                     }
                 }
@@ -270,13 +252,6 @@ fun PlanDetailContent(
                 }
             }
         }
-        if (timeline.hasIllustrativeSegments) {
-            Text(
-                text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -345,13 +320,8 @@ private fun StitchTimelineRow(step: TimelineStep) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                val fareLine = when (step.fare) {
-                    is FareStatus.Normal -> "Giá vé ${formatFare(step.fare)}"
-                    is FareStatus.FareConflict -> "Giá vé ${step.fare.rawText} (chưa thống nhất)"
-                    FareStatus.FareMissing -> "Chưa có dữ liệu giá vé"
-                }
                 Text(
-                    text = fareLine,
+                    text = "Giá vé ${formatFare(step.fareVnd)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -360,32 +330,11 @@ private fun StitchTimelineRow(step: TimelineStep) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (step.boardSynthesized) {
-                    Text(
-                        text = "* Bổ sung từ chiều ngược",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
                 Text(
                     text = "Xuống tại ${step.alightStopName}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (step.alightSynthesized) {
-                    Text(
-                        text = "* Bổ sung từ chiều ngược",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-                if (step.hasIllustrativeSegments) {
-                    Text(
-                        text = PlanTimelineMapper.ILLUSTRATIVE_CAPTION,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
 

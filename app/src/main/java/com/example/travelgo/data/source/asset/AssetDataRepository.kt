@@ -65,7 +65,7 @@ internal object BaselineDataParser {
             val ids = row.getValue("stopIds").jsonArray
             val orders = row.getValue("stationOrders").jsonArray
             val segments = row.getValue("segments").jsonArray
-            require(ids.size == orders.size && ids.size == segments.size && ids.isNotEmpty())
+            require(ids.size >= 2 && ids.size == orders.size && ids.size == segments.size)
             val visits = ids.indices.map { index ->
                 val segment = segments[index].jsonObject
                 val path = segment.text("pathPoints").trim().let { text ->
@@ -75,54 +75,68 @@ internal object BaselineDataParser {
                         LatLng(coordinates[1].toDouble(), coordinates[0].toDouble())
                     }
                 }
-                val source = segment["synthesizedFrom"]?.takeUnless { source -> source is JsonNull }?.jsonObject
-                StopVisit(ids[index].jsonPrimitive.int, orders[index].jsonPrimitive.int,
-                    ShapeSegment(path, path.zipWithNext().sumOf { (a, b) -> distanceMeters(a, b) }),
-                    segment.getValue("synthesized").jsonPrimitive.boolean,
-                    source?.let { sourceRow -> SynthesizedFrom(sourceRow.int("direction"), sourceRow.int("stationOrder")) })
+                if (index == 0) {
+                    require(path.isEmpty()) { "First visit path must be empty: ${row.text("id")}" }
+                } else {
+                    require(path.size >= 2) { "Missing pathPoints at index $index in ${row.text("id")}" }
+                }
+                StopVisit(
+                    ids[index].jsonPrimitive.int,
+                    orders[index].jsonPrimitive.int,
+                    ShapeSegment(path, path.zipWithNext().sumOf { (a, b) -> distanceMeters(a, b) })
+                )
             }
-            require(visits.first().segment.path.isEmpty())
-            require(visits.zipWithNext().all { (a, b) -> a.stationOrder < b.stationOrder })
+            require(visits.zipWithNext().all { (a, b) -> b.stationOrder == a.stationOrder + 1 }) {
+                "Non-contiguous stationOrder in ${row.text("id")}"
+            }
             RouteDirection(row.text("id"), row.int("routeId"), row.int("direction"), row.text("name"), visits)
         }
         val routes = datasets.getValue("routes.json").map {
             val row = it.jsonObject
-            val fare = row.getValue("fare").jsonObject
-            val fareStatus = when (fare.text("status")) {
-                "normal" -> FareStatus.Normal(fare.int("amountVnd"))
-                "fareConflict" -> FareStatus.FareConflict(fare.int("amountVnd"), fare.text("rawText"))
-                "fareMissing" -> FareStatus.FareMissing
-                else -> error("Unknown fare status")
-            }
-            val headway = when (val value = row.getValue("headwayMinutes")) {
-                JsonNull -> null
-                is JsonArray -> {
-                    require(value.size == 2)
-                    Headway.Minutes(value[0].jsonPrimitive.int, value[1].jsonPrimitive.int)
-                }
-                else -> Headway.RawText(value.jsonObject.text("rawText"))
+            val fareVnd = row.int("fareVnd")
+            require(fareVnd > 0) { "fareVnd must be positive for route ${row.int("id")}" }
+            val headwayArray = row.getValue("headwayMinutes").jsonArray
+            require(headwayArray.size == 2)
+            val headway = Headway(headwayArray[0].jsonPrimitive.int, headwayArray[1].jsonPrimitive.int)
+            require(headway.minimum > 0 && headway.maximum >= headway.minimum) {
+                "Invalid headway for route ${row.int("id")}"
             }
             val hours = row.getValue("operatingHours").jsonObject
-            val operatingHours = if ("rawText" in hours) OperatingHours.RawText(hours.text("rawText"))
-                else OperatingHours.Minutes(hours.int("startMinutes"), hours.int("endMinutes"))
-            val group = when (row.text("group")) {
-                "regular" -> RouteGroup.REGULAR
-                "special" -> RouteGroup.SPECIAL
-                else -> error("Unknown route group")
+            val operatingHours = OperatingHours(hours.int("startMinutes"), hours.int("endMinutes"))
+            require(operatingHours.startMinutes in 0 until operatingHours.endMinutes && operatingHours.endMinutes <= 1440) {
+                "Invalid operatingHours for route ${row.int("id")}"
             }
-            Route(row.int("id"), row.text("routeNo"), row.text("name"), row.text("type"), group,
-                row.text("operator"), fareStatus, headway, operatingHours, row.text("timeOfTrip"),
-                row.text("totalTrip"), row.text("timetableIn"), row.text("timetableOut"),
-                row.getValue("directionIds").jsonArray.map { id -> id.jsonPrimitive.content })
+            val directionIds = row.getValue("directionIds").jsonArray.map { id -> id.jsonPrimitive.content }
+            require(directionIds.size == 2) { "Route ${row.int("id")} must have 2 directions" }
+            Route(
+                id = row.int("id"),
+                routeNo = row.text("routeNo"),
+                name = row.text("name"),
+                type = row.text("type"),
+                operator = row.text("operator"),
+                fareVnd = fareVnd,
+                headway = headway,
+                operatingHours = operatingHours,
+                timeOfTrip = row.text("timeOfTrip"),
+                totalTrip = row.text("totalTrip"),
+                timetableIn = row.text("timetableIn"),
+                timetableOut = row.text("timetableOut"),
+                directionIds = directionIds
+            )
         }
         require(stops.isNotEmpty() && directions.isNotEmpty() && routes.isNotEmpty())
         val stopIds = stops.map { it.id }.toSet()
         val directionLookup = directions.associateBy { it.id }
         val routeIds = routes.map { it.id }.toSet()
         require(stopIds.size == stops.size && directionLookup.size == directions.size && routeIds.size == routes.size)
+        val usedStopIds = HashSet<Int>()
         require(directions.all { direction ->
-            direction.routeId in routeIds && direction.visits.all { it.stopId in stopIds }
+            direction.routeId in routeIds && direction.visits.all { visit ->
+                usedStopIds += visit.stopId
+                visit.stopId in stopIds
+            }
         })
+        require(usedStopIds == stopIds) { "Baseline contains orphan stops" }
         require(routes.all { route ->
             route.directionIds.toSet() == directions.filter { it.routeId == route.id }.map { it.id }.toSet()
         })

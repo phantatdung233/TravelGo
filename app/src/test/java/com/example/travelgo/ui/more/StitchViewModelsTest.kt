@@ -13,13 +13,11 @@ import com.example.travelgo.domain.ThemePreferenceRepository
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
@@ -117,11 +115,10 @@ class StitchViewModelsTest {
             routeNo = "01",
             name = "Bến Thành - Chợ Lớn",
             type = "Phổ thông - Có trợ giá",
-            group = RouteGroup.REGULAR,
             operator = "Bảo Yến",
-            fare = FareStatus.Normal(6000),
-            headway = Headway.Minutes(10, 15),
-            operatingHours = OperatingHours.Minutes(300, 1230),
+            fareVnd = 6000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1230),
             timeOfTrip = "35",
             totalTrip = "80",
             timetableIn = "",
@@ -133,11 +130,10 @@ class StitchViewModelsTest {
             routeNo = "D4",
             name = "Vinhomes GP - BX Sài Gòn",
             type = "Phổ thông - Có trợ giá",
-            group = RouteGroup.REGULAR,
             operator = "Công ty TNHH Vận tải sinh thái Vinbus",
-            fare = FareStatus.Normal(7000),
-            headway = Headway.Minutes(15, 20),
-            operatingHours = OperatingHours.Minutes(300, 1320),
+            fareVnd = 7000,
+            headway = Headway(15, 20),
+            operatingHours = OperatingHours(300, 1320),
             timeOfTrip = "55",
             totalTrip = "90",
             timetableIn = "",
@@ -146,14 +142,13 @@ class StitchViewModelsTest {
         )
         val r3 = Route(
             id = 3,
-            routeNo = "DL01",
-            name = "CV 23/9 - Sân bay",
-            type = "Không trợ giá - Du lịch",
-            group = RouteGroup.SPECIAL,
-            operator = "Du lịch",
-            fare = FareStatus.FareConflict(330000, "330000 VND"),
-            headway = null,
-            operatingHours = OperatingHours.Minutes(360, 1320),
+            routeNo = "109",
+            name = "BX Sài Gòn - Sân bay",
+            type = "Phổ thông - Không trợ giá",
+            operator = "Phương Trang",
+            fareVnd = 15000,
+            headway = Headway(15, 20),
+            operatingHours = OperatingHours(360, 1320),
             timeOfTrip = "45",
             totalTrip = "30",
             timetableIn = "",
@@ -161,8 +156,8 @@ class StitchViewModelsTest {
             directionIds = listOf("R3:0")
         )
         val visits = listOf(
-            StopVisit(1, 0, ShapeSegment(emptyList(), 0.0), false, null),
-            StopVisit(2, 1, ShapeSegment(listOf(s1.location, s2.location), 4000.0), false, null)
+            StopVisit(1, 0, ShapeSegment(emptyList(), 0.0)),
+            StopVisit(2, 1, ShapeSegment(listOf(s1.location, s2.location), 4000.0))
         )
         return BaselineData(
             manifest = DatasetManifest(
@@ -202,8 +197,8 @@ class StitchViewModelsTest {
         model.setFilter(RouteFilter.VINBUS)
         assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
 
-        model.setFilter(RouteFilter.SPECIAL)
-        assertEquals(listOf("DL01"), model.state.value.rows.map { it.number })
+        model.setFilter(RouteFilter.SUBSIDIZED)
+        assertEquals(listOf("01", "D4"), model.state.value.rows.map { it.number })
 
         model.setFilter(RouteFilter.SAVED)
         assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
@@ -248,7 +243,7 @@ class StitchViewModelsTest {
         assertNotNull(nearest)
         assertEquals(1, nearest!!.stationId)
         assertEquals("Bến Thành", nearest.name)
-        assertEquals(listOf("01", "D4", "DL01"), nearest.routeNumbers)
+        assertEquals(listOf("01", "109", "D4"), nearest.routeNumbers)
     }
 
     @Test
@@ -261,10 +256,10 @@ class StitchViewModelsTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(listOf("01", "DL01"), model.state.value.savedRoutes.map { it.routeNo })
+        assertEquals(listOf("01", "109"), model.state.value.savedRoutes.map { it.routeNo })
         model.toggleSavedRoute(1)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("DL01"), model.state.value.savedRoutes.map { it.routeNo })
+        assertEquals(listOf("109"), model.state.value.savedRoutes.map { it.routeNo })
     }
 
     @Test

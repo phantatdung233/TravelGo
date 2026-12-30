@@ -719,13 +719,6 @@ private fun UnifiedSearchResultsList(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (route.special) {
-                                                Text(
-                                                    text = "Đặc biệt",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.tertiary
-                                                )
-                                            }
                                         }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

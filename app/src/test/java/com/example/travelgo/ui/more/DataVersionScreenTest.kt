@@ -47,10 +47,10 @@ abstract class DataVersionScreenChecks {
         compose.runOnIdle {
             state.value = DataVersionUiState.Success(DatasetManifest(
                 "1.0.0", "2026-11-29T00:00:00+07:00", 3931878, emptyMap(),
-                DatasetCounts(129, 256, 4343, 10462)
+                DatasetCounts(118, 236, 4279, 9888)
             ))
         }
-        for (label in listOf("Phiên bản 1.0.0", "129", "4.343", "Chưa rõ ngày thu thập gốc")) {
+        for (label in listOf("Phiên bản 1.0.0", "118", "4.279", "Chưa rõ ngày thu thập gốc")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
@@ -63,7 +63,7 @@ abstract class DataVersionScreenChecks {
             TravelGoTheme {
                 DataVersionScreen(DataVersionUiState.Success(DatasetManifest(
                     "1.0.0", "2026-11-29", 0, emptyMap(),
-                    DatasetCounts(129, 256, 4343, 10462),
+                    DatasetCounts(118, 236, 4279, 9888),
                     collectedAt = collectedAt.value
                 )), {}, {})
             }
@@ -83,7 +83,7 @@ abstract class DataVersionScreenChecks {
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithText("Bản nhúng sẵn").fetchSemanticsNodes().isNotEmpty()
         }
-        for (label in listOf("Bản nhúng sẵn", "129", "4.343")) {
+        for (label in listOf("Bản nhúng sẵn", "118", "4.279")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
@@ -99,7 +99,7 @@ abstract class DataVersionScreenChecks {
             .format(Instant.ofEpochMilli(appliedAt).atZone(ZoneId.systemDefault()).toLocalDate())
         val manifest = DatasetManifest(
             "1.0.1", "2026-12-16T00:00:00+07:00", 623456, emptyMap(),
-            DatasetCounts(129, 256, 4343, 10462)
+            DatasetCounts(118, 236, 4279, 9888)
         )
         val state = mutableStateOf(
             DataVersionUiState.Success(

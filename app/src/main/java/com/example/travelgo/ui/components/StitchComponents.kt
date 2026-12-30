@@ -314,30 +314,14 @@ fun RouteBadgePill(
 @Composable
 fun FarePill(
     text: String,
-    modifier: Modifier = Modifier,
-    isConflict: Boolean = false
+    modifier: Modifier = Modifier
 ) {
-    val container = if (isConflict) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    }
-    val content = if (isConflict) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val border = if (isConflict) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
     Surface(
         modifier = modifier,
-        color = container,
-        contentColor = content,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = CircleShape,
-        border = border
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Text(
             text = text,

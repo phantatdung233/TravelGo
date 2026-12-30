@@ -10,7 +10,6 @@ import com.example.travelgo.domain.RankingMode
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.rankedBy
 import kotlinx.coroutines.runBlocking
@@ -119,11 +118,6 @@ class AcceptanceRoutingParameterizedTest(
             for (ride in rides) {
                 val route = routesById[ride.routeId]
                 assertTrue("${testCase.id}: routeId=${ride.routeId} must exist", route != null)
-                assertEquals(
-                    "${testCase.id}: special route ${ride.routeId} must never appear in plans",
-                    RouteGroup.REGULAR,
-                    route!!.group
-                )
 
                 val direction = directionsById[ride.directionId]
                 assertTrue("${testCase.id}: directionId=${ride.directionId} must exist", direction != null)

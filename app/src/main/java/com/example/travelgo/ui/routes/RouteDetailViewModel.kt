@@ -20,7 +20,6 @@ sealed interface RouteDetailState {
         val route: Route,
         val directions: List<DirectionDetail>,
         val selected: Int = 0,
-        val showIllustrativeSegments: Boolean = true,
         val isSaved: Boolean = false
     ) : RouteDetailState
 }
@@ -86,11 +85,6 @@ class RouteDetailViewModel(
     fun select(index: Int) {
         val ready = state.value as? RouteDetailState.Ready ?: return
         if (index in ready.directions.indices) mutableState.value = ready.copy(selected = index)
-    }
-
-    fun showIllustrations(show: Boolean) {
-        val ready = state.value as? RouteDetailState.Ready ?: return
-        mutableState.value = ready.copy(showIllustrativeSegments = show)
     }
 
     fun toggleSaved() {

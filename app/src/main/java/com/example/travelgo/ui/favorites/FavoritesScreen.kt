@@ -61,7 +61,6 @@ import com.example.travelgo.domain.OTHER_GROUP
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.formatFareCompact
 import com.example.travelgo.domain.formatHours
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
@@ -304,13 +303,9 @@ fun FavoritesScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     RouteBadgePill(
-                                                        label = "Tuyến ${route.routeNo}",
-                                                        useTertiary = route.special
+                                                        label = "Tuyến ${route.routeNo}"
                                                     )
-                                                    FarePill(
-                                                        text = formatFareCompact(route.fare),
-                                                        isConflict = route.fare is FareStatus.FareConflict
-                                                    )
+                                                    FarePill(text = formatFareCompact(route.fareVnd))
                                                 }
                                                 Text(
                                                     text = route.name,

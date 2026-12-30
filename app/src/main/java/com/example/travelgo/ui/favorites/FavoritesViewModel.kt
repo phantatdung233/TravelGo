@@ -13,10 +13,8 @@ import com.example.travelgo.domain.RESERVED_FAVORITE_LABELS
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.findReservedLabelConflict
 import com.example.travelgo.domain.groupFavoritePlaces
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.naturalCompare
 import com.example.travelgo.domain.normalizeFavoriteGroup
 import com.example.travelgo.domain.normalizeFavoriteLabel
@@ -71,9 +69,8 @@ data class SavedRouteSummary(
     val routeId: Int,
     val routeNo: String,
     val name: String,
-    val fare: FareStatus,
-    val operatingHours: OperatingHours,
-    val special: Boolean
+    val fareVnd: Int,
+    val operatingHours: OperatingHours
 )
 
 data class FavoritesScreenState(
@@ -159,9 +156,8 @@ class FavoritesViewModel(
                     routeId = route.id,
                     routeNo = route.routeNo,
                     name = route.name,
-                    fare = route.fare,
-                    operatingHours = route.operatingHours,
-                    special = route.group == RouteGroup.SPECIAL
+                    fareVnd = route.fareVnd,
+                    operatingHours = route.operatingHours
                 )
             }
         mutableState.update { it.copy(savedRoutes = summaries) }

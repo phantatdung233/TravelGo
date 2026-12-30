@@ -7,10 +7,8 @@ import com.example.travelgo.domain.FavoriteRoutesRepository
 import com.example.travelgo.domain.RouteFilter
 import com.example.travelgo.domain.matchesFilter
 import com.example.travelgo.domain.matchesWordPrefix
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.naturalCompare
 import com.example.travelgo.domain.normalizeQuery
 import kotlinx.coroutines.CancellationException
@@ -26,9 +24,8 @@ data class RouteRow(
     val number: String,
     val name: String,
     val endpoints: String,
-    val special: Boolean,
-    val fare: FareStatus = FareStatus.FareMissing,
-    val operatingHours: OperatingHours = OperatingHours.RawText(""),
+    val fareVnd: Int = 0,
+    val operatingHours: OperatingHours = OperatingHours(0, 0),
     val saved: Boolean = false
 ) {
     private val code = normalizeQuery(number)
@@ -108,8 +105,7 @@ class RoutesViewModel(
                             number = route.routeNo,
                             name = route.name,
                             endpoints = ends,
-                            special = route.group == RouteGroup.SPECIAL,
-                            fare = route.fare,
+                            fareVnd = route.fareVnd,
                             operatingHours = route.operatingHours,
                             saved = route.id in savedIds
                         )

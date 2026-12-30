@@ -8,13 +8,11 @@ import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
 import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.ShapeSegment
 import com.example.travelgo.domain.model.Stop
 import com.example.travelgo.domain.model.StopVisit
@@ -45,20 +43,19 @@ class HomeViewModelTest {
             direction = 0,
             name = "Bến Thành → Suối Tiên",
             visits = listOf(
-                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0), false, null),
-                StopVisit(2, 2, ShapeSegment(emptyList(), 0.0), false, null)
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(2, 2, ShapeSegment(listOf(stopA.location, stopB.location), 1000.0))
             )
         )
         val route60 = Route(
             id = 60,
             routeNo = "60-1",
             name = "Bến Thành - Suối Tiên",
-            type = "Phổ thông",
-            group = RouteGroup.REGULAR,
+            type = "Phổ thông - Có trợ giá",
             operator = "Test",
-            fare = FareStatus.Normal(7000),
-            headway = Headway.Minutes(10, 15),
-            operatingHours = OperatingHours.Minutes(300, 1200),
+            fareVnd = 7000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "60",
             totalTrip = "100",
             timetableIn = "",

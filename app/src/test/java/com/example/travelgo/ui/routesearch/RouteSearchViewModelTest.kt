@@ -23,11 +23,10 @@ import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.DatasetCounts
 import com.example.travelgo.domain.model.DatasetManifest
-import com.example.travelgo.domain.model.FareStatus
+import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.OperatingHours
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -67,14 +66,13 @@ class RouteSearchViewModelTest {
         routes = listOf(
             Route(
                 id = 1,
-                routeNo = "08",
-                name = "Bến Thành - Thủ Đức",
-                type = "Phổ thông",
-                group = RouteGroup.REGULAR,
+                routeNo = "01",
+                name = "Bến Thành - Chợ Lớn",
+                type = "Phổ thông - Có trợ giá",
                 operator = "Test",
-                fare = FareStatus.Normal(7000),
-                headway = null,
-                operatingHours = OperatingHours.Minutes(300, 1200),
+                fareVnd = 7000,
+                headway = Headway(10, 15),
+                operatingHours = OperatingHours(300, 1200),
                 timeOfTrip = "",
                 totalTrip = "",
                 timetableIn = "",
@@ -85,12 +83,11 @@ class RouteSearchViewModelTest {
                 id = 2,
                 routeNo = "19",
                 name = "Bến Thành - ĐHQG",
-                type = "Phổ thông",
-                group = RouteGroup.REGULAR,
+                type = "Phổ thông - Có trợ giá",
                 operator = "Test",
-                fare = FareStatus.Normal(7000),
-                headway = null,
-                operatingHours = OperatingHours.Minutes(300, 1200),
+                fareVnd = 7000,
+                headway = Headway(10, 15),
+                operatingHours = OperatingHours(300, 1200),
                 timeOfTrip = "",
                 totalTrip = "",
                 timetableIn = "",
@@ -105,7 +102,7 @@ class RouteSearchViewModelTest {
         totalSeconds = totalSeconds,
         transferCount = transferCount,
         walkMeters = walkMeters,
-        fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000)))
+        fare = PlanFare(7000, listOf(7000))
     )
 
     private class FakeDataRepository(private val data: BaselineData) : DataRepository {
@@ -532,22 +529,21 @@ class RouteSearchViewModelTest {
     fun readyStatePopulatesOverlayAndTimelineAndUpdatesOnPlanSelectDetailAndReset() {
         val plan0 = Plan(
             legs = listOf(
-                Leg.Ride(1, "1-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), estimated = false, fare = FareStatus.Normal(7000), seconds = 900, waitSeconds = 120)
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), fareVnd = 7000, seconds = 900, waitSeconds = 120)
             ),
             totalSeconds = 1020,
             transferCount = 0,
             walkMeters = 0.0,
-            fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000)))
+            fare = PlanFare(7000, listOf(7000))
         )
         val plan1 = Plan(
             legs = listOf(
-                Leg.Ride(2, "2-0", 1, 2, 1, emptyList(), estimated = true, fare = FareStatus.Normal(7000), seconds = 600, waitSeconds = 120)
+                Leg.Ride(2, "2-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), fareVnd = 7000, seconds = 600, waitSeconds = 120)
             ),
             totalSeconds = 720,
             transferCount = 1,
             walkMeters = 100.0,
-            fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000))),
-            estimated = true
+            fare = PlanFare(7000, listOf(7000))
         )
         val vm = createVm(FakePlanner { _, _ -> PlanResult.Ready(listOf(plan0, plan1)) })
         idleMain()
@@ -561,16 +557,15 @@ class RouteSearchViewModelTest {
 
         vm.search()
         idleMain()
-        assertEquals("Tuyến 08", vm.state.value.selectedPlanTimeline?.routeSummary)
-        assertFalse(vm.state.value.selectedPlanOverlay.hasIllustrativeSegments)
+        assertEquals("Tuyến 01", vm.state.value.selectedPlanTimeline?.routeSummary)
+        assertTrue(vm.state.value.selectedPlanOverlay.polylines.isNotEmpty())
 
         vm.selectPlan(1)
         assertEquals("Tuyến 19", vm.state.value.selectedPlanTimeline?.routeSummary)
-        assertTrue(vm.state.value.selectedPlanOverlay.hasIllustrativeSegments)
 
         vm.openPlanDetail(0)
         assertTrue(vm.state.value.isPlanDetailOpen)
-        assertEquals("Tuyến 08", vm.state.value.selectedPlanTimeline?.routeSummary)
+        assertEquals("Tuyến 01", vm.state.value.selectedPlanTimeline?.routeSummary)
 
         vm.closePlanDetail()
         assertFalse(vm.state.value.isPlanDetailOpen)
@@ -591,12 +586,12 @@ class RouteSearchViewModelTest {
     fun transitioningFromReadyToPermissionDeniedClearsPresentationAndClosesDetail() {
         val plan0 = Plan(
             legs = listOf(
-                Leg.Ride(1, "1-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), estimated = false, fare = FareStatus.Normal(7000), seconds = 900, waitSeconds = 120)
+                Leg.Ride(1, "1-0", 1, 2, 1, listOf(LatLng(10.772, 106.698), LatLng(10.866, 106.803)), fareVnd = 7000, seconds = 900, waitSeconds = 120)
             ),
             totalSeconds = 1020,
             transferCount = 0,
             walkMeters = 0.0,
-            fare = PlanFare(7000, hasConflict = false, hasMissing = false, legFares = listOf(FareStatus.Normal(7000)))
+            fare = PlanFare(7000, listOf(7000))
         )
         val location = FakeLocationProvider(permission = true)
         val vm = createVm(FakePlanner { _, _ -> PlanResult.Ready(listOf(plan0)) }, location = location)

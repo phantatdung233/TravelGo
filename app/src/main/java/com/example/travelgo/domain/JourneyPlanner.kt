@@ -1,12 +1,9 @@
 package com.example.travelgo.domain
 
 import com.example.travelgo.domain.model.BaselineData
-import com.example.travelgo.domain.model.FareStatus
-import com.example.travelgo.domain.model.Headway
 import com.example.travelgo.domain.model.LatLng
 import com.example.travelgo.domain.model.Route
 import com.example.travelgo.domain.model.RouteDirection
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 import java.util.PriorityQueue
 import kotlin.math.ceil
@@ -20,8 +17,6 @@ import kotlin.math.roundToInt
  */
 data class PlanningConfig(
     val speedKmh: Double = DEFAULT_SPEED_KMH,
-    val missingShapeFactor: Double = DEFAULT_MISSING_SHAPE_FACTOR,
-    val defaultWaitMinutes: Int = DEFAULT_WAIT_MINUTES,
     val topStops: Int = DEFAULT_TOP_STOPS,
     val maxTransferWalkMeters: Int = DEFAULT_MAX_TRANSFER_WALK_METERS,
     val maxEndWalkMeters: Int = DEFAULT_MAX_END_WALK_METERS,
@@ -32,10 +27,6 @@ data class PlanningConfig(
 ) {
     init {
         require(speedKmh.isFinite() && speedKmh > 0.0) { "speedKmh must be finite and positive" }
-        require(missingShapeFactor.isFinite() && missingShapeFactor > 0.0) {
-            "missingShapeFactor must be finite and positive"
-        }
-        require(defaultWaitMinutes >= 0) { "defaultWaitMinutes must be non-negative" }
         require(topStops > 0) { "topStops must be positive" }
         require(maxTransferWalkMeters >= 0) { "maxTransferWalkMeters must be non-negative" }
         require(maxEndWalkMeters >= 0) { "maxEndWalkMeters must be non-negative" }
@@ -51,8 +42,6 @@ data class PlanningConfig(
 
     companion object {
         const val DEFAULT_SPEED_KMH: Double = 18.0
-        const val DEFAULT_MISSING_SHAPE_FACTOR: Double = 1.3
-        const val DEFAULT_WAIT_MINUTES: Int = 3
         const val DEFAULT_TOP_STOPS: Int = 10
         const val DEFAULT_MAX_TRANSFER_WALK_METERS: Int = 200
         const val DEFAULT_MAX_END_WALK_METERS: Int = 800
@@ -85,8 +74,7 @@ sealed interface Leg {
         val alightStationId: Int,
         val stopCount: Int,
         val geometry: List<LatLng>,
-        val estimated: Boolean,
-        val fare: FareStatus = FareStatus.FareMissing,
+        val fareVnd: Int = 0,
         val seconds: Int = 0,
         val waitSeconds: Int = 0,
         val distanceMeters: Double = 0.0
@@ -94,10 +82,8 @@ sealed interface Leg {
 }
 
 data class PlanFare(
-    val totalAmountVnd: Int?,
-    val hasConflict: Boolean,
-    val hasMissing: Boolean,
-    val legFares: List<FareStatus>
+    val totalAmountVnd: Int,
+    val legFaresVnd: List<Int>
 )
 
 data class Plan(
@@ -105,8 +91,7 @@ data class Plan(
     val totalSeconds: Int,
     val transferCount: Int,
     val walkMeters: Double,
-    val fare: PlanFare,
-    val estimated: Boolean = false
+    val fare: PlanFare
 ) {
     val totalDistanceMeters: Double
         get() = legs.sumOf { leg ->
@@ -140,21 +125,8 @@ fun List<Plan>.rankedBy(mode: RankingMode): List<Plan> = when (mode) {
     )
 }
 
-internal fun summarizeFares(fares: List<FareStatus>): PlanFare {
-    val hasConflict = fares.any { it is FareStatus.FareConflict }
-    val hasMissing = fares.any { it is FareStatus.FareMissing }
-    val total = if (hasConflict || hasMissing || fares.isEmpty()) {
-        null
-    } else {
-        fares.sumOf { (it as FareStatus.Normal).amountVnd }
-    }
-    return PlanFare(
-        totalAmountVnd = total,
-        hasConflict = hasConflict,
-        hasMissing = hasMissing,
-        legFares = fares
-    )
-}
+internal fun summarizeFares(faresVnd: List<Int>): PlanFare =
+    PlanFare(totalAmountVnd = faresVnd.sum(), legFaresVnd = faresVnd)
 
 fun interface RoutePlanner {
     suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult
@@ -162,8 +134,9 @@ fun interface RoutePlanner {
 
 /**
  * Thuật toán tìm đường xe buýt A→B thuần Kotlin bằng Dijkstra có trạng thái (`ADR-0001`).
- * Chỉ xét các Tuyến phổ thông (`RouteGroup.REGULAR`), giới hạn tối đa [PlanningConfig.maxTransfers]
- * lần chuyển tuyến (mặc định `1`), và trả về tối đa [PlanningConfig.maxPlans] phương án đã khử trùng.
+ * Toàn bộ tuyến trong bộ dữ liệu nền đều là tuyến phổ thông đầy đủ 2 chiều và hình dạng,
+ * giới hạn tối đa [PlanningConfig.maxTransfers] lần chuyển tuyến (mặc định `1`),
+ * trả về tối đa [PlanningConfig.maxPlans] phương án đã khử trùng.
  */
 class JourneyPlanner(
     data: BaselineData,
@@ -171,23 +144,20 @@ class JourneyPlanner(
     val config: PlanningConfig = PlanningConfig()
 ) : RoutePlanner {
     private val stopsById: Map<Int, Stop> = data.stops.associateBy { it.id }
-    private val regularRoutes: Map<Int, Route> = data.routes
-        .asSequence()
-        .filter { it.group == RouteGroup.REGULAR }
-        .associateBy { it.id }
+    private val routesById: Map<Int, Route> = data.routes.associateBy { it.id }
 
     private val directions: List<GraphDirection>
     private val boardingsByStopId: Map<Int, List<VisitRef>>
-    private val regularStops: List<Stop>
+    private val activeStops: List<Stop>
 
     init {
         val speedMs = config.speedMetersPerSecond
         val builtDirections = mutableListOf<GraphDirection>()
         val boardingMap = HashMap<Int, MutableList<VisitRef>>()
-        val regularStopIds = HashSet<Int>()
+        val activeStopIds = HashSet<Int>()
 
         for (direction in data.directions) {
-            val route = regularRoutes[direction.routeId] ?: continue
+            val route = routesById[direction.routeId] ?: continue
             if (direction.visits.size < 2) continue
             val dirIdx = builtDirections.size
             val graphDir = buildGraphDirection(direction, route, speedMs)
@@ -195,7 +165,7 @@ class JourneyPlanner(
 
             for (visitIdx in graphDir.stopIds.indices) {
                 val stopId = graphDir.stopIds[visitIdx]
-                regularStopIds += stopId
+                activeStopIds += stopId
                 if (visitIdx < graphDir.stopIds.lastIndex) {
                     boardingMap.getOrPut(stopId) { mutableListOf() } += VisitRef(dirIdx, visitIdx)
                 }
@@ -204,18 +174,18 @@ class JourneyPlanner(
 
         directions = builtDirections
         boardingsByStopId = boardingMap
-        regularStops = regularStopIds.mapNotNull { stopsById[it] }
+        activeStops = activeStopIds.mapNotNull { stopsById[it] }
     }
 
     override suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult {
         val originLatLng = LatLng(origin.lat, origin.lng)
         val destLatLng = LatLng(destination.lat, destination.lng)
 
-        val originCandidates = nearbyStops(regularStops, originLatLng, config.candidateRadiusMeters)
+        val originCandidates = nearbyStops(activeStops, originLatLng, config.candidateRadiusMeters)
             .take(config.topStops)
         if (originCandidates.isEmpty()) return PlanResult.OriginTooFar
 
-        val destCandidates = nearbyStops(regularStops, destLatLng, config.candidateRadiusMeters)
+        val destCandidates = nearbyStops(activeStops, destLatLng, config.candidateRadiusMeters)
             .take(config.topStops)
         if (destCandidates.isEmpty()) return PlanResult.DestinationTooFar
 
@@ -517,8 +487,7 @@ class JourneyPlanner(
             )
         }
 
-        val rideFares = mutableListOf<FareStatus>()
-        var anyEstimated = false
+        val rideFares = mutableListOf<Int>()
 
         for ((index, slice) in candidate.rides.withIndex()) {
             val dir = directions[slice.dirIdx]
@@ -529,12 +498,7 @@ class JourneyPlanner(
                 dir.cumulativeSeconds[slice.boardVisitIdx]
             val rideDistanceMeters = dir.cumulativeMeters[slice.alightVisitIdx] -
                 dir.cumulativeMeters[slice.boardVisitIdx]
-            val hasEstimatedSegment =
-                dir.estimatedPrefixCount[slice.alightVisitIdx] -
-                    dir.estimatedPrefixCount[slice.boardVisitIdx] > 0
-            val estimated = hasEstimatedSegment || dir.waitEstimated
-            if (estimated) anyEstimated = true
-            rideFares += dir.fare
+            rideFares += dir.fareVnd
 
             legs += Leg.Ride(
                 routeId = dir.routeId,
@@ -543,8 +507,7 @@ class JourneyPlanner(
                 alightStationId = alightStopId,
                 stopCount = slice.alightVisitIdx - slice.boardVisitIdx,
                 geometry = geometry,
-                estimated = estimated,
-                fare = dir.fare,
+                fareVnd = dir.fareVnd,
                 seconds = rideSeconds.roundToInt(),
                 waitSeconds = dir.waitSeconds.roundToInt(),
                 distanceMeters = rideDistanceMeters
@@ -580,8 +543,7 @@ class JourneyPlanner(
             totalSeconds = candidate.totalSecondsDouble.roundToInt(),
             transferCount = candidate.transferCount,
             walkMeters = candidate.walkMeters,
-            fare = summarizeFares(rideFares),
-            estimated = anyEstimated
+            fare = summarizeFares(rideFares)
         )
     }
 
@@ -614,7 +576,6 @@ class JourneyPlanner(
         val segmentGeometries = Array<List<LatLng>>(count) { emptyList() }
         val cumulativeMeters = DoubleArray(count)
         val cumulativeSeconds = DoubleArray(count)
-        val estimatedPrefixCount = IntArray(count)
 
         for (i in 0 until count) {
             val visit = visits[i]
@@ -623,46 +584,35 @@ class JourneyPlanner(
             stopLocations[i] = stop.location
 
             if (i > 0) {
-                val prevVisit = visits[i - 1]
                 val prevLocation = stopLocations[i - 1]
-                val hasShape = !prevVisit.synthesized &&
-                    !visit.synthesized &&
-                    visit.segment.path.size >= 2 &&
+                val lengthMeters = if (visit.segment.path.size >= 2 &&
                     visit.segment.lengthMeters.isFinite() &&
                     visit.segment.lengthMeters > 0.0
-                val lengthMeters = if (hasShape) {
+                ) {
                     segmentGeometries[i] = visit.segment.path
                     visit.segment.lengthMeters
                 } else {
                     segmentGeometries[i] = listOf(prevLocation, stop.location)
-                    haversineMeters(prevLocation, stop.location) * config.missingShapeFactor
+                    haversineMeters(prevLocation, stop.location)
                 }
                 cumulativeMeters[i] = cumulativeMeters[i - 1] + lengthMeters
                 cumulativeSeconds[i] = cumulativeSeconds[i - 1] + lengthMeters / speedMs
-                estimatedPrefixCount[i] = estimatedPrefixCount[i - 1] + if (hasShape) 0 else 1
             }
         }
 
-        val (waitSeconds, waitEstimated) = when (val headway = route.headway) {
-            is Headway.Minutes -> {
-                val avgMinutes = (headway.minimum + headway.maximum) / 2.0
-                (avgMinutes / 2.0 * 60.0) to false
-            }
-            is Headway.RawText, null -> (config.defaultWaitMinutes * 60.0) to true
-        }
+        val avgHeadwayMinutes = (route.headway.minimum + route.headway.maximum) / 2.0
+        val waitSeconds = avgHeadwayMinutes / 2.0 * 60.0
 
         return GraphDirection(
             id = direction.id,
             routeId = direction.routeId,
-            fare = route.fare,
+            fareVnd = route.fareVnd,
             waitSeconds = waitSeconds,
-            waitEstimated = waitEstimated,
             stopIds = stopIds,
             stopLocations = stopLocations,
             segmentGeometries = segmentGeometries,
             cumulativeMeters = cumulativeMeters,
-            cumulativeSeconds = cumulativeSeconds,
-            estimatedPrefixCount = estimatedPrefixCount
+            cumulativeSeconds = cumulativeSeconds
         )
     }
 
@@ -716,15 +666,13 @@ private class WalkSession(private val provider: WalkRouteProvider) {
 private class GraphDirection(
     val id: String,
     val routeId: Int,
-    val fare: FareStatus,
+    val fareVnd: Int,
     val waitSeconds: Double,
-    val waitEstimated: Boolean,
     val stopIds: IntArray,
     val stopLocations: Array<LatLng>,
     val segmentGeometries: Array<List<LatLng>>,
     val cumulativeMeters: DoubleArray,
-    val cumulativeSeconds: DoubleArray,
-    val estimatedPrefixCount: IntArray
+    val cumulativeSeconds: DoubleArray
 )
 
 private data class RideSlice(

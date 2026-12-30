@@ -2,7 +2,6 @@ package com.example.travelgo.domain
 
 import com.example.travelgo.domain.model.BaselineData
 import com.example.travelgo.domain.model.Route
-import com.example.travelgo.domain.model.RouteGroup
 import com.example.travelgo.domain.model.Stop
 
 sealed interface SearchResult {
@@ -10,8 +9,7 @@ sealed interface SearchResult {
         val routeId: Int,
         val routeNo: String,
         val name: String,
-        val endpoints: String,
-        val special: Boolean
+        val endpoints: String
     ) : SearchResult
 
     data class StopResult(
@@ -121,8 +119,7 @@ class RouteSearchSource(data: BaselineData) : SearchSource {
                 routeId = route.id,
                 routeNo = route.routeNo,
                 name = route.name,
-                endpoints = endpoints,
-                special = route.group == RouteGroup.SPECIAL
+                endpoints = endpoints
             )
             Entry(
                 result = result,

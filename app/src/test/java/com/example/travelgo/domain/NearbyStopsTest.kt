@@ -23,7 +23,7 @@ class NearbyStopsTest {
     @Test fun baselineSearchAndVisits() = runBlocking {
         val data = AssetDataRepository { File("src/main/assets/baseline", it).readBytes() }.loadBaseline()
         val index = StationIndex(data)
-        assertEquals(46, data.directions.sumOf { d -> d.visits.count { it.stopId == 35 } })
+        assertEquals(42, data.directions.sumOf { d -> d.visits.count { it.stopId == 35 } })
         assertEquals(1, index.search("ben xe buyt sai gon").orEmpty().count { it.id == 35 })
         assertNull(index.search("l"))
         assertNotNull(index.search("lê"))
