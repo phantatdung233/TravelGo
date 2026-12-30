@@ -19,7 +19,7 @@ SEMVER_RE = re.compile(r"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$")
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 FIRESTORE_COLLECTION = "datasets"
 FIRESTORE_DOCUMENT = "latest"
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ASSETS = ROOT / "app/src/main/assets/baseline"
 
 

@@ -8,8 +8,8 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-RAW = ROOT / "data/raw"
+ROOT = Path(__file__).resolve().parents[3]
+RAW = ROOT / "tools/baseline-data/raw"
 ASSETS = ROOT / "app/src/main/assets/baseline"
 VERSION = "1.0.0"
 RELEASED_AT = "2026-11-29T00:00:00+07:00"
