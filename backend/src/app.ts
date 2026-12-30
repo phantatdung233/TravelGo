@@ -1,0 +1,153 @@
+import type { DatabaseSync } from "node:sqlite";
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import Fastify, { type FastifyInstance } from "fastify";
+import { ZodError } from "zod";
+import { createRequireAdminAuth } from "./auth/adminAuth.js";
+import { loadConfig, type AppConfig } from "./config.js";
+import { openDatabase } from "./db/database.js";
+import { AppError } from "./errors.js";
+import { registerAdminAuthRoutes } from "./routes/adminAuthRoutes.js";
+import { registerAdminDirectionsRoutes } from "./routes/adminDirectionsRoutes.js";
+import { registerAdminReleasesRoutes } from "./routes/adminReleasesRoutes.js";
+import { registerAdminRoutesRoutes } from "./routes/adminRoutesRoutes.js";
+import { registerAdminRoutingRoutes } from "./routes/adminRoutingRoutes.js";
+import { registerAdminStopsRoutes } from "./routes/adminStopsRoutes.js";
+import { registerPublicRoutes } from "./routes/publicRoutes.js";
+import { ReleaseService } from "./services/releaseService.js";
+import {
+  RoutingSnapService,
+  ValhallaRoadRoutingClient,
+  type RoadRoutingClient,
+} from "./services/routingSnapService.js";
+import { TransitService } from "./services/transitService.js";
+import { ValidationService } from "./services/validationService.js";
+import {
+  LocalDiskReleaseStorage,
+  type ReleaseStorage,
+} from "./storage/releaseStorage.js";
+
+export interface BuildAppOptions {
+  config?: Partial<AppConfig>;
+  db?: DatabaseSync;
+  releaseStorage?: ReleaseStorage;
+  roadRoutingClient?: RoadRoutingClient;
+  logger?: boolean;
+}
+
+function resolveCorsOrigin(corsOrigin: string): boolean | string | string[] {
+  const trimmed = corsOrigin.trim();
+  if (trimmed === "*") {
+    return true;
+  }
+  const origins = trimmed
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (origins.length === 0) {
+    return true;
+  }
+  return origins.length === 1 ? origins[0]! : origins;
+}
+
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const config = loadConfig(options.config);
+  const ownsDb = !options.db;
+  const db = options.db ?? openDatabase(config.databasePath);
+  const releaseStorage =
+    options.releaseStorage ?? new LocalDiskReleaseStorage(config.releasesDir);
+  const roadRoutingClient =
+    options.roadRoutingClient ??
+    new ValhallaRoadRoutingClient(config.routingSnapUrl);
+
+  const validationService = new ValidationService(db);
+  const releaseService = new ReleaseService(db, releaseStorage, validationService);
+  const transitService = new TransitService(db);
+  const routingSnapService = new RoutingSnapService(roadRoutingClient);
+  const requireAdminAuth = createRequireAdminAuth(config);
+
+  const app = Fastify({
+    logger: options.logger ?? false,
+  });
+
+  // Allow empty JSON request bodies cleanly (e.g., POST /logout or POST /rollback without payload).
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "string" },
+    (_request, body, done) => {
+      const text = typeof body === "string" ? body.trim() : "";
+      if (!text) {
+        done(null, {});
+        return;
+      }
+      try {
+        done(null, JSON.parse(text));
+      } catch (error) {
+        done(error as Error, undefined);
+      }
+    },
+  );
+
+  await app.register(cookie);
+  await app.register(cors, {
+    origin: resolveCorsOrigin(config.corsOrigin),
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof AppError) {
+      return reply.status(error.statusCode).send({
+        error: error.code,
+        message: error.message,
+        ...(error.payload ?? {}),
+      });
+    }
+
+    if (error instanceof ZodError) {
+      const firstIssue = error.issues[0];
+      return reply.status(400).send({
+        error: "INVALID_REQUEST",
+        message: firstIssue?.message ?? "Dữ liệu yêu cầu không hợp lệ",
+        issues: error.issues,
+      });
+    }
+
+    const statusCode =
+      typeof (error as { statusCode?: unknown }).statusCode === "number"
+        ? (error as { statusCode: number }).statusCode
+        : 500;
+    if (statusCode >= 400 && statusCode < 500) {
+      return reply.status(statusCode).send({
+        error: "BAD_REQUEST",
+        message: error instanceof Error ? error.message : "Yêu cầu không hợp lệ",
+      });
+    }
+
+    app.log.error(error);
+    return reply.status(500).send({
+      error: "INTERNAL_SERVER_ERROR",
+      message: "Lỗi máy chủ nội bộ",
+    });
+  });
+
+  await registerPublicRoutes(app, { releaseService });
+  await registerAdminAuthRoutes(app, { config, requireAdminAuth });
+  await registerAdminRoutesRoutes(app, { transitService, requireAdminAuth });
+  await registerAdminStopsRoutes(app, { transitService, requireAdminAuth });
+  await registerAdminDirectionsRoutes(app, { transitService, requireAdminAuth });
+  await registerAdminRoutingRoutes(app, { routingSnapService, requireAdminAuth });
+  await registerAdminReleasesRoutes(app, {
+    validationService,
+    releaseService,
+    requireAdminAuth,
+  });
+
+  if (ownsDb) {
+    app.addHook("onClose", async () => {
+      db.close();
+    });
+  }
+
+  return app;
+}
