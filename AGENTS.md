@@ -1,36 +1,49 @@
 # TravelGo
 
-Single-module Android app organized by **Package-by-Feature** with Dagger Hilt (KSP) DI (Kotlin + Jetpack Compose Material 3, `minSdk = 26`, `targetSdk = 37`, namespace & `applicationId` = `com.travelgo.app`).
+Monorepo for HCMC bus transit lookup & routing across three stacks:
+- `app/` — Single-module Android app (Package-by-Feature, Kotlin + Jetpack Compose M3, Dagger Hilt KSP, `minSdk = 26`, `targetSdk = 37`, `com.travelgo.app`). No embedded baseline assets or Firebase dependencies; syncs immutable `.zip` snapshots over HTTP (`InitialSyncScreen` on cold start, offline cache thereafter) while keeping user data local in Room v4.
+- `backend/` — Node.js (`>= 22.5`, built-in `node:sqlite` WAL + FK), TypeScript, Fastify 5 CMS API. Source of truth for transit data (`DRAFT`/`PUBLISHED`/`ARCHIVED` routes), graph validation, SemVer `.zip` snapshot publishing, monotonic SemVer rollback, road auto-snap proxy, and `ReleaseStorage` abstraction. Initial 118-route `.xyz` seed lives in `backend/seed/raw/`.
+- `admin-web/` — React 19 + Vite + TypeScript + Tailwind + Leaflet SPA for managing routes, stops, direction visits/polylines, validation, publish, and rollback.
 
-## Architecture overview
+## Android package layout (`app/src/main/java/com/travelgo/app`)
 
-- `com.travelgo.app` — Hilt composition root (`TravelGoApplication`, `MainActivity`).
-- `com.travelgo.app.navigation` — `MainScaffold`, `TravelGoBottomBar`, `TopLevelDestination`, `TravelGoNavHost` (UI composition root).
-- `com.travelgo.app.core.{model,domain,baseline,database,location,designsystem}` — Shared pure-Kotlin models/contracts, Room v4 database + DAOs, baseline dataset loader, location provider, M3 theme, `App*` components, and `TravelGoMap`.
-- `com.travelgo.app.feature.{home,map,routes,journey,favorites,placesearch,history,fareguide,dataupdate,settings}` — 10 isolated top-level features (each with lightweight `domain/`, `data/`, `di/`, `ui/` subpackages as needed; cross-feature imports are forbidden).
-- `tools/baseline-data/{raw,scripts}` — Offline Python baseline dataset pipeline.
+- Root (`TravelGoApplication`, `MainActivity`) — Hilt composition root & cold-start `InitialSyncScreen` gate.
+- `navigation` — `MainScaffold`, `TravelGoBottomBar`, `TopLevelDestination`, `TravelGoNavHost`.
+- `core.{model,domain,baseline,database,location,designsystem}` — Pure-Kotlin models/contracts, Room v4 + DAOs, baseline snapshot parser/repository, location provider, M3 theme, `App*` components, `TravelGoMap`.
+- `feature.{home,map,routes,journey,favorites,placesearch,history,fareguide,dataupdate,settings}` — 10 isolated features (cross-feature imports forbidden; enforced by Gradle guards).
+- Test-only 118-route snapshot fixture lives in `app/src/test/resources/baseline/` (never packaged into APKs).
 
-## Build & verification
+## Build, seed & verification
 
-- Full check (unit/UI tests + lint + all 3 architecture guards): `./gradlew check`
-- Architecture guards individually: `./gradlew :app:verifyDomainPurity :app:verifyUiAntiSlop :app:verifyFeatureIsolation`
-- Build debug APK: `./gradlew :app:assembleDebug`
-- Unit & host Compose UI tests: `./gradlew :app:testDebugUnitTest`
-- Compile instrumented tests: `./gradlew :app:compileDebugAndroidTestKotlin`
-- Instrumented tests (emulator/device): `./gradlew :app:connectedDebugAndroidTest`
-- Baseline data validation & tests: `python3 -B tools/baseline-data/scripts/validate.py && python3 -B -m unittest discover -s tools/baseline-data/scripts`
+### Backend (`backend/`)
+- Install & seed (`1.0.0` into SQLite + `ReleaseStorage`): `cd backend && npm ci && npm run seed`
+- Dev / prod server: `npm run dev` | `npm run build && npm start`
+- Full check: `cd backend && npx tsc --noEmit && npm test && npm run build`
 
-## Two-phase execution workflow
+### Web Admin (`admin-web/`)
+- Install & dev server (`:5173`, proxies `/api` & `/health` to `:3001`): `cd admin-web && npm ci && npm run dev`
+- Full check: `cd admin-web && npx tsc --noEmit && npm test && npm run build`
 
-Run feature or refactor work in two phases, in order:
+### Android (`app/`)
+- Full check + APK + androidTest compile: `./gradlew check :app:assembleDebug :app:compileDebugAndroidTestKotlin`
+- Architecture guards: `./gradlew :app:verifyDomainPurity :app:verifyUiAntiSlop :app:verifyFeatureIsolation`
+- Unit & host Compose/Hilt tests (100% offline): `./gradlew :app:testDebugUnitTest`
+- Instrumented tests (device/emulator): `./gradlew :app:connectedDebugAndroidTest`
+- Live Backend ↔ Android snapshot verification (opt-in against a running seeded backend):
+  `./gradlew :app:testDebugUnitTest --tests com.travelgo.app.acceptance.BackendSnapshotContractTest -DTRAVELGO_LIVE_BACKEND_URL=http://127.0.0.1:<port> -DTRAVELGO_LIVE_ADMIN_TOKEN=<password>`
 
-1. **Phase 1: Logic & state first.** Build and test `core/{model,domain}` or `feature/<name>/domain/` models and algorithms, `data/` repositories/adapters + `di/` Hilt bindings, and screen `UiState` / `@HiltViewModel`.
+## Android two-phase execution workflow
+
+Run Android feature or refactor work in two phases, in order:
+
+1. **Phase 1: Logic & state first.** Build and test `core/{model,domain}` or `feature/<name>/domain/`, `data/` adapters + `di/` bindings, and screen `UiState` / `@HiltViewModel`.
    - *Completion criterion*: `./gradlew :app:testDebugUnitTest :app:verifyDomainPurity :app:verifyFeatureIsolation` passes.
-2. **Phase 2: UI assembly & verification.** Follow `DESIGN.md` and build Compose UI from `androidx.compose.material3` primitives, `core/designsystem` (`App*` components, `MaterialTheme.colorScheme` roles, `MaterialTheme.typography`, `Shapes`, and `Spacing` tokens), covering `Loading`, `Empty`, `Error`, and `Success`.
-   - *Completion criterion*: `./gradlew check :app:assembleDebug` passes (`:app:verifyDomainPurity`, `:app:verifyUiAntiSlop`, `:app:verifyFeatureIsolation`, Android Lint, and host Compose UI tests at `1.0` and `1.3` font scales).
+2. **Phase 2: UI assembly & verification.** Follow `DESIGN.md` using `androidx.compose.material3` primitives and `core/designsystem` (`App*` components, `MaterialTheme.colorScheme`, `MaterialTheme.typography`, `Shapes`, `Spacing`), covering `Loading`, `Empty`, `Error`, and `Success`.
+   - *Completion criterion*: `./gradlew check :app:assembleDebug` passes (all 3 guards, Android Lint, and host Compose tests at `1.0` and `1.3` font scales).
 
-## Design & domain docs
+## Reference docs (read when relevant)
 
-- Design system: `DESIGN.md`
-- Domain glossary: `GLOSSARY.md`
-- Architecture Decision Records: `docs/adr/`
+- Backend & Web Admin setup, API contract, `API_BASE_URL` override, backup, and S3/R2 `ReleaseStorage`: `docs/backend-admin.md`
+- Material 3 design tokens & anti-slop rules (Android UI work): `DESIGN.md`
+- Canonical Vietnamese transit & UI terms: `GLOSSARY.md`
+- Architecture Decision Records (trade-offs & superseded decisions): `docs/adr/`

@@ -4,7 +4,7 @@ Tài liệu này mô tả **Phạm vi nghiệm thu tìm đường** gồm **20 c
 
 ## 1. Cơ sở dữ liệu và quy tắc đối chiếu
 
-- **Bộ dữ liệu nền**: phiên bản `1.0.0` (`app/src/main/assets/baseline/` gồm `stops.json`, `directions.json`, `routes.json`).
+- **Bộ dữ liệu nền**: phiên bản `1.0.0` (fixture kiểm thử tại `app/src/test/resources/baseline/` gồm `stops.json`, `directions.json`, `routes.json`, sinh từ snapshot phát hành chuẩn `1.0.0`).
 - **Phạm vi tuyến**: toàn bộ **118 Tuyến phổ thông** đủ dữ liệu trong bộ dữ liệu nền (đã loại bỏ 11 tuyến đặc biệt hoặc thiếu dữ liệu ở bước chuẩn hoá).
 - **Nguồn đáp án**: tra cứu trực tiếp bằng kiểm tra vét cạn (brute-force) trên `stops.json`, `directions.json`, `routes.json` — không lấy từ kết quả chạy ứng dụng.
 - **Quy tắc đi bộ giả lập cố định (`walkModel`)**:

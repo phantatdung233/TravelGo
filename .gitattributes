@@ -1,1 +1,1 @@
-app/src/main/assets/baseline/*.json text eol=lf
+app/src/test/resources/baseline/*.json text eol=lf

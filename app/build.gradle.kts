@@ -73,6 +73,13 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all { test ->
+                listOf("TRAVELGO_LIVE_BACKEND_URL", "TRAVELGO_LIVE_ADMIN_TOKEN").forEach { key ->
+                    providers.systemProperty(key).orNull?.let { value ->
+                        test.systemProperty(key, value)
+                    }
+                }
+            }
         }
     }
 }
