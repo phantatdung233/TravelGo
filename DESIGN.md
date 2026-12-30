@@ -12,9 +12,9 @@ platform:
   reference_viewport: "360x800dp"
   supported_font_scales: [1.0, 1.3]
 colors:
-  source: "TravelGoLightColorScheme / TravelGoDarkColorScheme defined centrally in ui/theme/Color.kt"
+  source: "TravelGoLightColorScheme / TravelGoDarkColorScheme defined centrally in core/designsystem/theme/Color.kt"
   static_hex_allowed: false
-  static_hex_exception: "app/src/main/java/com/example/travelgo/ui/theme/Color.kt"
+  static_hex_exception: "app/src/main/java/com/travelgo/app/core/designsystem/theme/Color.kt"
   light:
     primary: "#006D38"
     onPrimary: "#FFFFFF"
@@ -110,9 +110,9 @@ Giao diện bám theo ba nguyên tắc:
 
 ## Colors
 
-Bảng màu thương hiệu được khai báo duy nhất tại `com.example.travelgo.ui.theme.Color` (`ui/theme/Color.kt`) và cung cấp qua `TravelGoTheme`. Mọi file UI khác trong `ui/**` chỉ lấy màu qua `MaterialTheme.colorScheme.<role>`:
+Bảng màu thương hiệu được khai báo duy nhất tại `com.travelgo.app.core.designsystem.theme.Color` (`core/designsystem/theme/Color.kt`) và cung cấp qua `TravelGoTheme`. Mọi file UI khác trong `core/designsystem/**`, `navigation/**` và `feature/*/ui/**` chỉ lấy màu qua `MaterialTheme.colorScheme.<role>`:
 
-- `primary` / `onPrimary`: Phần đầu màn hình bo góc (`StitchHeader` / `StitchSubHeader`), nút hành động chính (Primary CTA), viên thuốc tab đang chọn trên `NavigationBar`, bộ lọc đang chọn, nét liền của chặng xe buýt và chip tuyến chính.
+- `primary` / `onPrimary`: Phần đầu màn hình bo góc (`AppHeader` / `AppSubHeader`), nút hành động chính (Primary CTA), viên thuốc tab đang chọn trên `TravelGoBottomBar`, bộ lọc đang chọn, nét liền của chặng xe buýt và chip tuyến chính.
 - `primaryContainer` / `onPrimaryContainer`: Biểu tượng nổi trên phần đầu màn hình và chip tuyến VinBus.
 - `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, `Nhà`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Bản nhúng sẵn`, `Offline`) và chip `Tất cả tuyến (N)`.
 - `tertiary` / `tertiaryContainer`: Đường đi bộ thực tế (nét đứt), biểu tượng điểm đến / chặng đi bộ, chip tuyến xen kẽ, lối tắt `Tuyến xe`, `Nơi làm`, `Lịch sử tìm đường` và biểu tượng tuyến đã lưu.
@@ -146,17 +146,17 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.example.tra
 
 ## Shapes
 
-Khai báo tập trung trong `Shape.kt` và `StitchComponents.kt`:
+Khai báo tập trung trong `core/designsystem/theme/Shape.kt` và `core/designsystem/components/`:
 - Control & TextField (`Shapes.medium` = `12.dp`): ô nhập liệu, khung biểu tượng phụ.
 - Card & Map Preview (`Shapes.large` = `16.dp`): thẻ nội dung, bản đồ thu nhỏ `200.dp`.
-- Bottom Sheet, Dialog & Header Bottom (`Shapes.extraLarge` = `28.dp`): đỉnh `ModalBottomSheet` / `BottomSheetScaffold`, khung `AlertDialog`, cạnh dưới `StitchHeader`.
+- Bottom Sheet, Dialog & Header Bottom (`Shapes.extraLarge` = `28.dp`): đỉnh `ModalBottomSheet` / `BottomSheetScaffold`, khung `AppDialog`, cạnh dưới `AppHeader`.
 - Button, Search Pill, Filter Chip & Route Badge (`CircleShape` / full-round).
 
 ## Components
 
-### 1. Primitives & Stitch Components (`ui/components/`)
+### 1. Primitives & Shared Components (`core/designsystem/`)
 - Dùng thành phần chuẩn từ `androidx.compose.material3` và `material-icons-extended`.
-- Thành phần dùng chung: `StitchHeader`, `StitchSubHeader`, `StitchCard`, `StitchPillSearchField`, `RouteBadgePill`, `FarePill`, `StitchEmptyCard`, `StitchErrorBanner`, `StitchSkeletonCard`, `PlanCard`, `PlacePickerSheet`, `TravelGoMap`.
+- Thành phần dùng chung (`core/designsystem/components/` & `core/designsystem/map/`): `AppHeader`, `AppSubHeader`, `AppCard`, `AppSheetDragHandle`, `AppSheetTopShape`, `AppPillSearchField`, `AppDialog`, `RouteBadgePill`, `FarePill`, `AppEmptyCard`, `AppErrorBanner`, `AppSkeletonCard`, `PlacePickerSheet`, `TravelGoMap` (cùng `PlanCard` trong `feature/journey/ui/`).
 - Mọi khung bản đồ OpenStreetMap luôn giữ dòng ghi công `© OpenStreetMap contributors`.
 
 ### 2. Bốn trạng thái bắt buộc
@@ -166,11 +166,11 @@ Mọi màn hình hoặc bottom sheet có tải hay truy vấn dữ liệu đều
 
 ### Do's
 - Lấy màu từ `MaterialTheme.colorScheme.*`, kiểu chữ từ `MaterialTheme.typography.*` và khoảng cách từ `Spacing.*`.
-- Khai báo toàn bộ mã màu thương hiệu duy nhất trong `ui/theme/Color.kt`.
+- Khai báo toàn bộ mã màu thương hiệu duy nhất trong `core/designsystem/theme/Color.kt`.
 - Giữ rõ thông điệp tách bạch cho các nhánh không có kết quả (`NoRoute`, `OriginTooFar`, `DestinationTooFar`, `WalkUnavailable`, `DataUnavailable`) và giữ cụm `"trên mạng tuyến nền"`.
 - Giữ tương thích ngược cho nhãn dữ liệu cũ (`"Nơi làm việc"` ↔ `"Nơi làm"`).
 
 ### Don'ts
-- Không hardcode mã màu hex (`Color(0x...)`, `Color.parseColor(...)`) ngoài `ui/theme/Color.kt`. Task `:app:verifyUiAntiSlop` kiểm tra tự động quy tắc này khi build.
+- Không hardcode mã màu hex (`Color(0x...)`, `Color.parseColor(...)`) ngoài `core/designsystem/theme/Color.kt`. Task `:app:verifyUiAntiSlop` kiểm tra tự động quy tắc này khi build.
 - Không dùng gradient trang trí (`Brush.linearGradient`, `radialGradient`, `sweepGradient`), glassmorphism hoặc bóng đổ dày.
 - Không hiển thị dữ liệu giả không có nguồn thực tế (như ETA xe tới trạm theo thời gian thực hay nút theo dõi GPS trực tiếp chưa có dịch vụ).

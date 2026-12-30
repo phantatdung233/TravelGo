@@ -15,33 +15,40 @@
 
 | Thành phần | Công nghệ |
 | --- | --- |
-| Nền tảng | Kotlin 2.2, Android Gradle Plugin 9.4 (`minSdk = 26`, `targetSdk = 37`) |
+| Nền tảng | Kotlin 2.2, Android Gradle Plugin 9.4 (`minSdk = 26`, `targetSdk = 37`, `com.travelgo.app`) |
 | Giao diện | Jetpack Compose Material 3, Navigation Compose, font Be Vietnam Pro nhúng offline |
+| Dependency Injection | Dagger Hilt (KSP) + `hilt-navigation-compose` |
 | Bản đồ | OpenStreetMap qua `osmdroid` |
-| Lưu trữ cục bộ | Room, DataStore Preferences |
+| Lưu trữ cục bộ | Room (schema v4), DataStore Preferences |
 | Mạng & cập nhật | OkHttp, `kotlinx.serialization`, Firebase Storage/Firestore |
-| Kiểm thử | JUnit 4, Robolectric, Compose UI Test, Android Lint |
+| Kiểm thử | JUnit 4, Robolectric, Hilt Testing, Compose UI Test, Android Lint |
 
 ## Cấu trúc thư mục
 
+Ứng dụng tổ chức theo kiến trúc **Package-by-Feature** trong một Gradle module duy nhất (`:app`) với các hợp đồng dùng chung nằm tại `core/` và 10 feature cô lập trong `feature/`:
+
     TravelGo/
     ├── app/
-    │   ├── build.gradle.kts                  # Cấu hình build, guard purity & anti-slop
+    │   ├── build.gradle.kts                  # Cấu hình build & 3 guard: purity, anti-slop, feature isolation
     │   ├── google-services.json              # Tệp giữ chỗ Firebase (thay bằng tệp thật khi bật cập nhật)
     │   └── src/
     │       ├── main/
     │       │   ├── assets/baseline/          # Dữ liệu nền chuẩn hoá (118 tuyến, 236 chiều, 4.279 trạm)
-    │       │   ├── java/com/example/travelgo/
-    │       │   │   ├── data/                 # Room, DataStore, Asset/Firebase, OkHttp, vị trí, cache đi bộ
-    │       │   │   ├── domain/               # Mô hình & thuật toán tìm đường thuần Kotlin
-    │       │   │   └── ui/                   # Theme M3, điều hướng 4 tab, màn hình & ViewModel
+    │       │   ├── java/com/travelgo/app/
+    │       │   │   ├── TravelGoApplication.kt / MainActivity.kt  # Điểm khởi tạo Hilt
+    │       │   │   ├── navigation/           # MainScaffold, TravelGoBottomBar, TravelGoNavHost
+    │       │   │   ├── core/                 # model, domain, baseline, database, location, designsystem
+    │       │   │   └── feature/              # 10 feature cô lập: home, map, routes, journey, favorites,
+    │       │   │                             # placesearch, history, fareguide, dataupdate, settings
     │       │   ├── keepRules/                # Quy tắc giữ mã khi tối ưu bản phát hành
     │       │   └── res/                      # Font Be Vietnam Pro, biểu tượng & cấu hình tài nguyên
-    │       ├── test/                         # Unit test, Robolectric, Host Compose UI & 22 ca nghiệm thu
+    │       ├── debug/                        # HiltTestActivity dùng cho Compose + Hilt tests
+    │       ├── test/                         # Cây kiểm thử phản chiếu 1-1 + 22 ca nghiệm thu (acceptance)
     │       └── androidTest/                  # Kiểm thử hiệu năng trên thiết bị/máy ảo
-    ├── data/
-    │   ├── raw/                              # Dữ liệu nguồn gốc (.xyz)
-    │   └── tools/                            # Bộ chuẩn hoá, kiểm định & phát hành Python
+    ├── tools/
+    │   └── baseline-data/
+    │       ├── raw/                          # Dữ liệu nguồn gốc (.xyz)
+    │       └── scripts/                      # Bộ chuẩn hoá, kiểm định & phát hành Python
     ├── docs/
     │   ├── adr/                              # Quyết định kiến trúc (ADR 0001–0009)
     │   ├── qa/acceptance-cases.md            # Bảng 22 ca nghiệm thu tìm đường chuẩn
@@ -49,7 +56,7 @@
     │   └── firebase.md                       # Hướng dẫn cấu hình & phát hành gói dữ liệu Firebase
     ├── gradle/                               # Version catalog (libs.versions.toml) & Gradle wrapper
     ├── AGENTS.md                             # Hướng dẫn build & quy trình kiểm chứng
-    ├── DESIGN.md                             # Hệ thiết kế Material 3 (Stitch)
+    ├── DESIGN.md                             # Hệ thiết kế Material 3
     ├── GLOSSARY.md                           # Thuật ngữ chuẩn của ứng dụng
     └── README.md
 
@@ -64,7 +71,8 @@
 ## Kiểm thử
 
 - Chạy toàn bộ unit test và host Compose UI test: `./gradlew :app:testDebugUnitTest`
-- Kiểm tra toàn diện trước khi tạo PR (tests, Android Lint, kiểm tra purity & anti-slop, đóng gói APK): `./gradlew check :app:assembleDebug`
+- Kiểm tra toàn diện trước khi tạo PR (tests, Android Lint, 3 guard `verifyDomainPurity` / `verifyUiAntiSlop` / `verifyFeatureIsolation`, đóng gói APK): `./gradlew check :app:assembleDebug`
+- Kiểm định bộ dữ liệu nền Python: `python3 -B tools/baseline-data/scripts/validate.py && python3 -B -m unittest discover -s tools/baseline-data/scripts`
 - Chạy kiểm thử tích hợp trên thiết bị/máy ảo kết nối: `./gradlew :app:connectedDebugAndroidTest`
 
 ## Dữ liệu nền & ghi công

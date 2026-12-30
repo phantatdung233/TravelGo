@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
 }
 
 val googleServicesFile = layout.projectDirectory.file("google-services.json").asFile
@@ -11,13 +12,13 @@ if (googleServicesFile.isFile && googleServicesFile.readText().contains("\"proje
 }
 
 android {
-    namespace = "com.example.travelgo"
+    namespace = "com.travelgo.app"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.travelgo"
+        applicationId = "com.travelgo.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -49,48 +50,133 @@ android {
     }
 }
 
-val verifyDomainPurity = tasks.register("verifyDomainPurity") {
-    group = "verification"
-    description = "Checks that domain sources are independent of Android and the data and UI layers"
-
-    val domainDir = layout.projectDirectory.dir("src/main/java/com/example/travelgo/domain")
-    val moduleDir = layout.projectDirectory.asFile
-    inputs.dir(domainDir).optional(true)
-
-    doLast {
-        val dirFile = domainDir.asFile
-        if (!dirFile.exists()) {
-            throw GradleException("Missing domain package directory: ${dirFile.path}")
-        }
-        val blockComment = Regex("""/\*[\s\S]*?\*/""")
-        val lineComment = Regex("""//.*$""", RegexOption.MULTILINE)
-        val stringLiteral = Regex(""""(?:\\.|[^"\\])*"""")
-        val forbiddenReference = Regex("""\b(?:androidx?|com\.example\.travelgo\.(?:data|ui))\.(?:[A-Za-z_]\w*|\*)""")
-        val violations = mutableListOf<String>()
-
-        dirFile.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val raw = file.readText()
-                // Thay nội dung comment và chuỗi bằng khoảng trắng nhưng giữ nguyên dấu xuống dòng để báo đúng số dòng
-                val stripped = raw
-                    .replace(blockComment) { m -> m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("") }
-                    .replace(lineComment) { "" }
-                    .replace(stringLiteral) { m -> "\"${" ".repeat((m.value.length - 2).coerceAtLeast(0))}\"" }
-
-                val rawLines = raw.lines()
-                stripped.lines().forEachIndexed { index, cleanLine ->
-                    if (forbiddenReference.containsMatchIn(cleanLine)) {
-                        val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
-                        violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
+object KotlinSourceStripper {
+    fun strip(raw: String, stripStrings: Boolean = true): String {
+        val out = StringBuilder(raw.length)
+        var i = 0
+        val n = raw.length
+        while (i < n) {
+            val c = raw[i]
+            val next = if (i + 1 < n) raw[i + 1] else '\u0000'
+            when {
+                c == '/' && next == '/' -> {
+                    i += 2
+                    while (i < n && raw[i] != '\n') i++
+                }
+                c == '/' && next == '*' -> {
+                    var depth = 1
+                    out.append("  ")
+                    i += 2
+                    while (i < n && depth > 0) {
+                        val ch = raw[i]
+                        val nx = if (i + 1 < n) raw[i + 1] else '\u0000'
+                        if (ch == '/' && nx == '*') {
+                            depth++
+                            out.append("  ")
+                            i += 2
+                        } else if (ch == '*' && nx == '/') {
+                            depth--
+                            out.append("  ")
+                            i += 2
+                        } else {
+                            out.append(if (ch == '\n') '\n' else ' ')
+                            i++
+                        }
                     }
                 }
+                stripStrings && c == '"' && i + 2 < n && raw[i + 1] == '"' && raw[i + 2] == '"' -> {
+                    out.append("\"\"\"")
+                    i += 3
+                    while (i < n) {
+                        if (raw[i] == '"' && i + 2 < n && raw[i + 1] == '"' && raw[i + 2] == '"') {
+                            out.append("\"\"\"")
+                            i += 3
+                            break
+                        }
+                        out.append(if (raw[i] == '\n') '\n' else ' ')
+                        i++
+                    }
+                }
+                stripStrings && c == '"' -> {
+                    out.append('"')
+                    i++
+                    while (i < n) {
+                        val ch = raw[i]
+                        if (ch == '\\' && i + 1 < n) {
+                            out.append(if (raw[i + 1] == '\n') " \n" else "  ")
+                            i += 2
+                        } else if (ch == '"') {
+                            out.append('"')
+                            i++
+                            break
+                        } else {
+                            out.append(if (ch == '\n') '\n' else ' ')
+                            i++
+                        }
+                    }
+                }
+                else -> {
+                    out.append(c)
+                    i++
+                }
             }
+        }
+        return out.toString()
+    }
+}
+
+val verifyDomainPurity = tasks.register("verifyDomainPurity") {
+    group = "verification"
+    description = "Checks that domain and core model sources are independent of Android, DI frameworks, and data/UI/navigation layers"
+
+    val srcRoot = layout.projectDirectory.dir("src/main/java/com/travelgo/app")
+    val moduleDir = layout.projectDirectory.asFile
+    inputs.dir(srcRoot)
+
+    doLast {
+        val rootFile = srcRoot.asFile
+        if (!rootFile.exists()) {
+            throw GradleException("Missing source root directory: ${rootFile.path}")
+        }
+        val forbiddenReference = Regex(
+            """\b(?:androidx?|dagger|javax\.inject|jakarta\.inject|com\.travelgo\.app\.navigation|com\.travelgo\.app\.core\.(?:baseline|database|location|designsystem|di)|com\.travelgo\.app\.feature\.[a-z0-9_]+\.(?:data|ui|di))\.(?:[A-Za-z_]\w*|\*)"""
+        )
+        val forbiddenCoreFeatureRef = Regex("""\bcom\.travelgo\.app\.feature\.(?:[A-Za-z_]\w*|\*)""")
+        val violations = mutableListOf<String>()
+
+        val domainFiles = rootFile.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { file ->
+                val rel = file.relativeTo(rootFile).invariantSeparatorsPath
+                rel.startsWith("core/model/") || rel.startsWith("core/domain/") || rel.contains("/domain/")
+            }
+            .sortedBy { it.path }
+            .toList()
+
+        if (domainFiles.isEmpty()) {
+            throw GradleException("No domain or core/model Kotlin files found under ${rootFile.path}")
+        }
+
+        domainFiles.forEach { file ->
+            val relFromRoot = file.relativeTo(rootFile).invariantSeparatorsPath
+            val isCorePackage = relFromRoot.startsWith("core/")
+            val raw = file.readText()
+            val stripped = KotlinSourceStripper.strip(raw, stripStrings = true)
+
+            val rawLines = raw.lines()
+            stripped.lines().forEachIndexed { index, cleanLine ->
+                val hasViolation = forbiddenReference.containsMatchIn(cleanLine) ||
+                    (isCorePackage && forbiddenCoreFeatureRef.containsMatchIn(cleanLine))
+                if (hasViolation) {
+                    val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
+                    violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
+                }
+            }
+        }
 
         if (violations.isNotEmpty()) {
             throw GradleException(
-                "Domain must not reference android, androidx, or TravelGo data/UI packages:\n" +
+                "Domain/model sources must not reference android, androidx, DI frameworks, or data/UI/navigation layers:\n" +
                     violations.joinToString("\n") { "  - $it" }
             )
         }
@@ -101,43 +187,51 @@ val verifyUiAntiSlop = tasks.register("verifyUiAntiSlop") {
     group = "verification"
     description = "Fails if Compose UI code hardcodes hex colors or decorative gradients (DESIGN.md anti-slop)"
 
-    val uiDir = layout.projectDirectory.dir("src/main/java/com/example/travelgo/ui")
+    val srcRoot = layout.projectDirectory.dir("src/main/java/com/travelgo/app")
     val moduleDir = layout.projectDirectory.asFile
-    inputs.dir(uiDir).optional(true)
+    inputs.dir(srcRoot)
 
     doLast {
-        val dirFile = uiDir.asFile
-        if (!dirFile.exists()) return@doLast
+        val rootFile = srcRoot.asFile
+        if (!rootFile.exists()) {
+            throw GradleException("Missing source root directory: ${rootFile.path}")
+        }
 
-        val blockComment = Regex("""/\*[\s\S]*?\*/""")
-        val lineComment = Regex("""//.*$""", RegexOption.MULTILINE)
         val forbiddenSlop = Regex(
             """\bColor\s*\(\s*0x|\bparseColor\s*\(|\bBrush\s*\.\s*(linear|radial|sweep|horizontal|vertical)Gradient\b""",
             RegexOption.MULTILINE
         )
         val violations = mutableListOf<String>()
 
-        dirFile.walkTopDown()
+        val uiFiles = rootFile.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
+            .filter { file ->
+                val rel = file.relativeTo(rootFile).invariantSeparatorsPath
+                rel.startsWith("navigation/") || rel.startsWith("core/designsystem/") || rel.contains("/ui/")
+            }
             .filterNot {
                 it.relativeTo(moduleDir).invariantSeparatorsPath ==
-                    "src/main/java/com/example/travelgo/ui/theme/Color.kt"
+                    "src/main/java/com/travelgo/app/core/designsystem/theme/Color.kt"
             }
             .sortedBy { it.path }
-            .forEach { file ->
-                val raw = file.readText()
-                val stripped = raw
-                    .replace(blockComment) { m -> m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("") }
-                    .replace(lineComment) { "" }
+            .toList()
 
-                val rawLines = raw.lines()
-                stripped.lines().forEachIndexed { index, cleanLine ->
-                    if (forbiddenSlop.containsMatchIn(cleanLine)) {
-                        val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
-                        violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
-                    }
+        if (uiFiles.isEmpty()) {
+            throw GradleException("No UI Kotlin files found under ${rootFile.path}")
+        }
+
+        uiFiles.forEach { file ->
+            val raw = file.readText()
+            val stripped = KotlinSourceStripper.strip(raw, stripStrings = false)
+
+            val rawLines = raw.lines()
+            stripped.lines().forEachIndexed { index, cleanLine ->
+                if (forbiddenSlop.containsMatchIn(cleanLine)) {
+                    val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
+                    violations += "$rel:${index + 1}: ${rawLines.getOrElse(index) { cleanLine }.trim()}"
                 }
             }
+        }
 
         if (violations.isNotEmpty()) {
             throw GradleException(
@@ -148,8 +242,92 @@ val verifyUiAntiSlop = tasks.register("verifyUiAntiSlop") {
     }
 }
 
+val verifyFeatureIsolation = tasks.register("verifyFeatureIsolation") {
+    group = "verification"
+    description = "Ensures no feature references sibling features and no core package references feature or navigation packages"
+
+    val srcRoot = layout.projectDirectory.dir("src/main/java/com/travelgo/app")
+    val moduleDir = layout.projectDirectory.asFile
+    inputs.dir(srcRoot)
+
+    doLast {
+        val rootFile = srcRoot.asFile
+        val featureDir = rootFile.resolve("feature")
+        val coreDir = rootFile.resolve("core")
+        if (!featureDir.exists()) {
+            throw GradleException("Missing feature package directory: ${featureDir.path}")
+        }
+        if (!coreDir.exists()) {
+            throw GradleException("Missing core package directory: ${coreDir.path}")
+        }
+
+        val featureReference = Regex("""\bcom\.travelgo\.app\.feature\.([a-z0-9_]+)\b""")
+        val forbiddenCoreReference = Regex("""\bcom\.travelgo\.app\.(?:feature|navigation)\.(?:[A-Za-z_]\w*|\*)""")
+        val violations = mutableListOf<String>()
+
+        val featureFiles = featureDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+
+        if (featureFiles.isEmpty()) {
+            throw GradleException("No feature Kotlin files found under ${featureDir.path}")
+        }
+
+        featureFiles.forEach { file ->
+            val relFromFeature = file.relativeTo(featureDir).invariantSeparatorsPath
+            val ownFeature = relFromFeature.substringBefore('/')
+            val raw = file.readText()
+            val stripped = KotlinSourceStripper.strip(raw, stripStrings = true)
+
+            val rawLines = raw.lines()
+            stripped.lines().forEachIndexed { index, cleanLine ->
+                val crossFeatureHit = featureReference.findAll(cleanLine)
+                    .any { it.groupValues[1] != ownFeature }
+                if (crossFeatureHit) {
+                    val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
+                    violations += "$rel:${index + 1} (feature '$ownFeature'): ${rawLines.getOrElse(index) { cleanLine }.trim()}"
+                }
+            }
+        }
+
+        val coreFiles = coreDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+
+        if (coreFiles.isEmpty()) {
+            throw GradleException("No core Kotlin files found under ${coreDir.path}")
+        }
+
+        coreFiles.forEach { file ->
+            val raw = file.readText()
+            val stripped = KotlinSourceStripper.strip(raw, stripStrings = true)
+
+            val rawLines = raw.lines()
+            stripped.lines().forEachIndexed { index, cleanLine ->
+                if (forbiddenCoreReference.containsMatchIn(cleanLine)) {
+                    val rel = file.relativeTo(moduleDir).invariantSeparatorsPath
+                    violations += "$rel:${index + 1} (core): ${rawLines.getOrElse(index) { cleanLine }.trim()}"
+                }
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Feature/core isolation check failed — features must not reference sibling features and core must not reference feature/navigation:\n" +
+                    violations.joinToString("\n") { "  - $it" }
+            )
+        }
+    }
+}
+
 tasks.named("check") {
-    dependsOn(verifyDomainPurity, verifyUiAntiSlop)
+    dependsOn(verifyDomainPurity, verifyUiAntiSlop, verifyFeatureIsolation)
+}
+
+tasks.matching { it.name.startsWith("lintAnalyze") }.configureEach {
+    mustRunAfter(tasks.matching { it.name.startsWith("ksp") })
 }
 
 dependencies {
@@ -164,6 +342,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.navigation.compose)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -187,11 +368,15 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.compiler)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.hilt.android.testing)
+    kspAndroidTest(libs.hilt.compiler)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
