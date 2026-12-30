@@ -1,6 +1,6 @@
 # TravelGo
 
-Single-module Android app (Kotlin + Jetpack Compose Material 3 + Dynamic Color, `minSdk = 31`, namespace `com.example.travelgo`).
+Single-module Android app (Kotlin + Jetpack Compose Material 3, `minSdk = 26`, `targetSdk = 37`, namespace `com.example.travelgo`).
 
 ## Build & verification
 
@@ -8,32 +8,19 @@ Single-module Android app (Kotlin + Jetpack Compose Material 3 + Dynamic Color, 
 - Build debug APK: `./gradlew :app:assembleDebug`
 - Unit & host Compose UI tests: `./gradlew :app:testDebugUnitTest`
 - Instrumented tests (emulator/device): `./gradlew :app:connectedDebugAndroidTest`
+- Baseline data validation & tests: `python3 -B data/tools/validate.py && python3 -B -m unittest discover -s data/tools`
 
-## Two-phase execution workflow (mandatory for every ticket)
+## Two-phase execution workflow
 
-Read the ticket's guide in `docs/tasks/TASK-01.md` … `TASK-13B.md` before starting. Edit `docs/tasks/TASK-*.md` and sync via `node .github/scripts/sync-issues.js` instead of editing GitHub Issue bodies directly. Do not read raw UI designs from Figma MCP or use a `design-brief` branch.
+Run feature or refactor work in two phases, in order:
 
-Run every ticket in two phases, in order:
+1. **Phase 1: Logic & state first.** Build and test `domain/` models and algorithms, `data/` repositories and adapters, and screen `UiState` / `ViewModel`.
+   - *Completion criterion*: `./gradlew :app:testDebugUnitTest :app:verifyDomainPurity` passes.
+2. **Phase 2: UI assembly & verification.** Follow `DESIGN.md` and build Compose UI from `androidx.compose.material3` primitives, `MaterialTheme.colorScheme` roles, `MaterialTheme.typography`, `Shapes`, and `Spacing` tokens, covering `Loading`, `Empty`, `Error`, and `Success`.
+   - *Completion criterion*: `./gradlew check :app:assembleDebug` passes (`:app:verifyUiAntiSlop`, Android Lint, and host Compose UI tests at `1.0` and `1.3` font scales).
 
-1. **Phase 1: Logic & state first.** Build and test the `domain/` models and algorithms, `data/` repositories and adapters, and screen `UiState` / `ViewModel`. Leave Compose UI untouched in Phase 1.
-   - *Completion criterion*: `./gradlew :app:testDebugUnitTest :app:verifyDomainPurity` passes for all Phase 1 unit tests.
-2. **Phase 2: UI assembly & verification.** Read `DESIGN.md` (plus any reference screenshot attached in chat) and build the Compose UI from `androidx.compose.material3` primitives, `MaterialTheme.colorScheme` dynamic roles, `MaterialTheme.typography`, `Shapes`, and `Spacing` tokens. Cover all four states: `Loading`, `Empty`, `Error`, and `Success`.
-   - *Completion criterion*: `./gradlew check :app:assembleDebug` passes (`:app:verifyUiAntiSlop`, Android Lint, and host Compose UI tests at `1.0` and `1.3` font scales), along with an emulator screenshot check whenever a device is connected.
+## Design & domain docs
 
-## Design system
-
-`DESIGN.md` at the repo root (Google `DESIGN.md` dual-layer spec) defines all Material 3 primitives, semantic tokens, UI states, and anti-slop rules.
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in GitHub Issues on `phantatdung233/TravelGo`, driven via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-`triage` uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- Design system: `DESIGN.md`
+- Domain glossary: `GLOSSARY.md`
+- Architecture Decision Records: `docs/adr/`

@@ -19,17 +19,39 @@
 | Giao diện | Jetpack Compose Material 3, Navigation Compose, font Be Vietnam Pro nhúng offline |
 | Bản đồ | OpenStreetMap qua `osmdroid` |
 | Lưu trữ cục bộ | Room, DataStore Preferences |
-| Mạng & cập nhật | Retrofit, OkHttp, `kotlinx.serialization`, Firebase Storage/Firestore |
+| Mạng & cập nhật | OkHttp, `kotlinx.serialization`, Firebase Storage/Firestore |
 | Kiểm thử | JUnit 4, Robolectric, Compose UI Test, Android Lint |
 
 ## Cấu trúc thư mục
 
-- `app/src/main/java/com/example/travelgo/domain/`: Mô hình dữ liệu và thuật toán tìm đường thuần Kotlin (không phụ thuộc Android SDK).
-- `app/src/main/java/com/example/travelgo/data/`: Đọc dữ liệu nền, Room DAO, DataStore, dịch vụ đường đi bộ, Nominatim và cập nhật Firebase.
-- `app/src/main/java/com/example/travelgo/ui/`: Hệ thiết kế, điều hướng 4 tab, các màn hình Compose và ViewModel.
-- `data/`: Dữ liệu gốc (`data/raw/`) và công cụ chuẩn hoá Python (`data/tools/`).
-- `docs/`: Quyết định kiến trúc (`docs/adr/`), hướng dẫn Firebase ([docs/firebase-setup.md](./docs/firebase-setup.md)) và danh sách công việc (`docs/tasks/`).
-- Tài liệu gốc: [DESIGN.md](./DESIGN.md), [GLOSSARY.md](./GLOSSARY.md), [AGENTS.md](./AGENTS.md).
+    TravelGo/
+    ├── app/
+    │   ├── build.gradle.kts                  # Cấu hình build, guard purity & anti-slop
+    │   ├── google-services.json              # Tệp giữ chỗ Firebase (thay bằng tệp thật khi bật cập nhật)
+    │   └── src/
+    │       ├── main/
+    │       │   ├── assets/baseline/          # Dữ liệu nền chuẩn hoá (118 tuyến, 236 chiều, 4.279 trạm)
+    │       │   ├── java/com/example/travelgo/
+    │       │   │   ├── data/                 # Room, DataStore, Asset/Firebase, OkHttp, vị trí, cache đi bộ
+    │       │   │   ├── domain/               # Mô hình & thuật toán tìm đường thuần Kotlin
+    │       │   │   └── ui/                   # Theme M3, điều hướng 4 tab, màn hình & ViewModel
+    │       │   ├── keepRules/                # Quy tắc giữ mã khi tối ưu bản phát hành
+    │       │   └── res/                      # Font Be Vietnam Pro, biểu tượng & cấu hình tài nguyên
+    │       ├── test/                         # Unit test, Robolectric, Host Compose UI & 22 ca nghiệm thu
+    │       └── androidTest/                  # Kiểm thử hiệu năng trên thiết bị/máy ảo
+    ├── data/
+    │   ├── raw/                              # Dữ liệu nguồn gốc (.xyz)
+    │   └── tools/                            # Bộ chuẩn hoá, kiểm định & phát hành Python
+    ├── docs/
+    │   ├── adr/                              # Quyết định kiến trúc (ADR 0001–0009)
+    │   ├── qa/acceptance-cases.md            # Bảng 22 ca nghiệm thu tìm đường chuẩn
+    │   ├── data-report.md                    # Báo cáo thống kê dữ liệu nền sau chuẩn hoá
+    │   └── firebase.md                       # Hướng dẫn cấu hình & phát hành gói dữ liệu Firebase
+    ├── gradle/                               # Version catalog (libs.versions.toml) & Gradle wrapper
+    ├── AGENTS.md                             # Hướng dẫn build & quy trình kiểm chứng
+    ├── DESIGN.md                             # Hệ thiết kế Material 3 (Stitch)
+    ├── GLOSSARY.md                           # Thuật ngữ chuẩn của ứng dụng
+    └── README.md
 
 ## Cài đặt & khởi chạy
 
@@ -37,7 +59,7 @@
 
 1. Tải mã nguồn về máy bằng lệnh `git clone https://github.com/phantatdung233/TravelGo.git` rồi mở thư mục dự án trong Android Studio.
 2. Biên dịch bản debug bằng lệnh `./gradlew :app:assembleDebug` hoặc cài thẳng lên thiết bị đang kết nối bằng `./gradlew :app:installDebug`.
-3. Ứng dụng hoạt động ngay với dữ liệu nhúng sẵn và tệp giữ chỗ `app/google-services.json`. Nếu cần bật cập nhật dữ liệu từ xa qua Firebase, xem hướng dẫn tại [docs/firebase-setup.md](./docs/firebase-setup.md).
+3. Ứng dụng hoạt động ngay với dữ liệu nhúng sẵn và tệp giữ chỗ `app/google-services.json`. Nếu cần bật cập nhật dữ liệu từ xa qua Firebase, xem hướng dẫn tại [docs/firebase.md](./docs/firebase.md).
 
 ## Kiểm thử
 

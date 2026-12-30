@@ -27,22 +27,12 @@ android {
     }
 
     buildTypes {
-        create("spikeBenchmark") {
-            initWith(getByName("debug"))
-            isDebuggable = false
-            applicationIdSuffix = ".benchmark"
-            matchingFallbacks += listOf("debug")
-        }
         release {
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
-    }
-    sourceSets.getByName("spikeBenchmark") {
-        kotlin.directories += "src/debug/java"
-        manifest.srcFile("src/debug/AndroidManifest.xml")
     }
 
     compileOptions {
@@ -183,8 +173,6 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.converter.kotlinx.serialization)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.storage)
