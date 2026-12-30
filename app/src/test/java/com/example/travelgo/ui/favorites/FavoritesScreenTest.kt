@@ -1,5 +1,8 @@
 package com.example.travelgo.ui.favorites
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -163,17 +166,19 @@ abstract class FavoritesScreenChecks {
         var confirmedConflict = false
         var deletedId: Long? = null
         val place = FavoritePlace(42, "Nhà cũ", HOME_LABEL, null, 10.77, 106.69, 1)
-        val state = FavoritesScreenState(
-            status = FavoritesUiState.Success(
-                places = listOf(place),
-                groups = groupFavoritePlaces(listOf(place)),
-                customLabels = emptyList()
-            ),
-            pendingConflict = LabelConflict(
-                label = HOME_LABEL,
-                existingPlaceName = "Nhà cũ",
-                newPlaceName = "Nhà mới",
-                action = PendingFavoriteAction.AssignLabel(99, HOME_LABEL)
+        var state by mutableStateOf(
+            FavoritesScreenState(
+                status = FavoritesUiState.Success(
+                    places = listOf(place),
+                    groups = groupFavoritePlaces(listOf(place)),
+                    customLabels = emptyList()
+                ),
+                pendingConflict = LabelConflict(
+                    label = HOME_LABEL,
+                    existingPlaceName = "Nhà cũ",
+                    newPlaceName = "Nhà mới",
+                    action = PendingFavoriteAction.AssignLabel(99, HOME_LABEL)
+                )
             )
         )
 
@@ -186,12 +191,16 @@ abstract class FavoritesScreenChecks {
                     onSaveEdit = { _, _, _, _ -> },
                     onMoveToGroup = { _, _ -> },
                     onDelete = { deletedId = it },
-                    onConfirmConflict = { confirmedConflict = true },
-                    onDismissConflict = {}
+                    onConfirmConflict = {
+                        confirmedConflict = true
+                        state = state.copy(pendingConflict = null)
+                    },
+                    onDismissConflict = { state = state.copy(pendingConflict = null) }
                 )
             }
         }
 
+        compose.onNodeWithTag("stitch-dialog").assertIsDisplayed()
         compose.onNodeWithText("Nhãn 'Nhà' đang gắn cho Nhà cũ. Chuyển sang Nhà mới?")
             .assertIsDisplayed()
         compose.onNodeWithText("Chuyển nhãn").performClick()
@@ -199,6 +208,7 @@ abstract class FavoritesScreenChecks {
 
         compose.onNodeWithContentDescription("Tuỳ chọn cho Nhà cũ").performClick()
         compose.onNodeWithText("Xoá").performClick()
+        compose.onNodeWithTag("stitch-dialog").assertIsDisplayed()
         compose.onNodeWithText("Xoá").performClick()
         assertEquals(42L, deletedId)
     }

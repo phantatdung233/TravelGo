@@ -1,5 +1,6 @@
 package com.example.travelgo.ui.favorites
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,16 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +66,7 @@ import com.example.travelgo.domain.formatHours
 import com.example.travelgo.ui.components.FarePill
 import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchDialog
 import com.example.travelgo.ui.components.StitchEmptyCard
 import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
@@ -587,26 +590,52 @@ private fun FavoriteActionsMenu(
 ) {
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         DropdownMenuItem(
-            text = { Text("Sửa tên hoặc nhãn") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            text = { Text("Sửa tên hoặc nhãn", style = MaterialTheme.typography.bodyLarge) },
             onClick = {
                 onDismiss()
                 onEdit()
             }
         )
         DropdownMenuItem(
-            text = { Text("Chuyển nhóm") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.DriveFileMove,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            },
+            text = { Text("Chuyển nhóm", style = MaterialTheme.typography.bodyLarge) },
             onClick = {
                 onDismiss()
                 onMoveGroup()
             }
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         DropdownMenuItem(
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
             text = {
                 Text(
                     text = "Xoá",
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error
                 )
             },
@@ -630,55 +659,45 @@ private fun MoveGroupDialog(
         mutableStateOf(place.group.orEmpty())
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Chuyển nhóm") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(
-                    text = "Chọn nhóm cho \"${place.name}\"",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    StitchDialog(
+        title = "Chuyển nhóm",
+        icon = Icons.AutoMirrored.Outlined.DriveFileMove,
+        onDismiss = onDismiss,
+        confirmLabel = "Lưu",
+        onConfirm = { onConfirm(groupInput.trim().ifEmpty { null }) },
+        dismissLabel = "Huỷ"
+    ) {
+        Text(
+            text = "Chọn nhóm cho \"${place.name}\"",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = groupInput,
+            onValueChange = { groupInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tên nhóm") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium
+        )
+        if (groupSuggestions.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                FilterChip(
+                    selected = groupInput.isBlank(),
+                    onClick = { groupInput = "" },
+                    label = { Text(OTHER_GROUP) }
                 )
-                OutlinedTextField(
-                    value = groupInput,
-                    onValueChange = { groupInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Tên nhóm") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium
-                )
-                if (groupSuggestions.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                    ) {
-                        FilterChip(
-                            selected = groupInput.isBlank(),
-                            onClick = { groupInput = "" },
-                            label = { Text(OTHER_GROUP) }
-                        )
-                        groupSuggestions.forEach { suggestion ->
-                            FilterChip(
-                                selected = groupInput.trim() == suggestion,
-                                onClick = { groupInput = suggestion },
-                                label = { Text(suggestion) }
-                            )
-                        }
-                    }
+                groupSuggestions.forEach { suggestion ->
+                    FilterChip(
+                        selected = groupInput.trim() == suggestion,
+                        onClick = { groupInput = suggestion },
+                        label = { Text(suggestion) }
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(groupInput.trim().ifEmpty { null }) }) {
-                Text("Lưu")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Huỷ")
-            }
-        },
-        shape = MaterialTheme.shapes.extraLarge
-    )
+        }
+    }
 }

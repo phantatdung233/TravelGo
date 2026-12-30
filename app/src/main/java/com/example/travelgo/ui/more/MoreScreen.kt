@@ -20,17 +20,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Copyright
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -68,6 +71,7 @@ import com.example.travelgo.domain.DataUpdateFailureReason
 import com.example.travelgo.domain.ThemeMode
 import com.example.travelgo.domain.formatActiveDataSourceLabel
 import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchDialog
 import com.example.travelgo.ui.components.StitchHeader
 import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
@@ -89,6 +93,18 @@ fun ThemeMode.displayLabel(): String = when (this) {
     ThemeMode.DARK -> "Tối"
 }
 
+private data class SettingsInfoDialog(
+    val icon: ImageVector,
+    val title: String,
+    val message: String
+)
+
+private fun ThemeMode.icon(): ImageVector = when (this) {
+    ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+    ThemeMode.LIGHT -> Icons.Outlined.LightMode
+    ThemeMode.DARK -> Icons.Outlined.DarkMode
+}
+
 @Composable
 fun MoreScreen(
     onDataVersion: () -> Unit,
@@ -100,7 +116,7 @@ fun MoreScreen(
     datasetSummary: String = "118 tuyến, 4.279 trạm",
     datasetVersion: String = "v1.0.0"
 ) {
-    var information by remember { mutableStateOf<String?>(null) }
+    var information by remember { mutableStateOf<SettingsInfoDialog?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -265,7 +281,11 @@ fun MoreScreen(
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "Giới thiệu TravelGo",
                         onClick = {
-                            information = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
+                            information = SettingsInfoDialog(
+                                icon = Icons.Outlined.DirectionsBus,
+                                title = "Giới thiệu TravelGo",
+                                message = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
+                            )
                         }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -275,7 +295,11 @@ fun MoreScreen(
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "Nguồn dữ liệu",
                         onClick = {
-                            information = "Bộ dữ liệu nền được đóng gói cùng ứng dụng. Chưa rõ ngày thu thập gốc."
+                            information = SettingsInfoDialog(
+                                icon = Icons.Outlined.Storage,
+                                title = "Nguồn dữ liệu",
+                                message = "Bộ dữ liệu nền ($datasetSummary) được đóng gói sẵn trong ứng dụng để tra cứu ngoại tuyến."
+                            )
                         }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -286,7 +310,11 @@ fun MoreScreen(
                         title = "Ghi công OpenStreetMap",
                         subtitle = "© OpenStreetMap contributors",
                         onClick = {
-                            information = "© OpenStreetMap contributors · https://www.openstreetmap.org/copyright"
+                            information = SettingsInfoDialog(
+                                icon = Icons.Outlined.Copyright,
+                                title = "Ghi công OpenStreetMap",
+                                message = "© OpenStreetMap contributors · https://www.openstreetmap.org/copyright"
+                            )
                         }
                     )
                 }
@@ -307,60 +335,93 @@ fun MoreScreen(
     }
 
     if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Chọn giao diện") },
-            text = {
-                Column {
-                    ThemeMode.entries.forEach { mode ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Spacing.minTouchTarget)
-                                .clickable {
-                                    onThemeModeChange(mode)
-                                    showThemeDialog = false
-                                }
-                                .padding(horizontal = Spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            RadioButton(
-                                selected = themeMode == mode,
-                                onClick = {
-                                    onThemeModeChange(mode)
-                                    showThemeDialog = false
-                                }
-                            )
-                            Text(
-                                text = mode.displayLabel(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+        StitchDialog(
+            title = "Chọn giao diện",
+            icon = Icons.Outlined.Contrast,
+            onDismiss = { showThemeDialog = false },
+            confirmLabel = "Đóng",
+            onConfirm = { showThemeDialog = false }
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                val isSelected = themeMode == mode
+                Surface(
+                    onClick = {
+                        onThemeModeChange(mode)
+                        showThemeDialog = false
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    border = BorderStroke(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Spacing.minTouchTarget)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = mode.icon(),
+                            contentDescription = null,
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = mode.displayLabel(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) {
-                    Text("Đóng")
-                }
             }
-        )
+        }
     }
 
-    information?.let { message ->
-        AlertDialog(
-            onDismissRequest = { information = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { information = null }) {
-                    Text("Đóng")
-                }
-            }
-        )
+    information?.let { info ->
+        StitchDialog(
+            title = info.title,
+            icon = info.icon,
+            onDismiss = { information = null },
+            confirmLabel = "Đóng",
+            onConfirm = { information = null }
+        ) {
+            Text(
+                text = info.message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

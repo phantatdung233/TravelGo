@@ -71,6 +71,8 @@ import com.example.travelgo.ui.components.RouteBadgePill
 import com.example.travelgo.ui.components.StitchCard
 import com.example.travelgo.ui.components.StitchHeader
 import com.example.travelgo.ui.components.StitchPillSearchField
+import com.example.travelgo.ui.components.StitchSheetDragHandle
+import com.example.travelgo.ui.components.StitchSheetTopShape
 import com.example.travelgo.ui.components.StitchSkeletonCard
 import com.example.travelgo.ui.components.TravelGoMap
 import com.example.travelgo.ui.theme.Spacing
@@ -891,8 +893,9 @@ private fun FavoriteRoleSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        shape = StitchSheetTopShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        dragHandle = { StitchSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier

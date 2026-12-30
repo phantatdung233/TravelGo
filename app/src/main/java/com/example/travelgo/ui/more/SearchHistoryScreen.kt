@@ -18,7 +18,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.TripOrigin
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.SearchHistoryEntry
 import com.example.travelgo.ui.components.StitchCard
+import com.example.travelgo.ui.components.StitchDialog
 import com.example.travelgo.ui.components.StitchEmptyCard
 import com.example.travelgo.ui.components.StitchSubHeader
 import com.example.travelgo.ui.theme.Spacing
@@ -205,30 +205,24 @@ fun SearchHistoryScreen(
     }
 
     if (confirmClearAll) {
-        AlertDialog(
-            onDismissRequest = { confirmClearAll = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Xoá toàn bộ lịch sử") },
-            text = { Text("Bạn có chắc muốn xoá tất cả các lượt tìm đường đã lưu?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClearAll = false
-                        onClearAll()
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    modifier = Modifier.testTag("history-clear-all-confirm")
-                ) {
-                    Text("Xoá hết")
-                }
+        StitchDialog(
+            title = "Xoá toàn bộ lịch sử",
+            icon = Icons.Outlined.DeleteOutline,
+            onDismiss = { confirmClearAll = false },
+            confirmLabel = "Xoá hết",
+            onConfirm = {
+                confirmClearAll = false
+                onClearAll()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClearAll = false }) {
-                    Text("Huỷ")
-                }
-            }
-        )
+            dismissLabel = "Huỷ",
+            isDestructive = true,
+            confirmTag = "history-clear-all-confirm"
+        ) {
+            Text(
+                text = "Bạn có chắc muốn xoá tất cả các lượt tìm đường đã lưu?",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

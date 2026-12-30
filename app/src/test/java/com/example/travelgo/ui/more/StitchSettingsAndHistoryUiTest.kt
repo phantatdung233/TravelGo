@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -68,8 +69,14 @@ abstract class StitchSettingsAndHistoryChecks {
 
         list.performScrollToNode(hasTestTag("settings-theme"))
         compose.onNodeWithTag("settings-theme").performClick()
+        compose.onNodeWithTag("stitch-dialog").assertIsDisplayed()
         compose.onNodeWithText("Tối").performClick()
         assertEquals(ThemeMode.DARK, currentTheme)
+
+        list.performScrollToNode(hasText("Giới thiệu TravelGo"))
+        compose.onNodeWithText("Giới thiệu TravelGo").performClick()
+        compose.onNodeWithTag("stitch-dialog").assertIsDisplayed()
+        compose.onNodeWithText("Đóng").performClick()
     }
 
     @Test
@@ -120,6 +127,7 @@ abstract class StitchSettingsAndHistoryChecks {
         assertEquals(7L, deletedId)
 
         compose.onNodeWithTag("history-clear-all").performClick()
+        compose.onNodeWithTag("stitch-dialog").assertIsDisplayed()
         compose.onNodeWithText("Xoá toàn bộ lịch sử").assertIsDisplayed()
         compose.onNodeWithTag("history-clear-all-confirm").performClick()
         assertTrue(cleared)

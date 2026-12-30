@@ -47,6 +47,8 @@ import androidx.compose.ui.text.input.ImeAction
 import com.example.travelgo.domain.GeocodeErrorKind
 import com.example.travelgo.domain.GeocodePlace
 import com.example.travelgo.domain.PlacePoint
+import com.example.travelgo.ui.components.StitchSheetDragHandle
+import com.example.travelgo.ui.components.StitchSheetTopShape
 import com.example.travelgo.ui.theme.Spacing
 
 /**
@@ -68,8 +70,9 @@ fun PlaceSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = StitchSheetTopShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        dragHandle = { StitchSheetDragHandle() },
         modifier = modifier
     ) {
         PlaceSearchContent(

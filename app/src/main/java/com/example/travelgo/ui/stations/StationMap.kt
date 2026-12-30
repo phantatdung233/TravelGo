@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Search
@@ -59,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -160,10 +163,20 @@ fun StationMap(
         }
     }
 
+    val density = LocalDensity.current
+    var collapsedContentHeightPx by remember { mutableStateOf(0) }
+    val isStopCollapsed = focusedStop != null &&
+        bottomSheetState.targetValue == SheetValue.PartiallyExpanded
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val measuredCollapsedPeek = if (collapsedContentHeightPx > 0) {
+            with(density) { collapsedContentHeightPx.toDp() } + 24.dp
+        } else {
+            100.dp
+        }
         val peek = when {
             needsPermission -> minOf(256.dp, maxHeight * 0.46f)
-            focusedStop != null -> minOf(124.dp, maxHeight * 0.28f)
+            focusedStop != null -> minOf(measuredCollapsedPeek, maxHeight * 0.28f)
             else -> minOf(96.dp, maxHeight * 0.22f)
         }
         val maxSheetHeight = maxHeight * 0.72f
@@ -327,6 +340,22 @@ fun StationMap(
                                     )
                                 }
                             }
+                        }
+
+                        isStopCollapsed -> {
+                            FocusedStopCollapsedBar(
+                                stop = focusedStop.stop,
+                                distanceMeters = if (location != null) focusedStop.meters else null,
+                                routeCount = services.size,
+                                isOffline = isOffline,
+                                onExpand = { scope.launch { bottomSheetState.expand() } },
+                                onSaveStop = onSaveStop?.let { cb -> { cb(focusedStop.stop) } },
+                                modifier = Modifier.onSizeChanged { size ->
+                                    if (size.height > 0 && size.height != collapsedContentHeightPx) {
+                                        collapsedContentHeightPx = size.height
+                                    }
+                                }
+                            )
                         }
 
                         else -> {
@@ -546,6 +575,115 @@ fun StationMap(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FocusedStopCollapsedBar(
+    stop: Stop,
+    distanceMeters: Double?,
+    routeCount: Int,
+    isOffline: Boolean,
+    onExpand: () -> Unit,
+    onSaveStop: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val summaryParts = buildList {
+        if (distanceMeters != null) {
+            add("Cách bạn ${distanceMeters.roundToInt()} m")
+        } else if (stop.address.isNotBlank()) {
+            add(stop.address)
+        }
+        if (routeCount > 0) {
+            add("$routeCount tuyến")
+        }
+    }
+    val summaryText = summaryParts.joinToString(" · ").ifBlank { "Trạm xe buýt" }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onExpand)
+            .padding(start = Spacing.md, end = Spacing.md, top = Spacing.xxs, bottom = Spacing.sm)
+            .testTag("map-stop-collapsed-bar"),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.DirectionsBus,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stop.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isOffline) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = "Offline",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+        if (onSaveStop != null) {
+            Surface(
+                onClick = onSaveStop,
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.BookmarkBorder,
+                        contentDescription = "Lưu ${stop.name}",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowUp,
+            contentDescription = "Mở rộng thẻ trạm đang chọn",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

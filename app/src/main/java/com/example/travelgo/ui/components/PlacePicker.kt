@@ -76,8 +76,9 @@ fun PlacePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        shape = StitchSheetTopShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        dragHandle = { StitchSheetDragHandle() }
     ) {
         PlacePickerContent(
             title = title,

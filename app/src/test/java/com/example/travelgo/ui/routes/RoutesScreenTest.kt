@@ -59,4 +59,41 @@ abstract class RoutesChecks {
         compose.waitUntil(30000) { compose.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
     }
+
+    @Test fun bookmarkAndArrowShareSameHorizontalCenterOnRouteCard() {
+        val sampleRow = RouteRow(
+            id = 1,
+            number = "01",
+            name = "Bến Thành - Bến xe buýt Chợ Lớn",
+            endpoints = "Bến Thành → Chợ Lớn",
+            fareVnd = 5000,
+            operatingHours = com.example.travelgo.domain.model.OperatingHours(300, 1230),
+            saved = false
+        )
+        compose.setContent {
+            TravelGoTheme {
+                RoutesScreen(
+                    state = RoutesUiState(
+                        rows = listOf(sampleRow),
+                        loading = false,
+                        totalCount = 1
+                    ),
+                    onQuery = {},
+                    onRetry = {},
+                    onRoute = {}
+                )
+            }
+        }
+        val bookmarkBounds = compose.onNodeWithTag("route-bookmark-1").fetchSemanticsNode().boundsInRoot
+        val chevronBounds = compose.onNodeWithTag("route-chevron-1", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val bookmarkCenterX = (bookmarkBounds.left + bookmarkBounds.right) / 2f
+        val chevronCenterX = (chevronBounds.left + chevronBounds.right) / 2f
+        org.junit.Assert.assertEquals(
+            "Bookmark center X ($bookmarkCenterX) must align vertically with chevron center X ($chevronCenterX)",
+            bookmarkCenterX,
+            chevronCenterX,
+            2f
+        )
+    }
 }

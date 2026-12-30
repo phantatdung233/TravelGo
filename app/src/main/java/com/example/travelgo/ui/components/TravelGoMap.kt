@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Handler
@@ -45,7 +47,8 @@ import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.MapTileProviderBase
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -59,8 +62,30 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private val osmdroidConfigured = AtomicBoolean(false)
-private val dotBitmapCache = ConcurrentHashMap<Long, Bitmap>()
+private val markerBitmapCache = ConcurrentHashMap<String, Bitmap>()
 private const val TILE_FAILURE_THRESHOLD = 6
+private const val TILE_CACHE_SCHEMA_VERSION = 2
+
+/**
+ * Nguồn tile OpenStreetMap tuân thủ OSM Tile Usage Policy nhưng KHÔNG gắn
+ * `FLAG_USER_AGENT_NORMALIZED`, tránh việc osmdroid tự ghi đè User-Agent sang
+ * `com.example.travelgo/1.0` (bị Varnish của OSM chặn trả ảnh "Access blocked").
+ */
+internal val TRAVELGO_OSM_TILE_SOURCE = XYTileSource(
+    "TravelGoOSM",
+    0,
+    19,
+    256,
+    ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors",
+    TileSourcePolicy(
+        2,
+        TileSourcePolicy.FLAG_NO_BULK or
+            TileSourcePolicy.FLAG_NO_PREVENTIVE or
+            TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL
+    )
+)
 
 /**
  * Cho biết màn hình chứa bản đồ có đang hiển thị ở tab hiện tại hay không.
@@ -79,11 +104,27 @@ internal fun ensureOsmdroidConfigured(context: Context) {
     } catch (_: Exception) {
         "1.0"
     }
-    val config = Configuration.getInstance()
-    try {
-        config.load(appContext, appContext.getSharedPreferences("osmdroid-config", Context.MODE_PRIVATE))
+    val prefs = try {
+        appContext.getSharedPreferences("osmdroid-config", Context.MODE_PRIVATE)
     } catch (_: Exception) {
-        // An toàn cho môi trường Robolectric tối giản.
+        null
+    }
+    val config = Configuration.getInstance()
+    if (prefs != null) {
+        try {
+            config.load(appContext, prefs)
+        } catch (_: Exception) {
+            // An toàn cho môi trường Robolectric tối giản.
+        }
+        val cachedSchema = prefs.getInt("travelgo_tile_cache_version", 0)
+        if (cachedSchema < TILE_CACHE_SCHEMA_VERSION) {
+            // Xoá cache SQLite cũ có thể đã lưu các tile "Access blocked" từ bản trước.
+            listOf("cache.db", "cache.db-journal", "cache.db-wal", "cache.db-shm").forEach { name ->
+                File(tiles, name).delete()
+                File(File(appContext.filesDir, "osmdroid/tiles"), name).delete()
+            }
+            prefs.edit().putInt("travelgo_tile_cache_version", TILE_CACHE_SCHEMA_VERSION).apply()
+        }
     }
     config.userAgentValue = "TravelGo/$versionName (Android; github.com/phantatdung233/TravelGo)"
     config.osmdroidBasePath = base
@@ -91,22 +132,227 @@ internal fun ensureOsmdroidConfigured(context: Context) {
     config.tileDownloadMaxQueueSize = 64
     config.tileFileSystemMaxQueueSize = 64
     config.cacheMapTileCount = 16
+    if (prefs != null) {
+        try {
+            config.save(appContext, prefs)
+        } catch (_: Exception) {
+            // An toàn cho môi trường Robolectric tối giản.
+        }
+    }
 }
 
-private fun cachedDotBitmap(outerColor: Int, innerColor: Int, sizePx: Int): Bitmap {
-    val key = ((outerColor.toLong() and 0xFFFFFFFFL) shl 32) xor
-        ((innerColor.toLong() and 0xFFFFFFFFL) shl 8) xor
-        sizePx.toLong()
-    return dotBitmapCache.computeIfAbsent(key) {
+private enum class PinGlyph { BUS, ORIGIN, TRANSFER, ALIGHT, DESTINATION }
+
+private fun cachedGpsLocationBitmap(
+    haloColor: Int,
+    haloStrokeColor: Int,
+    ringColor: Int,
+    coreColor: Int,
+    sizePx: Int
+): Bitmap {
+    val key = "gps:$haloColor:$haloStrokeColor:$ringColor:$coreColor:$sizePx"
+    return markerBitmapCache.computeIfAbsent(key) {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = outerColor
-        canvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f, paint)
-        paint.color = innerColor
-        canvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx * 0.36f, paint)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+
+        // Vòng sáng bán kính định vị
+        paint.style = Paint.Style.FILL
+        paint.color = haloColor
+        canvas.drawCircle(cx, cy, sizePx * 0.46f, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = (sizePx * 0.035f).coerceAtLeast(1.5f)
+        paint.color = haloStrokeColor
+        canvas.drawCircle(cx, cy, sizePx * 0.45f, paint)
+
+        // Viền trắng nổi bật tách biệt khỏi nền bản đồ
+        paint.style = Paint.Style.FILL
+        paint.color = ringColor
+        canvas.drawCircle(cx, cy, sizePx * 0.25f, paint)
+
+        // Tâm định vị chính + chấm sáng trung tâm
+        paint.color = coreColor
+        canvas.drawCircle(cx, cy, sizePx * 0.175f, paint)
+
+        paint.color = ringColor
+        canvas.drawCircle(cx, cy, sizePx * 0.055f, paint)
         bitmap
     }
+}
+
+private fun cachedPinBitmap(
+    pinColor: Int,
+    borderColor: Int,
+    glyphColor: Int,
+    shadowColor: Int,
+    widthPx: Int,
+    heightPx: Int,
+    glyph: PinGlyph,
+    showGroundShadow: Boolean
+): Bitmap {
+    val key = "pin:$pinColor:$borderColor:$glyphColor:$shadowColor:$widthPx:$heightPx:$glyph:$showGroundShadow"
+    return markerBitmapCache.computeIfAbsent(key) {
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        val cx = widthPx / 2f
+        val strokeWidth = (widthPx * 0.075f).coerceAtLeast(2f)
+        val headRadius = widthPx * 0.42f
+        val headCy = headRadius + strokeWidth
+        val tipY = heightPx - (if (showGroundShadow) widthPx * 0.10f else strokeWidth)
+
+        if (showGroundShadow) {
+            paint.style = Paint.Style.FILL
+            paint.color = shadowColor
+            canvas.drawOval(
+                RectF(cx - widthPx * 0.26f, tipY - widthPx * 0.05f, cx + widthPx * 0.26f, heightPx.toFloat()),
+                paint
+            )
+        }
+
+        // Hình giọt nước (teardrop pin) cho trạm / điểm mốc
+        val pinPath = Path().apply {
+            val arcRect = RectF(cx - headRadius, headCy - headRadius, cx + headRadius, headCy + headRadius)
+            arcTo(arcRect, 152f, 236f, true)
+            lineTo(cx, tipY)
+            close()
+        }
+
+        paint.style = Paint.Style.FILL
+        paint.color = pinColor
+        canvas.drawPath(pinPath, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = strokeWidth
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = borderColor
+        canvas.drawPath(pinPath, paint)
+
+        // Biểu tượng bên trong đầu ghim
+        paint.style = Paint.Style.FILL
+        paint.color = glyphColor
+        when (glyph) {
+            PinGlyph.BUS -> drawBusGlyph(canvas, cx, headCy, headRadius * 0.56f, glyphColor, pinColor)
+            PinGlyph.ORIGIN -> {
+                canvas.drawCircle(cx, headCy, headRadius * 0.36f, paint)
+                paint.color = pinColor
+                canvas.drawCircle(cx, headCy, headRadius * 0.16f, paint)
+            }
+            PinGlyph.TRANSFER -> drawTransferGlyph(canvas, cx, headCy, headRadius * 0.52f, glyphColor)
+            PinGlyph.ALIGHT -> {
+                val half = headRadius * 0.30f
+                canvas.drawRoundRect(
+                    RectF(cx - half, headCy - half, cx + half, headCy + half),
+                    half * 0.35f,
+                    half * 0.35f,
+                    paint
+                )
+            }
+            PinGlyph.DESTINATION -> drawFlagGlyph(canvas, cx, headCy, headRadius * 0.50f, glyphColor)
+        }
+        bitmap
+    }
+}
+
+private fun drawBusGlyph(
+    canvas: Canvas,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    fgColor: Int,
+    bgColor: Int
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = fgColor
+    }
+    val left = cx - r * 0.78f
+    val right = cx + r * 0.78f
+    val top = cy - r * 0.85f
+    val bottom = cy + r * 0.65f
+    val corner = r * 0.28f
+
+    // Thân xe buýt
+    canvas.drawRoundRect(RectF(left, top, right, bottom), corner, corner, paint)
+
+    // Hai bánh xe nhỏ phía dưới
+    val wheelW = r * 0.28f
+    val wheelH = r * 0.24f
+    canvas.drawRoundRect(
+        RectF(left + r * 0.14f, bottom - wheelH * 0.3f, left + r * 0.14f + wheelW, bottom + wheelH * 0.7f),
+        wheelW * 0.35f,
+        wheelW * 0.35f,
+        paint
+    )
+    canvas.drawRoundRect(
+        RectF(right - r * 0.14f - wheelW, bottom - wheelH * 0.3f, right - r * 0.14f, bottom + wheelH * 0.7f),
+        wheelW * 0.35f,
+        wheelW * 0.35f,
+        paint
+    )
+
+    // Kính chắn gió
+    paint.color = bgColor
+    canvas.drawRoundRect(
+        RectF(left + r * 0.20f, top + r * 0.24f, right - r * 0.20f, top + r * 0.86f),
+        r * 0.12f,
+        r * 0.12f,
+        paint
+    )
+
+    // Hai đèn trước
+    val lampY = bottom - r * 0.28f
+    val lampR = r * 0.13f
+    canvas.drawCircle(left + r * 0.34f, lampY, lampR, paint)
+    canvas.drawCircle(right - r * 0.34f, lampY, lampR, paint)
+}
+
+private fun drawTransferGlyph(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (r * 0.24f).coerceAtLeast(1.8f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        this.color = color
+    }
+    val yTop = cy - r * 0.32f
+    val yBot = cy + r * 0.32f
+    val dx = r * 0.65f
+    val head = r * 0.28f
+    // Mũi tên sang phải (trên)
+    canvas.drawLine(cx - dx, yTop, cx + dx, yTop, paint)
+    canvas.drawLine(cx + dx - head, yTop - head, cx + dx, yTop, paint)
+    canvas.drawLine(cx + dx - head, yTop + head, cx + dx, yTop, paint)
+    // Mũi tên sang trái (dưới)
+    canvas.drawLine(cx + dx, yBot, cx - dx, yBot, paint)
+    canvas.drawLine(cx - dx + head, yBot - head, cx - dx, yBot, paint)
+    canvas.drawLine(cx - dx + head, yBot + head, cx - dx, yBot, paint)
+}
+
+private fun drawFlagGlyph(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+    }
+    val poleX = cx - r * 0.42f
+    val topY = cy - r * 0.72f
+    val bottomY = cy + r * 0.75f
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = (r * 0.24f).coerceAtLeast(1.8f)
+    paint.strokeCap = Paint.Cap.ROUND
+    canvas.drawLine(poleX, topY, poleX, bottomY, paint)
+
+    paint.style = Paint.Style.FILL
+    val flagPath = Path().apply {
+        moveTo(poleX, topY)
+        lineTo(cx + r * 0.68f, topY + r * 0.36f)
+        lineTo(poleX, topY + r * 0.78f)
+        close()
+    }
+    canvas.drawPath(flagPath, paint)
 }
 
 enum class MapMode { Preview, Full }
@@ -171,7 +417,7 @@ fun TravelGoMap(
     val map = remember(context) {
         ensureOsmdroidConfigured(context)
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(TRAVELGO_OSM_TILE_SOURCE)
             isTilesScaledToDpi = true
             isHorizontalMapRepetitionEnabled = false
             isVerticalMapRepetitionEnabled = false
@@ -293,27 +539,135 @@ fun TravelGoMap(
         }
     }
 
-    val dotSizePx = (18 * density).roundToInt().coerceAtLeast(1)
-    val selectedSizePx = (24 * density).roundToInt().coerceAtLeast(1)
-    val roleIcons = remember(resources, dotSizePx, colors) {
+    val stopPinWidthPx = (28 * density).roundToInt().coerceAtLeast(1)
+    val stopPinHeightPx = (35 * density).roundToInt().coerceAtLeast(1)
+    val selectedPinWidthPx = (38 * density).roundToInt().coerceAtLeast(1)
+    val selectedPinHeightPx = (48 * density).roundToInt().coerceAtLeast(1)
+    val routePinWidthPx = (30 * density).roundToInt().coerceAtLeast(1)
+    val routePinHeightPx = (38 * density).roundToInt().coerceAtLeast(1)
+    val gpsPuckSizePx = (42 * density).roundToInt().coerceAtLeast(1)
+
+    val borderArgb = colors.surfaceContainerLowest.toArgb()
+    val shadowArgb = colors.onSurface.copy(alpha = 0.24f).toArgb()
+
+    val roleIcons = remember(resources, routePinWidthPx, routePinHeightPx, colors) {
         mapOf(
-            MapMarkerRole.Primary to BitmapDrawable(resources, cachedDotBitmap(colors.onPrimary.toArgb(), colors.primary.toArgb(), dotSizePx)),
-            MapMarkerRole.Secondary to BitmapDrawable(resources, cachedDotBitmap(colors.onSecondary.toArgb(), colors.secondary.toArgb(), dotSizePx)),
-            MapMarkerRole.Tertiary to BitmapDrawable(resources, cachedDotBitmap(colors.onTertiary.toArgb(), colors.tertiary.toArgb(), dotSizePx)),
-            MapMarkerRole.Error to BitmapDrawable(resources, cachedDotBitmap(colors.onError.toArgb(), colors.error.toArgb(), dotSizePx)),
-            MapMarkerRole.Neutral to BitmapDrawable(resources, cachedDotBitmap(colors.surface.toArgb(), colors.onSurface.toArgb(), dotSizePx))
+            MapMarkerRole.Primary to BitmapDrawable(
+                resources,
+                cachedPinBitmap(
+                    pinColor = colors.primary.toArgb(),
+                    borderColor = borderArgb,
+                    glyphColor = colors.onPrimary.toArgb(),
+                    shadowColor = shadowArgb,
+                    widthPx = routePinWidthPx,
+                    heightPx = routePinHeightPx,
+                    glyph = PinGlyph.BUS,
+                    showGroundShadow = false
+                )
+            ),
+            MapMarkerRole.Secondary to BitmapDrawable(
+                resources,
+                cachedPinBitmap(
+                    pinColor = colors.secondary.toArgb(),
+                    borderColor = borderArgb,
+                    glyphColor = colors.onSecondary.toArgb(),
+                    shadowColor = shadowArgb,
+                    widthPx = routePinWidthPx,
+                    heightPx = routePinHeightPx,
+                    glyph = PinGlyph.ORIGIN,
+                    showGroundShadow = false
+                )
+            ),
+            MapMarkerRole.Tertiary to BitmapDrawable(
+                resources,
+                cachedPinBitmap(
+                    pinColor = colors.tertiary.toArgb(),
+                    borderColor = borderArgb,
+                    glyphColor = colors.onTertiary.toArgb(),
+                    shadowColor = shadowArgb,
+                    widthPx = routePinWidthPx,
+                    heightPx = routePinHeightPx,
+                    glyph = PinGlyph.TRANSFER,
+                    showGroundShadow = false
+                )
+            ),
+            MapMarkerRole.Error to BitmapDrawable(
+                resources,
+                cachedPinBitmap(
+                    pinColor = colors.error.toArgb(),
+                    borderColor = borderArgb,
+                    glyphColor = colors.onError.toArgb(),
+                    shadowColor = shadowArgb,
+                    widthPx = routePinWidthPx,
+                    heightPx = routePinHeightPx,
+                    glyph = PinGlyph.ALIGHT,
+                    showGroundShadow = false
+                )
+            ),
+            MapMarkerRole.Neutral to BitmapDrawable(
+                resources,
+                cachedPinBitmap(
+                    pinColor = colors.onSurface.toArgb(),
+                    borderColor = borderArgb,
+                    glyphColor = colors.surface.toArgb(),
+                    shadowColor = shadowArgb,
+                    widthPx = routePinWidthPx,
+                    heightPx = routePinHeightPx,
+                    glyph = PinGlyph.DESTINATION,
+                    showGroundShadow = false
+                )
+            )
         )
     }
-    val selectedStopIcon = remember(resources, selectedSizePx, colors) {
-        BitmapDrawable(resources, cachedDotBitmap(colors.surfaceContainerLowest.toArgb(), colors.tertiary.toArgb(), selectedSizePx))
+    val busStopIcon = remember(resources, stopPinWidthPx, stopPinHeightPx, colors) {
+        BitmapDrawable(
+            resources,
+            cachedPinBitmap(
+                pinColor = colors.primary.toArgb(),
+                borderColor = borderArgb,
+                glyphColor = colors.onPrimary.toArgb(),
+                shadowColor = shadowArgb,
+                widthPx = stopPinWidthPx,
+                heightPx = stopPinHeightPx,
+                glyph = PinGlyph.BUS,
+                showGroundShadow = false
+            )
+        )
     }
-    val icon = roleIcons.getValue(MapMarkerRole.Primary)
+    val selectedStopIcon = remember(resources, selectedPinWidthPx, selectedPinHeightPx, colors) {
+        BitmapDrawable(
+            resources,
+            cachedPinBitmap(
+                pinColor = colors.tertiary.toArgb(),
+                borderColor = borderArgb,
+                glyphColor = colors.onTertiary.toArgb(),
+                shadowColor = shadowArgb,
+                widthPx = selectedPinWidthPx,
+                heightPx = selectedPinHeightPx,
+                glyph = PinGlyph.BUS,
+                showGroundShadow = true
+            )
+        )
+    }
+    val gpsLocationIcon = remember(resources, gpsPuckSizePx, colors) {
+        BitmapDrawable(
+            resources,
+            cachedGpsLocationBitmap(
+                haloColor = colors.primary.copy(alpha = 0.22f).toArgb(),
+                haloStrokeColor = colors.primary.copy(alpha = 0.45f).toArgb(),
+                ringColor = borderArgb,
+                coreColor = colors.primary.toArgb(),
+                sizePx = gpsPuckSizePx
+            )
+        )
+    }
+    val icon = busStopIcon
     val clickable = onPointClick != null
     val markers = remember(map, points, icon, clickable) {
         points.mapIndexed { index, point ->
             Marker(map).apply {
                 position = GeoPoint(point.latitude, point.longitude)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 this.icon = icon
                 if (clickable) setOnMarkerClickListener { _, _ ->
                     latestPointClick?.invoke(index)
@@ -326,7 +680,7 @@ fun TravelGoMap(
         styledMarkers.map { item ->
             Marker(map).apply {
                 position = GeoPoint(item.point.latitude, item.point.longitude)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 this.icon = roleIcons[item.role]
                 title = item.label
                 setOnMarkerClickListener { _, _ -> false }
@@ -334,7 +688,7 @@ fun TravelGoMap(
         }
     }
 
-    DisposableEffect(map, markers, styledMarkerOverlays, polylines, colors) {
+    DisposableEffect(map, markers, styledMarkerOverlays, polylines, colors, gpsLocationIcon) {
         map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
                 latestTap(LatLng(point.latitude, point.longitude))
@@ -358,8 +712,7 @@ fun TravelGoMap(
         }
         map.overlays.addAll(markers)
         map.overlays.addAll(styledMarkerOverlays)
-        locationMarker.icon = if (!clickable) icon else
-            BitmapDrawable(resources, cachedDotBitmap(colors.secondaryContainer.toArgb(), colors.primary.toArgb(), selectedSizePx))
+        locationMarker.icon = gpsLocationIcon
         locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
         map.invalidate()

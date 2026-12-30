@@ -1,26 +1,29 @@
 package com.example.travelgo.ui.favorites
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,11 +32,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.example.travelgo.domain.HOME_LABEL
 import com.example.travelgo.domain.RESERVED_FAVORITE_LABELS
 import com.example.travelgo.domain.WORK_LABEL
 import com.example.travelgo.domain.normalizeFavoriteLabel
 import com.example.travelgo.domain.resolveFavoriteName
+import com.example.travelgo.ui.components.StitchDialog
+import com.example.travelgo.ui.components.StitchSheetDragHandle
+import com.example.travelgo.ui.components.StitchSheetTopShape
 import com.example.travelgo.ui.theme.Spacing
 import java.util.Locale
 
@@ -89,8 +96,9 @@ fun SaveFavoriteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        shape = StitchSheetTopShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        dragHandle = { StitchSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -212,9 +220,16 @@ fun SaveFavoriteSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
-                TextButton(onClick = onDismiss) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                ) {
                     Text("Huỷ")
                 }
                 Button(
@@ -234,7 +249,10 @@ fun SaveFavoriteSheet(
                         onSave(resolvedName, chosenLabel, groupInput.trim().ifEmpty { null })
                     },
                     shape = CircleShape,
-                    modifier = Modifier.testTag("save-favorite-submit")
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .testTag("save-favorite-submit")
                 ) {
                     Text("Lưu")
                 }
@@ -249,27 +267,21 @@ fun ReservedLabelConflictDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Chuyển nhãn dành riêng") },
-        text = {
-            Text(
-                "Nhãn '${conflict.label}' đang gắn cho ${conflict.existingPlaceName}. " +
-                    "Chuyển sang ${conflict.newPlaceName}?"
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Chuyển nhãn")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Huỷ")
-            }
-        },
-        shape = MaterialTheme.shapes.extraLarge
-    )
+    StitchDialog(
+        title = "Chuyển nhãn dành riêng",
+        icon = Icons.Outlined.SwapHoriz,
+        onDismiss = onDismiss,
+        confirmLabel = "Chuyển nhãn",
+        onConfirm = onConfirm,
+        dismissLabel = "Huỷ"
+    ) {
+        Text(
+            text = "Nhãn '${conflict.label}' đang gắn cho ${conflict.existingPlaceName}. " +
+                "Chuyển sang ${conflict.newPlaceName}?",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable
@@ -278,25 +290,19 @@ fun DeleteFavoriteDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Xoá địa điểm yêu thích") },
-        text = { Text("Bạn có chắc muốn xoá \"$placeName\"?") },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
-            ) {
-                Text("Xoá")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Huỷ")
-            }
-        },
-        shape = MaterialTheme.shapes.extraLarge
-    )
+    StitchDialog(
+        title = "Xoá địa điểm yêu thích",
+        icon = Icons.Outlined.DeleteOutline,
+        onDismiss = onDismiss,
+        confirmLabel = "Xoá",
+        onConfirm = onConfirm,
+        dismissLabel = "Huỷ",
+        isDestructive = true
+    ) {
+        Text(
+            text = "Bạn có chắc muốn xoá \"$placeName\"?",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

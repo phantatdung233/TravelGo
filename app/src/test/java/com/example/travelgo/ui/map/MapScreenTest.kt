@@ -296,4 +296,57 @@ abstract class MapScreenChecks {
             )
         }
     }
+
+    @Test fun usesNonNormalizedOsmTileSourceAndDistinctStopVsLocationMarkers() {
+        val points = listOf(LatLng(10.770, 106.696), LatLng(10.775, 106.701))
+        val myLoc = LatLng(10.772, 106.698)
+        compose.setContent {
+            TravelGoTheme {
+                TravelGoMap(
+                    points = points,
+                    myLocation = myLoc,
+                    highlightedIndex = 0,
+                    onPointClick = {},
+                    offline = true
+                )
+            }
+        }
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            val source = map.tileProvider.tileSource as org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+            assertFalse(
+                "OSM tile source must not set FLAG_USER_AGENT_NORMALIZED (which sends blocked com.example.* package UA)",
+                source.tileSourcePolicy.normalizesUserAgent()
+            )
+            val ua = org.osmdroid.config.Configuration.getInstance().userAgentValue
+            assertTrue("Expected TravelGo User-Agent, was '$ua'", ua.startsWith("TravelGo/"))
+            assertFalse("User-Agent must not leak com.example package name", ua.contains("com.example."))
+            assertTrue(source.tileSourcePolicy.acceptsUserAgent(ua))
+
+            val markers = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .filter { it.isEnabled }
+            // 2 bus stops + 1 location marker
+            assertEquals(3, markers.size)
+            val unselectedStopIcon = markers.first().icon!!
+            val locationIcon = markers.first { it.position.latitude == myLoc.latitude }.icon!!
+            val selectedStopIcon = markers.last().icon!!
+
+            // Bus stop pins are teardrop pins (taller than wide), clearly distinct from circular GPS halo puck
+            assertTrue(
+                "Bus stop pin should be taller than wide (${unselectedStopIcon.intrinsicWidth}x${unselectedStopIcon.intrinsicHeight})",
+                unselectedStopIcon.intrinsicHeight > unselectedStopIcon.intrinsicWidth
+            )
+            assertTrue(
+                "Selected stop pin should be taller than unselected pin",
+                selectedStopIcon.intrinsicHeight > unselectedStopIcon.intrinsicHeight
+            )
+            assertEquals(
+                "GPS puck should be circular (equal width and height)",
+                locationIcon.intrinsicWidth,
+                locationIcon.intrinsicHeight
+            )
+            assertNotSame(unselectedStopIcon, locationIcon)
+        }
+    }
 }

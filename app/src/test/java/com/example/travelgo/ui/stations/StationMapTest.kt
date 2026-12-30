@@ -149,7 +149,7 @@ abstract class StationChecks {
         compose.onNodeWithTag("map-save-picked-point").assertDoesNotExist()
         compose.onNodeWithText("Lưu điểm đã chọn").assertDoesNotExist()
 
-        // Đang mở rộng: có nút kéo/thu gọn và có thể thu nhỏ sheet xuống thanh gọn
+        // Đang mở rộng: có nút kéo/thu gọn và có thể thu nhỏ sheet xuống thanh gọn thống nhất
         val expandedBounds = compose.onNodeWithTag("stations").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("map-sheet-drag-handle").assertExists().performClick()
         compose.waitForIdle()
@@ -157,5 +157,7 @@ abstract class StationChecks {
         assert(collapsedBounds.top > expandedBounds.top) {
             "Expected collapsed sheet top (${collapsedBounds.top}) to move down below expanded top (${expandedBounds.top})"
         }
+        compose.onNodeWithTag("map-stop-collapsed-bar").assertIsDisplayed()
+        compose.onNodeWithText("Tuyến đi qua").assertDoesNotExist()
     }
 }
