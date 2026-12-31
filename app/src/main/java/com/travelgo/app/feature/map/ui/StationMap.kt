@@ -214,6 +214,21 @@ fun StationMap(
         56.dp
     }
     val isStopCollapsed = focusedStop != null && !sheetExpanded
+    val etaClockMillis = rememberSimulationClockMillis(
+        enabled = state.focusOverlay == null &&
+            !searching &&
+            focusedStop != null &&
+            !isStopCollapsed &&
+            state.busTracker != null,
+        nowMillisProvider = nowMillisProvider
+    )
+    val stopEtas = remember(state.busTracker, focusedStop?.stop?.id, etaClockMillis) {
+        if (focusedStop != null && state.busTracker != null) {
+            state.busTracker.nextEtasForStop(focusedStop.stop.id, etaClockMillis)
+        } else {
+            emptyMap()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxSheetHeight = (maxHeight * 0.72f).coerceAtLeast(240.dp)
@@ -315,6 +330,7 @@ fun StationMap(
                     location = location,
                     focusedStop = focusedStop,
                     services = services,
+                    stopEtas = stopEtas,
                     isOffline = isOffline,
                     needsPermission = needsPermission,
                     isStopCollapsed = isStopCollapsed,
