@@ -297,7 +297,7 @@ abstract class HomeScreenChecks {
         compose.onNodeWithText("Công trường Quách Thị Trang").assertDoesNotExist()
     }
 
-    @Test fun shortQueryShowsHintWithoutLocalGroupsOrOsmButton() {
+    @Test fun shortQueryOmitsTwoCharHintLocalGroupsAndOsmButton() {
         compose.setContent {
             TravelGoTheme {
                 HomeScreen(
@@ -314,6 +314,7 @@ abstract class HomeScreenChecks {
             }
         }
 
+        compose.onNodeWithText("Nhập ít nhất 2 ký tự", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("home-map-preview").assertDoesNotExist()
         compose.onNodeWithTag("search-group-Tuyến").assertDoesNotExist()
         compose.onNodeWithTag("search-group-Trạm").assertDoesNotExist()

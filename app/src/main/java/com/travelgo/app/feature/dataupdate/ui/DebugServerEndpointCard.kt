@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material3.FilledTonalButton
@@ -23,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import com.travelgo.app.core.designsystem.components.AppCard
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.Spacing
 
 @Composable
@@ -38,6 +42,7 @@ internal fun DebugServerEndpointCard(
     modifier: Modifier = Modifier
 ) {
     var urlDraft by rememberSaveable(currentBaseUrl) { mutableStateOf(currentBaseUrl) }
+    val keyboardDismiss = rememberKeyboardDismissController()
 
     AppCard(
         modifier = modifier
@@ -94,6 +99,13 @@ internal fun DebugServerEndpointCard(
                     }
                 },
                 shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        keyboardDismiss.dismiss()
+                        onSave(urlDraft)
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("debug-server-url-input")
@@ -105,6 +117,7 @@ internal fun DebugServerEndpointCard(
             ) {
                 OutlinedButton(
                     onClick = {
+                        keyboardDismiss.dismiss()
                         urlDraft = defaultBaseUrl
                         onReset()
                     },
@@ -117,7 +130,10 @@ internal fun DebugServerEndpointCard(
                     Text("Mặc định")
                 }
                 FilledTonalButton(
-                    onClick = { onSave(urlDraft) },
+                    onClick = {
+                        keyboardDismiss.dismiss()
+                        onSave(urlDraft)
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1.3f)

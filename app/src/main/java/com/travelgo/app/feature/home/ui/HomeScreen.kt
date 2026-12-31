@@ -1,17 +1,22 @@
 package com.travelgo.app.feature.home.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -43,8 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.travelgo.app.R
-import com.travelgo.app.core.designsystem.components.AppHeader
 import com.travelgo.app.core.designsystem.components.AppPillSearchField
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.designsystem.theme.TravelGoLightColorScheme
 import com.travelgo.app.core.domain.SearchResult
@@ -59,6 +68,14 @@ private val HomeHeroBannerShape = RoundedCornerShape(
     bottomEnd = 24.dp
 )
 
+private val HomeSearchHeaderShape = RoundedCornerShape(
+    topStart = 0.dp,
+    topEnd = 0.dp,
+    bottomStart = 28.dp,
+    bottomEnd = 28.dp
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     state: HomeUiState,
@@ -81,63 +98,139 @@ fun HomeScreen(
     var pendingFavorite by remember { mutableStateOf<SearchResult.FavoriteResult?>(null) }
     val searchState = state.searchState
     val isIdle = searchState is UnifiedSearchUiState.Idle
+    val listState = rememberLazyListState()
+    val searchBarAtTop by remember(isIdle, listState) {
+        derivedStateOf { !isIdle || listState.firstVisibleItemIndex >= 1 }
+    }
 
-    Column(
+    LaunchedEffect(isIdle) {
+        if (!isIdle && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    KeyboardDismissContainer(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        if (!isIdle) {
-            AppHeader {
-                AppPillSearchField(
-                    value = state.searchQuery,
-                    onValueChange = { next ->
-                        if (next.isEmpty() && state.searchQuery.isNotEmpty()) {
-                            onClearSearch()
-                        } else {
-                            onSearchQueryChange(next)
-                        }
-                    },
-                    placeholder = "Tìm tuyến, trạm, địa chỉ...",
-                    inputTag = "home-search-input",
-                    clearTag = "home-search-clear"
-                )
-            }
+        val keyboardDismiss = rememberKeyboardDismissController()
+
+        BackHandler(enabled = !isIdle) {
+            keyboardDismiss.dismiss()
+            onClearSearch()
         }
 
-        if (isIdle) {
-            HomeOverviewContent(
-                state = state,
-                online = online,
-                searchQuery = state.searchQuery,
-                onSearchQueryChange = { next ->
-                    if (next.isEmpty() && state.searchQuery.isNotEmpty()) {
-                        onClearSearch()
-                    } else {
-                        onSearchQueryChange(next)
+        // Dùng một LazyColumn duy nhất với stickyHeader(key = "home-search-bar") cố định:
+        // - Khi Idle: HomeHeroBanner cuộn tự nhiên; thanh tìm kiếm ghim gọn trên đỉnh khi cuộn xuống.
+        // - Khi đang nhập (!Idle): HomeHeroBanner ẩn đi, thanh tìm kiếm luôn ghim ở đỉnh kể cả khi
+        //   cuộn danh sách kết quả và giữ nguyên slot nên không bao giờ mất focus hay tụt bàn phím.
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(if (isIdle) "home-overview-list" else "home-search-results"),
+            contentPadding = PaddingValues(bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            if (isIdle) {
+                item(key = "hero-banner") {
+                    HomeHeroBanner()
+                }
+            }
+
+            stickyHeader(key = "home-search-bar") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (isIdle) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isIdle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                    shape = if (isIdle) RectangleShape else HomeSearchHeaderShape
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (searchBarAtTop) Modifier.statusBarsPadding() else Modifier)
+                            .padding(
+                                start = Spacing.md,
+                                end = Spacing.md,
+                                top = if (isIdle) Spacing.xxs else Spacing.xs,
+                                bottom = if (isIdle) Spacing.xxs else Spacing.md
+                            )
+                    ) {
+                        AppPillSearchField(
+                            value = state.searchQuery,
+                            onValueChange = { next ->
+                                if (next.isEmpty() && state.searchQuery.isNotEmpty()) {
+                                    onClearSearch()
+                                } else {
+                                    onSearchQueryChange(next)
+                                }
+                            },
+                            placeholder = "Tìm tuyến, trạm, địa chỉ...",
+                            inputTag = "home-search-input",
+                            clearTag = "home-search-clear"
+                        )
                     }
-                },
-                onOpenMapTab = onOpenMapTab,
-                onOpenRouteSearch = onOpenRouteSearch,
-                onOpenFareGuide = onOpenFareGuide,
-                onOpenFavorites = onOpenFavorites,
-                onTileError = onTileError,
-                onOpenRecentSearch = onOpenRecentSearch,
-                onOpenRoute = onOpenRoute,
-                onOpenStation = onOpenStation,
-                modifier = Modifier.weight(1f)
-            )
-        } else {
-            UnifiedSearchResultsList(
-                searchState = searchState,
-                addressSearchState = state.addressSearchState,
-                onRetry = onRetrySearch,
-                onOpenRoute = onOpenRoute,
-                onOpenStation = onOpenStation,
-                onPickFavorite = { pendingFavorite = it },
-                onSelectAddress = onSelectAddress,
-                modifier = Modifier.weight(1f)
-            )
+                }
+            }
+
+            if (isIdle) {
+                homeOverviewItems(
+                    state = state,
+                    online = online,
+                    onOpenMapTab = {
+                        keyboardDismiss.dismiss()
+                        onOpenMapTab()
+                    },
+                    onOpenRouteSearch = {
+                        keyboardDismiss.dismiss()
+                        onOpenRouteSearch()
+                    },
+                    onOpenFareGuide = {
+                        keyboardDismiss.dismiss()
+                        onOpenFareGuide()
+                    },
+                    onOpenFavorites = {
+                        keyboardDismiss.dismiss()
+                        onOpenFavorites()
+                    },
+                    onTileError = onTileError,
+                    onOpenRecentSearch = { entry ->
+                        keyboardDismiss.dismiss()
+                        onOpenRecentSearch(entry)
+                    },
+                    onOpenRoute = { routeId ->
+                        keyboardDismiss.dismiss()
+                        onOpenRoute(routeId)
+                    },
+                    onOpenStation = { stationId ->
+                        keyboardDismiss.dismiss()
+                        onOpenStation(stationId)
+                    }
+                )
+            } else {
+                unifiedSearchResultItems(
+                    searchState = searchState,
+                    addressSearchState = state.addressSearchState,
+                    onRetry = onRetrySearch,
+                    onOpenRoute = { routeId ->
+                        keyboardDismiss.dismiss()
+                        onOpenRoute(routeId)
+                    },
+                    onOpenStation = { stationId ->
+                        keyboardDismiss.dismiss()
+                        onOpenStation(stationId)
+                    },
+                    onPickFavorite = { favorite ->
+                        keyboardDismiss.dismiss()
+                        pendingFavorite = favorite
+                    },
+                    onSelectAddress = { point ->
+                        keyboardDismiss.dismiss()
+                        onSelectAddress(point)
+                    }
+                )
+            }
         }
     }
 

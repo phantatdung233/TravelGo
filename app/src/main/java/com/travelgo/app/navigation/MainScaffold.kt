@@ -24,6 +24,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.model.ThemeMode
 
 /**
@@ -81,40 +83,54 @@ fun MainScaffold(
         }
     }
 
-    Scaffold(
+    KeyboardDismissContainer(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0),
-        containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            TravelGoBottomBar(
-                selectedDestination = selectedTab,
-                onSelectDestination = { destination ->
+        dismissOnTapOutside = false,
+        dismissOnUserScroll = false
+    ) {
+        val keyboardDismiss = rememberKeyboardDismissController()
+
+        LaunchedEffect(activeTab, currentRoute) {
+            keyboardDismiss.dismiss(force = true)
+        }
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0),
+            containerColor = MaterialTheme.colorScheme.surface,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                TravelGoBottomBar(
+                    selectedDestination = selectedTab,
+                    onSelectDestination = { destination ->
+                        keyboardDismiss.dismiss(force = true)
+                        activeTab = destination
+                        tabSwitchSignal++
+                        returnToMainTabs()
+                    }
+                )
+            }
+        ) { innerPadding ->
+            val contentBottomPadding =
+                (innerPadding.calculateBottomPadding() - TravelGoBottomBarOverhang).coerceAtLeast(0.dp)
+            TravelGoNavHost(
+                navController = navController,
+                currentRoute = currentRoute,
+                activeTab = activeTab,
+                tabSwitchSignal = tabSwitchSignal,
+                onSelectTab = { destination ->
+                    keyboardDismiss.dismiss(force = true)
                     activeTab = destination
-                    tabSwitchSignal++
                     returnToMainTabs()
-                }
+                },
+                snackbarHostState = snackbarHostState,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                modifier = Modifier.padding(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = contentBottomPadding
+                )
             )
         }
-    ) { innerPadding ->
-        val contentBottomPadding =
-            (innerPadding.calculateBottomPadding() - TravelGoBottomBarOverhang).coerceAtLeast(0.dp)
-        TravelGoNavHost(
-            navController = navController,
-            currentRoute = currentRoute,
-            activeTab = activeTab,
-            tabSwitchSignal = tabSwitchSignal,
-            onSelectTab = { destination ->
-                activeTab = destination
-                returnToMainTabs()
-            },
-            snackbarHostState = snackbarHostState,
-            themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange,
-            modifier = Modifier.padding(
-                top = innerPadding.calculateTopPadding(),
-                bottom = contentBottomPadding
-            )
-        )
     }
 }

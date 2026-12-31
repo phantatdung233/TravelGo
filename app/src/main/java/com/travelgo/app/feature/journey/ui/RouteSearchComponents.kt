@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSkeletonCard
@@ -212,7 +213,13 @@ internal fun MaxRoutesSelector(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                offset = DpOffset(x = 0.dp, y = Spacing.xxs),
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                tonalElevation = 0.dp,
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.testTag("route-search-max-routes-menu")
             ) {
                 (PlanningConfig.MIN_MAX_ROUTES..PlanningConfig.MAX_MAX_ROUTES).forEach { count ->
                     val isSelected = maxRoutes == count

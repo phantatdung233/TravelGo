@@ -3,13 +3,12 @@ package com.travelgo.app.feature.home.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bookmark
@@ -43,16 +42,14 @@ internal const val MAX_UNIFIED_SEARCH_ROUTES = 3
 internal const val MAX_UNIFIED_SEARCH_STOPS = 3
 internal const val MAX_UNIFIED_SEARCH_FAVORITES = 3
 
-@Composable
-internal fun UnifiedSearchResultsList(
+internal fun LazyListScope.unifiedSearchResultItems(
     searchState: UnifiedSearchUiState,
     addressSearchState: AddressSearchState = AddressSearchState.Idle,
     onRetry: () -> Unit,
     onOpenRoute: (routeId: Int) -> Unit,
     onOpenStation: (stationId: Int) -> Unit,
     onPickFavorite: (SearchResult.FavoriteResult) -> Unit,
-    onSelectAddress: (PlacePoint) -> Unit = {},
-    modifier: Modifier = Modifier
+    onSelectAddress: (PlacePoint) -> Unit = {}
 ) {
     val activeQuery = when (searchState) {
         UnifiedSearchUiState.Idle -> ""
@@ -70,120 +67,126 @@ internal fun UnifiedSearchResultsList(
         .take(GEOCODE_MAX_RESULTS)
     val addressLoading = addressSearchState is AddressSearchState.Loading
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("home-search-results"),
-        contentPadding = PaddingValues(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        when (searchState) {
-            UnifiedSearchUiState.Idle -> Unit
-            is UnifiedSearchUiState.ShortQuery -> {
-                item(key = "short-query-hint") {
-                    Text(
-                        text = "Nhập ít nhất 2 ký tự để tìm tuyến, trạm hoặc địa chỉ.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    when (searchState) {
+        UnifiedSearchUiState.Idle,
+        is UnifiedSearchUiState.ShortQuery -> Unit
+        is UnifiedSearchUiState.Loading -> {
+            item(key = "search-loading") {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md)
+                        .testTag("home-search-loading")
+                )
             }
-            is UnifiedSearchUiState.Loading -> {
-                item(key = "search-loading") {
-                    LinearProgressIndicator(
+            if (addresses.isNotEmpty() || addressLoading) {
+                item(key = "loading-addresses-card") {
+                    AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("home-search-loading")
-                    )
-                }
-                if (addresses.isNotEmpty() || addressLoading) {
-                    item(key = "loading-addresses-card") {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                AddressGroupSection(
-                                    addresses = addresses,
-                                    loading = addressLoading,
-                                    onSelectAddress = onSelectAddress
-                                )
-                            }
+                            .padding(horizontal = Spacing.md)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AddressGroupSection(
+                                addresses = addresses,
+                                loading = addressLoading,
+                                onSelectAddress = onSelectAddress
+                            )
                         }
                     }
                 }
             }
-            is UnifiedSearchUiState.Error -> {
-                item(key = "search-error") {
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
+        }
+        is UnifiedSearchUiState.Error -> {
+            item(key = "search-error") {
+                AppCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Text(
+                            text = "Không tải được dữ liệu tuyến và trạm.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = onRetry) {
+                            Text("Thử lại")
+                        }
+                    }
+                }
+            }
+            if (addresses.isNotEmpty() || addressLoading) {
+                item(key = "error-addresses-card") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AddressGroupSection(
+                                addresses = addresses,
+                                loading = addressLoading,
+                                onSelectAddress = onSelectAddress
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        is UnifiedSearchUiState.Empty,
+        is UnifiedSearchUiState.Success -> {
+            val results = (searchState as? UnifiedSearchUiState.Success)?.results
+            val topRoutes = results?.routes.orEmpty().take(MAX_UNIFIED_SEARCH_ROUTES)
+            val topStops = results?.stops.orEmpty().take(MAX_UNIFIED_SEARCH_STOPS)
+            val topFavorites = results?.favorites.orEmpty().take(MAX_UNIFIED_SEARCH_FAVORITES)
+            val hasAnyResult = topRoutes.isNotEmpty() ||
+                topStops.isNotEmpty() ||
+                topFavorites.isNotEmpty() ||
+                addresses.isNotEmpty() ||
+                addressLoading
+
+            if (!hasAnyResult) {
+                item(key = "search-empty") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md)
+                    ) {
                         Column(
                             modifier = Modifier.padding(Spacing.md),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
                         ) {
                             Text(
-                                text = "Không tải được dữ liệu tuyến và trạm.",
+                                text = "Không tìm thấy kết quả cho \"$activeQuery\".",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            TextButton(onClick = onRetry) {
-                                Text("Thử lại")
-                            }
-                        }
-                    }
-                }
-                if (addresses.isNotEmpty() || addressLoading) {
-                    item(key = "error-addresses-card") {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                AddressGroupSection(
-                                    addresses = addresses,
-                                    loading = addressLoading,
-                                    onSelectAddress = onSelectAddress
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            is UnifiedSearchUiState.Empty,
-            is UnifiedSearchUiState.Success -> {
-                val results = (searchState as? UnifiedSearchUiState.Success)?.results
-                val topRoutes = results?.routes.orEmpty().take(MAX_UNIFIED_SEARCH_ROUTES)
-                val topStops = results?.stops.orEmpty().take(MAX_UNIFIED_SEARCH_STOPS)
-                val topFavorites = results?.favorites.orEmpty().take(MAX_UNIFIED_SEARCH_FAVORITES)
-                val hasAnyResult = topRoutes.isNotEmpty() ||
-                    topStops.isNotEmpty() ||
-                    topFavorites.isNotEmpty() ||
-                    addresses.isNotEmpty() ||
-                    addressLoading
-
-                if (!hasAnyResult) {
-                    item(key = "search-empty") {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(Spacing.md),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                            ) {
+                            if (addressSearchState is AddressSearchState.Error) {
+                                val hint = when (addressSearchState.kind) {
+                                    GeocodeErrorKind.Network -> "Cần kết nối mạng để tìm thêm địa chỉ."
+                                    GeocodeErrorKind.Server,
+                                    GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ tạm bận, thử lại sau ít giây."
+                                }
                                 Text(
-                                    text = "Không tìm thấy kết quả cho \"$activeQuery\".",
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = hint,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (addressSearchState is AddressSearchState.Error) {
-                                    val hint = when (addressSearchState.kind) {
-                                        GeocodeErrorKind.Network -> "Cần kết nối mạng để tìm thêm địa chỉ."
-                                        GeocodeErrorKind.Server,
-                                        GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ tạm bận, thử lại sau ít giây."
-                                    }
-                                    Text(
-                                        text = hint,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                         }
                     }
-                } else {
-                    item(key = "grouped-results-card") {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                }
+            } else {
+                item(key = "grouped-results-card") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md)
+                    ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 var renderedSection = false
                                 if (topRoutes.isNotEmpty()) {
@@ -344,7 +347,6 @@ internal fun UnifiedSearchResultsList(
             }
         }
     }
-}
 
 @Composable
 private fun AddressGroupSection(

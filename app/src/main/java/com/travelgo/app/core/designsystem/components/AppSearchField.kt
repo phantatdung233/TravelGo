@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.theme.Spacing
@@ -36,8 +39,12 @@ fun AppPillSearchField(
     inputTag: String? = null,
     clearTag: String? = null,
     clearContentDescription: String = "Xoá từ khoá",
+    imeAction: ImeAction = ImeAction.Search,
+    onSearch: (() -> Unit)? = null,
+    dismissKeyboardOnAction: Boolean = true,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
+    val keyboardDismiss = rememberKeyboardDismissController()
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -82,6 +89,17 @@ fun AppPillSearchField(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            if (dismissKeyboardOnAction) keyboardDismiss.dismiss()
+                            onSearch?.invoke()
+                        },
+                        onDone = {
+                            if (dismissKeyboardOnAction) keyboardDismiss.dismiss()
+                            onSearch?.invoke()
+                        }
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .let { if (inputTag != null) it.testTag(inputTag) else it }

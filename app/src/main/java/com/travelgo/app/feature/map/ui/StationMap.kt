@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppPillSearchField
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
@@ -216,7 +218,10 @@ fun StationMap(
     }
     val isStopCollapsed = focusedStop != null && !sheetExpanded
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    KeyboardDismissContainer(modifier = Modifier.fillMaxSize()) {
+        val keyboardDismiss = rememberKeyboardDismissController()
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val maxSheetHeight = (maxHeight * 0.72f).coerceAtLeast(240.dp)
         val focusOverlay = state.focusOverlay
         val activeSimRoute = if (!searching) focusOverlay?.activeSimulatedRoute else null
@@ -232,6 +237,7 @@ fun StationMap(
             searchBarHeightDp = searchBarHeightDp,
             nowMillisProvider = nowMillisProvider,
             onTap = { point ->
+                keyboardDismiss.dismiss()
                 if (focusOverlay != null) return@StationMapCanvas
                 val stopsVisible = mapViewport == null || mapViewport!!.zoom >= MAP_STOPS_MIN_ZOOM
                 val hit = if (stopsVisible) {
@@ -250,6 +256,7 @@ fun StationMap(
             onTileError = onTileError,
             onOpenSettings = onOpenSettings,
             onMarker = { idx ->
+                keyboardDismiss.dismiss()
                 mapStops.getOrNull(idx)?.let {
                     onSelectStop(it.id)
                     sheetExpanded = true
@@ -259,6 +266,7 @@ fun StationMap(
                 mapViewport = nextViewport
             },
             onLocateClick = {
+                keyboardDismiss.dismiss()
                 if (focusedStop != null) {
                     sheetExpanded = false
                 }
@@ -322,18 +330,26 @@ fun StationMap(
             addressSearchState = state.addressSearchState,
             savedStopIds = state.savedStopIds,
             focusedStop = focusedStop?.stop,
-            onOpenRouteSearch = onOpenRouteSearch,
+            onOpenRouteSearch = onOpenRouteSearch?.let { cb ->
+                { stop ->
+                    keyboardDismiss.dismiss()
+                    cb(stop)
+                }
+            },
             onRoute = { routeId ->
+                keyboardDismiss.dismiss()
                 updateQuery("")
                 onRoute(routeId)
             },
             onSelectStop = { stopId ->
+                keyboardDismiss.dismiss()
                 onSelectStop(stopId)
                 updateQuery("")
                 sheetExpanded = true
             },
             onSelectAddress = onSelectAddress?.let { cb ->
                 { point ->
+                    keyboardDismiss.dismiss()
                     updateQuery("")
                     cb(point)
                 }
@@ -350,6 +366,7 @@ fun StationMap(
                 .statusBarsPadding()
                 .padding(horizontal = Spacing.md, vertical = Spacing.xs)
         )
+        }
     }
 }
 

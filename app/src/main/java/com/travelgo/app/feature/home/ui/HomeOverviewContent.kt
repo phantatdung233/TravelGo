@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
-import com.travelgo.app.core.designsystem.components.AppPillSearchField
 import com.travelgo.app.core.designsystem.components.FarePill
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.map.MapMode
@@ -54,12 +52,9 @@ import com.travelgo.app.core.model.SearchHistoryEntry
 import com.travelgo.app.core.model.formatFareCompact
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun HomeOverviewContent(
+internal fun LazyListScope.homeOverviewItems(
     state: HomeUiState,
     online: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
     onOpenMapTab: () -> Unit,
     onOpenRouteSearch: () -> Unit,
     onOpenFareGuide: () -> Unit,
@@ -67,37 +62,9 @@ internal fun HomeOverviewContent(
     onTileError: (Boolean) -> Unit,
     onOpenRecentSearch: (SearchHistoryEntry) -> Unit,
     onOpenRoute: (routeId: Int) -> Unit,
-    onOpenStation: (stationId: Int) -> Unit,
-    modifier: Modifier = Modifier
+    onOpenStation: (stationId: Int) -> Unit
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("home-overview-list"),
-        contentPadding = PaddingValues(bottom = Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        item(key = "hero-banner") {
-            HomeHeroBanner()
-        }
-
-        item(key = "search-bar") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.md)
-            ) {
-                AppPillSearchField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = "Tìm tuyến, trạm, địa chỉ...",
-                    inputTag = "home-search-input",
-                    clearTag = "home-search-clear"
-                )
-            }
-        }
-
-        item(key = "quick-actions") {
+    item(key = "quick-actions") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -473,7 +440,6 @@ internal fun HomeOverviewContent(
             }
         }
     }
-}
 
 @Composable
 private fun RecentSubHeader(

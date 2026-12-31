@@ -429,19 +429,20 @@ abstract class RouteSearchScreenChecks {
         // Chọn tối đa 1 tuyến từ dropdown: chỉ còn các tuyến đi thẳng (maxTransfers = 0)
         list.performScrollToNode(hasTestTag("route-search-max-routes"))
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
+        compose.onNodeWithTag("max-routes-3").assertDoesNotExist()
         compose.onNodeWithTag("max-routes-1").performClick()
         idleMain()
         assertEquals(1, vm.state.value.maxRoutes)
         assertEquals(listOf(1, 0), observedMaxTransfers)
         assertEquals(2, (vm.state.value.status as RouteSearchStatus.Ready).plans.size)
 
-        // Chọn tối đa 3 tuyến từ dropdown: cho phép maxTransfers = 2
+        // Chọn lại tối đa 2 tuyến từ dropdown: cho phép maxTransfers = 1
         list.performScrollToNode(hasTestTag("route-search-max-routes"))
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
-        compose.onNodeWithTag("max-routes-3").performClick()
+        compose.onNodeWithTag("max-routes-2").performClick()
         idleMain()
-        assertEquals(3, vm.state.value.maxRoutes)
-        assertEquals(listOf(1, 0, 2), observedMaxTransfers)
+        assertEquals(2, vm.state.value.maxRoutes)
+        assertEquals(listOf(1, 0, 1), observedMaxTransfers)
     }
 
     @Test
@@ -735,15 +736,16 @@ abstract class RouteSearchScreenChecks {
             dropdownBounds.bottom <= submitBounds.top + 2f
         )
 
-        // Mở dropdown chọn 3 tuyến trước khi bấm Tìm
+        // Mở dropdown chỉ có 1 hoặc 2 tuyến (không có 3 tuyến), chọn 1 tuyến trước khi bấm Tìm
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
-        compose.onNodeWithTag("max-routes-1").assertIsDisplayed()
+        compose.onNodeWithTag("route-search-max-routes-menu").assertIsDisplayed()
         compose.onNodeWithTag("max-routes-2").assertIsDisplayed()
-        compose.onNodeWithTag("max-routes-3").assertIsDisplayed().performClick()
-        assertEquals(3, maxRoutes)
+        compose.onNodeWithTag("max-routes-3").assertDoesNotExist()
+        compose.onNodeWithTag("max-routes-1").assertIsDisplayed().performClick()
+        assertEquals(1, maxRoutes)
 
         compose.onNodeWithTag("route-search-submit").performClick()
-        assertEquals(3, searchedWithMaxRoutes)
+        assertEquals(1, searchedWithMaxRoutes)
     }
 
     @Test
@@ -859,12 +861,12 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithTag("ranking-fastest").assertDoesNotExist()
         compose.onNodeWithTag("ranking-least-walking").assertDoesNotExist()
 
-        // Có dropdown số tuyến tối đa (1 -> 3) phía trên nút Tìm
+        // Có dropdown số tuyến tối đa (chỉ 1 -> 2) phía trên nút Tìm
         compose.onNodeWithTag("route-search-max-routes").assertIsDisplayed()
         compose.onNodeWithTag("route-search-max-routes-trigger").assertIsDisplayed().performClick()
         compose.onNodeWithTag("max-routes-1").assertIsDisplayed()
-        compose.onNodeWithTag("max-routes-2").assertIsDisplayed()
-        compose.onNodeWithTag("max-routes-3").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("max-routes-3").assertDoesNotExist()
+        compose.onNodeWithTag("max-routes-2").assertIsDisplayed().performClick()
 
         // Không còn viền xung quanh thẻ lộ trình gợi ý
         val list = compose.onNodeWithTag("route-search-list")

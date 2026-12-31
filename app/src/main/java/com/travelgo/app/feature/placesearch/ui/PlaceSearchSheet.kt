@@ -39,12 +39,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import com.travelgo.app.core.designsystem.components.AppSheetDragHandle
 import com.travelgo.app.core.designsystem.components.AppSheetTopShape
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.GeocodeErrorKind
 import com.travelgo.app.core.model.GeocodePlace
@@ -95,22 +95,27 @@ fun PlaceSearchContent(
     modifier: Modifier = Modifier,
     onCancel: (() -> Unit)? = null
 ) {
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
+    KeyboardDismissContainer(modifier = modifier) {
+        val keyboardDismiss = rememberKeyboardDismissController()
 
-    fun triggerSearch() {
-        if (!state.canSubmit) return
-        keyboardController?.hide()
-        focusManager.clearFocus()
-        onSearch()
-    }
+        fun triggerSearch() {
+            if (!state.canSubmit) return
+            keyboardDismiss.dismiss()
+            onSearch()
+        }
 
-    Column(
-        modifier = modifier
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
+        fun selectPlace(point: PlacePoint) {
+            keyboardDismiss.dismiss()
+            onSelect(point)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.md)
+                .padding(bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
         Text(
             text = "Tìm địa chỉ",
             style = MaterialTheme.typography.headlineSmall,
@@ -181,7 +186,10 @@ fun PlaceSearchContent(
                     )
                     if (onCancel != null) {
                         TextButton(
-                            onClick = onCancel,
+                            onClick = {
+                                keyboardDismiss.dismiss()
+                                onCancel()
+                            },
                             modifier = Modifier
                                 .heightIn(min = Spacing.minTouchTarget)
                                 .testTag("place-search-cancel")
@@ -253,7 +261,7 @@ fun PlaceSearchContent(
                     )
                     GeocodeResultsList(
                         items = state.lastSuccessItems,
-                        onSelect = onSelect,
+                        onSelect = ::selectPlace,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
@@ -264,7 +272,7 @@ fun PlaceSearchContent(
             is PlaceSearchStatus.Success -> {
                 GeocodeResultsList(
                     items = status.items,
-                    onSelect = onSelect,
+                    onSelect = ::selectPlace,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
@@ -280,6 +288,7 @@ fun PlaceSearchContent(
                 .padding(top = Spacing.xs)
                 .testTag("place-search-osm-attribution")
         )
+        }
     }
 }
 

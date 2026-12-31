@@ -42,7 +42,7 @@ data class PlanningConfig(
         const val DEFAULT_MAX_PLANS: Int = 3
         const val DEFAULT_MAX_TRANSFERS: Int = RoutingDefaults.DEFAULT_MAX_TRANSFERS
         const val MIN_MAX_ROUTES: Int = 1
-        const val MAX_MAX_ROUTES: Int = 3
+        const val MAX_MAX_ROUTES: Int = 2
         const val DEFAULT_MAX_ROUTES: Int = 2
     }
 }

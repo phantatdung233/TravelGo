@@ -35,6 +35,7 @@ import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.MapBadgeShadow
 import com.travelgo.app.core.designsystem.theme.MapBusBadgeBorder
 import com.travelgo.app.core.designsystem.theme.MapBusOutboundGlyph
@@ -125,6 +126,8 @@ fun TravelGoMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val isTabActive = LocalTabActive.current
     val colors = MaterialTheme.colorScheme
+    val keyboardDismiss = rememberKeyboardDismissController()
+    val latestKeyboardDismiss by rememberUpdatedState(keyboardDismiss)
     val latestPointClick by rememberUpdatedState(onPointClick)
     val latestTap by rememberUpdatedState(onTap)
     val latestTileError by rememberUpdatedState(onTileError)
@@ -265,6 +268,7 @@ fun TravelGoMap(
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         userInteracted = true
+                        latestKeyboardDismiss.dismiss()
                         view.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     MotionEvent.ACTION_MOVE -> {

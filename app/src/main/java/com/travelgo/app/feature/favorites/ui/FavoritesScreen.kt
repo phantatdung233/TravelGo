@@ -51,7 +51,9 @@ import com.travelgo.app.core.designsystem.components.AppEmptyCard
 import com.travelgo.app.core.designsystem.components.AppHeader
 import com.travelgo.app.core.designsystem.components.AppPillSearchField
 import com.travelgo.app.core.designsystem.components.FarePill
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.formatFareCompact
@@ -116,11 +118,14 @@ fun FavoritesScreen(
         }
     }
 
-    Column(
+    KeyboardDismissContainer(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
+        val keyboardDismiss = rememberKeyboardDismissController()
+
+        Column(modifier = Modifier.fillMaxSize()) {
         AppHeader {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -196,7 +201,10 @@ fun FavoritesScreen(
                 FavoritesTab.entries.forEach { tab ->
                     val isSelected = activeTab == tab
                     Surface(
-                        onClick = { activeTab = tab },
+                        onClick = {
+                            keyboardDismiss.dismiss()
+                            activeTab = tab
+                        },
                         shape = CircleShape,
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primary
@@ -321,7 +329,10 @@ fun FavoritesScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onOpenStation(stop.stationId) }
+                                        .clickable {
+                                            keyboardDismiss.dismiss()
+                                            onOpenStation(stop.stationId)
+                                        }
                                         .padding(
                                             start = Spacing.md,
                                             top = Spacing.sm,
@@ -449,7 +460,10 @@ fun FavoritesScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onOpenRoute(route.routeId) }
+                                        .clickable {
+                                            keyboardDismiss.dismiss()
+                                            onOpenRoute(route.routeId)
+                                        }
                                         .padding(
                                             start = Spacing.md,
                                             top = Spacing.sm,
@@ -501,6 +515,7 @@ fun FavoritesScreen(
                     }
                 }
             }
+        }
         }
     }
 }

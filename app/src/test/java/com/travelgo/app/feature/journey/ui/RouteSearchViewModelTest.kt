@@ -246,22 +246,27 @@ class RouteSearchViewModelTest {
         idleMain()
         vm.setOrigin(pointA)
         vm.setDestination(pointB)
-        // Khi đang ở Idle, đổi số tuyến tối đa không tự gọi planner
+        // Khi đang ở Idle, đổi số tuyến tối đa không tự gọi planner; giá trị vượt 2 bị kẹp về 2
         vm.setMaxRoutes(3)
         idleMain()
-        assertEquals(3, vm.state.value.maxRoutes)
+        assertEquals(2, vm.state.value.maxRoutes)
+        assertEquals(emptyList<Int>(), receivedMaxTransfers)
+
+        vm.setMaxRoutes(1)
+        idleMain()
+        assertEquals(1, vm.state.value.maxRoutes)
         assertEquals(emptyList<Int>(), receivedMaxTransfers)
 
         vm.search()
         idleMain()
-        assertEquals(listOf(2), receivedMaxTransfers)
-        assertEquals(listOf(direct, twoRoute, threeRoute), (vm.state.value.status as RouteSearchStatus.Ready).plans)
-
-        // Khi đã có kết quả, đổi sang tối đa 1 tuyến sẽ tự tìm lại với maxTransfers = 0
-        vm.setMaxRoutes(1)
-        idleMain()
-        assertEquals(listOf(2, 0), receivedMaxTransfers)
+        assertEquals(listOf(0), receivedMaxTransfers)
         assertEquals(listOf(direct), (vm.state.value.status as RouteSearchStatus.Ready).plans)
+
+        // Khi đã có kết quả, đổi sang tối đa 2 tuyến sẽ tự tìm lại với maxTransfers = 1
+        vm.setMaxRoutes(2)
+        idleMain()
+        assertEquals(listOf(0, 1), receivedMaxTransfers)
+        assertEquals(listOf(direct, twoRoute), (vm.state.value.status as RouteSearchStatus.Ready).plans)
     }
 
     @Test
@@ -480,7 +485,7 @@ class RouteSearchViewModelTest {
         )
         idleMain()
         vm1.setOrigin(pointA)
-        vm1.setMaxRoutes(3)
+        vm1.setMaxRoutes(1)
 
         val planner2 = FakePlanner { _, _ -> PlanResult.NoRoute }
         val vm2 = createVm(
@@ -494,7 +499,7 @@ class RouteSearchViewModelTest {
 
         assertEquals(pointA, vm2.state.value.origin)
         assertEquals("Công ty", vm2.state.value.destination?.name)
-        assertEquals(3, vm2.state.value.maxRoutes)
+        assertEquals(1, vm2.state.value.maxRoutes)
         assertEquals(0, planner2.calls)
     }
 

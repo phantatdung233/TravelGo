@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -44,7 +45,9 @@ import com.travelgo.app.core.designsystem.components.AppEmptyCard
 import com.travelgo.app.core.designsystem.components.AppHeader
 import com.travelgo.app.core.designsystem.components.AppPillSearchField
 import com.travelgo.app.core.designsystem.components.FarePill
+import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.formatFareCompact
@@ -60,17 +63,26 @@ fun RoutesScreen(
     onRoute: (RouteRow) -> Unit
 ) {
     val isSearching = state.query.isNotBlank()
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.query) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
     val subtitle = when {
         state.loading -> "Đang tải danh sách tuyến..."
         isSearching -> "${state.rows.size} tuyến phù hợp"
         else -> "${state.totalCount.takeIf { it > 0 } ?: state.rows.size} tuyến tại TP.HCM"
     }
 
-    Column(
+    KeyboardDismissContainer(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
+        val keyboardDismiss = rememberKeyboardDismissController()
+
+        Column(modifier = Modifier.fillMaxSize()) {
         AppHeader {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -90,7 +102,10 @@ fun RoutesScreen(
                     )
                 }
                 Surface(
-                    onClick = onOpenMap,
+                    onClick = {
+                        keyboardDismiss.dismiss()
+                        onOpenMap()
+                    },
                     modifier = Modifier
                         .size(44.dp)
                         .testTag("routes-header-icon"),
@@ -153,8 +168,9 @@ fun RoutesScreen(
                     )
                 }
             }
-            else -> key(state.query) {
+            else -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("routes-list"),
@@ -169,12 +185,19 @@ fun RoutesScreen(
                     itemsIndexed(state.rows, key = { _, row -> row.id }) { _, route ->
                         RouteListCard(
                             route = route,
-                            onClick = { onRoute(route) },
-                            onToggleSaved = { onToggleSaved(route.id) }
+                            onClick = {
+                                keyboardDismiss.dismiss()
+                                onRoute(route)
+                            },
+                            onToggleSaved = {
+                                keyboardDismiss.dismiss()
+                                onToggleSaved(route.id)
+                            }
                         )
                     }
                 }
             }
+        }
         }
     }
 }
