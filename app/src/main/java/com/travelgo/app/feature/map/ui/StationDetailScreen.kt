@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,19 +30,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.components.FarePill
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.formatFareCompact
 import com.travelgo.app.core.model.formatHeadwayPerTrip
+import com.travelgo.app.core.model.formatSimulatedEtaDetailed
 
 @Composable
 fun StationDetailScreen(
@@ -48,7 +54,8 @@ fun StationDetailScreen(
     onBack: () -> Unit,
     onRoute: (Int) -> Unit,
     model: MapViewModel,
-    onFindRouteToStop: ((Stop) -> Unit)? = null
+    onFindRouteToStop: ((Stop) -> Unit)? = null,
+    nowMillisProvider: () -> Long = System::currentTimeMillis
 ) {
     val state by model.state.collectAsState()
     StationDetailScreen(
@@ -58,10 +65,12 @@ fun StationDetailScreen(
         onBack = onBack,
         onRoute = onRoute,
         onToggleSavedStop = model::toggleSavedStop,
-        onFindRouteToStop = onFindRouteToStop
+        onFindRouteToStop = onFindRouteToStop,
+        nowMillisProvider = nowMillisProvider
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StationDetailScreen(
     id: Int?,
@@ -70,11 +79,23 @@ fun StationDetailScreen(
     onBack: () -> Unit,
     onRoute: (Int) -> Unit,
     onToggleSavedStop: ((Int) -> Unit)? = null,
-    onFindRouteToStop: ((Stop) -> Unit)? = null
+    onFindRouteToStop: ((Stop) -> Unit)? = null,
+    nowMillisProvider: () -> Long = System::currentTimeMillis
 ) {
     val index = state.index
     val stop = index?.stops?.get(id)
     val isSaved = stop != null && stop.id in state.savedStopIds
+    val etaClockMillis = rememberSimulationClockMillis(
+        enabled = stop != null && state.busTracker != null,
+        nowMillisProvider = nowMillisProvider
+    )
+    val stopEtas = remember(state.busTracker, stop?.id, etaClockMillis) {
+        if (stop != null && state.busTracker != null) {
+            state.busTracker.nextEtasForStop(stop.id, etaClockMillis)
+        } else {
+            emptyMap()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -202,6 +223,13 @@ fun StationDetailScreen(
                     }
                     itemsIndexed(services, key = { _, s -> s.route.id }) { idx, service ->
                         val route = service.route
+                        val eta = stopEtas[route.id]
+                        val trailingText = if (eta != null) {
+                            formatSimulatedEtaDetailed(eta.secondsUntilArrival)
+                        } else {
+                            formatHeadwayPerTrip(route.headway)
+                        }
+                        val isArrivingSoon = eta != null && eta.secondsUntilArrival < 60
                         AppCard(
                             onClick = { onRoute(route.id) },
                             modifier = Modifier.fillMaxWidth()
@@ -212,12 +240,14 @@ fun StationDetailScreen(
                                     .padding(Spacing.md),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                                    itemVerticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
+                                        modifier = Modifier.padding(end = Spacing.xs),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -227,9 +257,13 @@ fun StationDetailScreen(
                                         FarePill(text = formatFareCompact(route.fareVnd))
                                     }
                                     Text(
-                                        text = formatHeadwayPerTrip(route.headway),
+                                        text = trailingText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        fontWeight = if (isArrivingSoon) FontWeight.SemiBold else null,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.testTag("station-detail-route-eta-${route.id}")
                                     )
                                 }
                                 Row(

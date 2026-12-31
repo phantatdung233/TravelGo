@@ -52,10 +52,12 @@ import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.domain.NearbyStop
+import com.travelgo.app.core.domain.SimulatedStopEta
 import com.travelgo.app.core.domain.StationRoute
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.formatFareCompact
+import com.travelgo.app.core.model.formatSimulatedEtaCompact
 import kotlin.math.roundToInt
 
 @Composable
@@ -64,6 +66,7 @@ internal fun StationBottomSheetBody(
     location: LatLng?,
     focusedStop: NearbyStop?,
     services: List<StationRoute>,
+    stopEtas: Map<Int, SimulatedStopEta> = emptyMap(),
     isOffline: Boolean,
     needsPermission: Boolean,
     isStopCollapsed: Boolean,
@@ -208,6 +211,7 @@ internal fun StationBottomSheetBody(
                     stop = focusedStop.stop,
                     distanceMeters = if (location != null) focusedStop.meters else null,
                     services = services,
+                    stopEtas = stopEtas,
                     isOffline = isOffline,
                     isSaved = focusedStop.stop.id in state.savedStopIds,
                     onOpenStopDetail = { onOpenStopDetail(focusedStop.stop.id) },
@@ -225,6 +229,7 @@ internal fun FocusedStopSheetContent(
     stop: Stop,
     distanceMeters: Double?,
     services: List<StationRoute>,
+    stopEtas: Map<Int, SimulatedStopEta> = emptyMap(),
     isOffline: Boolean,
     isSaved: Boolean,
     onOpenStopDetail: () -> Unit,
@@ -405,6 +410,13 @@ internal fun FocusedStopSheetContent(
                 ) {
                     itemsIndexed(services, key = { _, service -> service.route.id }) { idx, service ->
                         val route = service.route
+                        val eta = stopEtas[route.id]
+                        val trailingText = if (eta != null) {
+                            formatSimulatedEtaCompact(eta.secondsUntilArrival)
+                        } else {
+                            formatFareCompact(route.fareVnd)
+                        }
+                        val isArrivingSoon = eta != null && eta.secondsUntilArrival < 60
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -430,10 +442,17 @@ internal fun FocusedStopSheetContent(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = formatFareCompact(route.fareVnd),
+                                text = trailingText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                fontWeight = if (isArrivingSoon) FontWeight.SemiBold else null,
+                                color = if (eta != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.testTag("map-stop-route-eta-${route.id}")
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

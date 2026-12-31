@@ -64,6 +64,7 @@ import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.designsystem.map.MapViewport
+import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.RouteOutboundBlue
 import com.travelgo.app.core.designsystem.theme.RouteReturnYellow
@@ -131,7 +132,8 @@ fun StationMap(
     onRequestPermission: (() -> Unit)? = null,
     onToggleSavedStop: ((Int) -> Unit)? = null,
     onClearFocusOverlay: () -> Unit = {},
-    onSelectFocusOverlayLayer: (Int) -> Unit = {}
+    onSelectFocusOverlayLayer: (Int) -> Unit = {},
+    nowMillisProvider: () -> Long = System::currentTimeMillis
 ) {
     val index = state.index
     var query by rememberSaveable { mutableStateOf(state.searchQuery) }
@@ -211,6 +213,21 @@ fun StationMap(
         56.dp
     }
     val isStopCollapsed = focusedStop != null && !sheetExpanded
+    val etaClockMillis = rememberSimulationClockMillis(
+        enabled = state.focusOverlay == null &&
+            !searching &&
+            focusedStop != null &&
+            !isStopCollapsed &&
+            state.busTracker != null,
+        nowMillisProvider = nowMillisProvider
+    )
+    val stopEtas = remember(state.busTracker, focusedStop?.stop?.id, etaClockMillis) {
+        if (focusedStop != null && state.busTracker != null) {
+            state.busTracker.nextEtasForStop(focusedStop.stop.id, etaClockMillis)
+        } else {
+            emptyMap()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxSheetHeight = (maxHeight * 0.72f).coerceAtLeast(240.dp)
@@ -294,6 +311,7 @@ fun StationMap(
                     location = location,
                     focusedStop = focusedStop,
                     services = services,
+                    stopEtas = stopEtas,
                     isOffline = isOffline,
                     needsPermission = needsPermission,
                     isStopCollapsed = isStopCollapsed,
