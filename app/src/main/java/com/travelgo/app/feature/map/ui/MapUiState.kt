@@ -1,10 +1,12 @@
 package com.travelgo.app.feature.map.ui
 
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.domain.NearbyStop
 import com.travelgo.app.core.domain.SearchIndex
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.domain.haversineMeters
 import com.travelgo.app.core.domain.nearbyStops
+import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 
@@ -27,7 +29,11 @@ data class MapUiState(
     val stationsFailed: Boolean = false,
     val saveFailed: Boolean = false,
     val selectedStopId: Int? = null,
-    val searchIndex: SearchIndex? = null
+    val searchIndex: SearchIndex? = null,
+    val savedStopIds: Set<Int> = emptySet(),
+    val searchQuery: String = "",
+    val addressSearchState: AddressSearchState = AddressSearchState.Idle,
+    val focusOverlay: MapFocusOverlay? = null
 ) {
     val status: MapStatus
         get() = when {

@@ -452,6 +452,133 @@ class JourneyPlannerTest {
         assertTrue("Expected every plan() run <= 3000 ms, got max=${max}ms", max <= 3000L)
     }
 
+    @Test
+    fun realBaselinePlanningAvoidsImpossibleEndWalksAndExcessiveTransferWalkCalls() = runBlocking {
+        val data = loadRealBaseline()
+        val benThanh = place("Chợ Bến Thành", 10.7721, 106.6983)
+        val suoiTien = place("Suối Tiên", 10.8660, 106.8030)
+        val landmark81 = place("Landmark 81", 10.7950, 106.7218)
+        val tanSonNhat = place("Sân bay Tân Sơn Nhất", 10.8185, 106.6588)
+
+        val directWalk = FakeWalkProvider { from, to ->
+            val meters = haversineMeters(from, to) * 1.25
+            ok(from, to, meters, (meters / 1.25).roundToInt())
+        }
+        val directResult = JourneyPlanner(data, directWalk).plan(benThanh, suoiTien)
+        assertTrue("Expected Ready for BenThanh->SuoiTien, got $directResult", directResult is PlanResult.Ready)
+        val uniqueDirectCalls = directWalk.calls.distinct().size
+        assertTrue(
+            "Expected <= 25 unique walk calls for BenThanh->SuoiTien (direct routes exist), got $uniqueDirectCalls",
+            uniqueDirectCalls <= 25
+        )
+
+        val transferWalk = FakeWalkProvider { from, to ->
+            val meters = haversineMeters(from, to) * 1.25
+            ok(from, to, meters, (meters / 1.25).roundToInt())
+        }
+        val transferResult = JourneyPlanner(data, transferWalk).plan(landmark81, tanSonNhat)
+        assertTrue("Expected Ready for Landmark81->TanSonNhat, got $transferResult", transferResult is PlanResult.Ready)
+        val impossibleEndCalls = transferWalk.calls.count { (from, to) ->
+            haversineMeters(from, to) > PlanningConfig.DEFAULT_MAX_END_WALK_METERS + 1e-6
+        }
+        assertEquals(
+            "Must never call WalkRouteProvider for stops already > 800m straight line",
+            0,
+            impossibleEndCalls
+        )
+        val uniqueTransferCalls = transferWalk.calls.distinct().size
+        assertTrue(
+            "Expected <= 30 unique walk calls for Landmark81->TanSonNhat, got $uniqueTransferCalls",
+            uniqueTransferCalls <= 30
+        )
+    }
+
+    @Test
+    fun lazyWalkVerificationKeepsColdLatencyAndWalkCallCountLow() = runBlocking {
+        val data = loadRealBaseline()
+        val benThanh = place("Chợ Bến Thành", 10.7721, 106.6983)
+        val suoiTien = place("Suối Tiên", 10.8660, 106.8030)
+        val landmark81 = place("Landmark 81", 10.7950, 106.7218)
+        val tanSonNhat = place("Sân bay Tân Sơn Nhất", 10.8185, 106.6588)
+
+        fun delayedWalk(): Pair<CopyOnWriteArrayList<Pair<LatLng, LatLng>>, WalkRouteProvider> {
+            val calls = CopyOnWriteArrayList<Pair<LatLng, LatLng>>()
+            val provider = object : WalkRouteProvider {
+                override suspend fun route(from: LatLng, to: LatLng): WalkResult {
+                    calls += from to to
+                    kotlinx.coroutines.delay(100L)
+                    val meters = haversineMeters(from, to) * 1.25
+                    return ok(from, to, meters, (meters / 1.25).roundToInt())
+                }
+            }
+            return calls to provider
+        }
+
+        val (directCalls, directProvider) = delayedWalk()
+        lateinit var directResult: PlanResult
+        val directMs = measureTimeMillis {
+            directResult = JourneyPlanner(data, directProvider).plan(benThanh, suoiTien)
+        }
+        assertTrue("Expected Ready for BenThanh->SuoiTien, got $directResult", directResult is PlanResult.Ready)
+        val uniqueDirect = directCalls.distinct().size
+        println("PERF_COLD_WALK_DIRECT_MS=$directMs CALLS=$uniqueDirect")
+        assertTrue(
+            "Expected <= 10 unique walk calls for BenThanh->SuoiTien, got $uniqueDirect (took ${directMs}ms)",
+            uniqueDirect <= 10
+        )
+        assertTrue(
+            "Expected cold BenThanh->SuoiTien with 100ms RTT to finish in <= 380ms, took ${directMs}ms",
+            directMs <= 380L
+        )
+
+        val (transferCalls, transferProvider) = delayedWalk()
+        lateinit var transferResult: PlanResult
+        val transferMs = measureTimeMillis {
+            transferResult = JourneyPlanner(data, transferProvider).plan(landmark81, tanSonNhat)
+        }
+        assertTrue("Expected Ready for Landmark81->TanSonNhat, got $transferResult", transferResult is PlanResult.Ready)
+        val uniqueTransfer = transferCalls.distinct().size
+        println("PERF_COLD_WALK_TRANSFER_MS=$transferMs CALLS=$uniqueTransfer")
+        assertTrue(
+            "Expected <= 14 unique walk calls for Landmark81->TanSonNhat, got $uniqueTransfer (took ${transferMs}ms)",
+            uniqueTransfer <= 14
+        )
+        assertTrue(
+            "Expected cold Landmark81->TanSonNhat with 100ms RTT to finish in <= 480ms, took ${transferMs}ms",
+            transferMs <= 480L
+        )
+    }
+
+    @Test
+    fun supportsThreeRouteChainWhenMaxTransfersIsTwo() = runBlocking {
+        val origin = place("A", 10.7700, 106.7000)
+        val s1 = stop(1, 10.7702, 106.7000)
+        val s2 = stop(2, 10.7800, 106.7000)
+        val s3 = stop(3, 10.7900, 106.7000)
+        val s4 = stop(4, 10.8000, 106.7000)
+        val dest = place("B", 10.8002, 106.7000)
+
+        val data = baseline(
+            stops = listOf(s1, s2, s3, s4),
+            routes = listOf(route(1, "01"), route(2, "02"), route(3, "03")),
+            directions = listOf(
+                direction("R1:0", 1, listOf(visit(1, 1), visit(2, 2, path = listOf(s1.location, s2.location), lengthMeters = 500.0))),
+                direction("R2:0", 2, listOf(visit(2, 1), visit(3, 2, path = listOf(s2.location, s3.location), lengthMeters = 500.0))),
+                direction("R3:0", 3, listOf(visit(3, 1), visit(4, 2, path = listOf(s3.location, s4.location), lengthMeters = 500.0)))
+            )
+        )
+        val walk = FakeWalkProvider { from, to -> ok(from, to, 40.0, 32) }
+
+        assertEquals(PlanResult.NoRoute, JourneyPlanner(data, walk, PlanningConfig(maxTransfers = 0)).plan(origin, dest))
+        assertEquals(PlanResult.NoRoute, JourneyPlanner(data, walk, PlanningConfig(maxTransfers = 1)).plan(origin, dest))
+
+        val result = JourneyPlanner(data, walk, PlanningConfig(maxTransfers = 2)).plan(origin, dest)
+        assertTrue("Expected Ready with 3 bus routes when maxTransfers=2, got $result", result is PlanResult.Ready)
+        val plan = (result as PlanResult.Ready).plans.single()
+        assertEquals(2, plan.transferCount)
+        assertEquals(listOf(1, 2, 3), plan.legs.filterIsInstance<Leg.Ride>().map { it.routeId })
+    }
+
     private suspend fun loadRealBaseline(): BaselineData {
         val repo = AssetDataRepository(::readTestBaselineResource)
         return repo.loadBaseline()

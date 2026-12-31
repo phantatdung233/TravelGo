@@ -2,26 +2,29 @@ package com.travelgo.app.feature.home.ui
 
 import android.app.Application
 import android.os.Looper
+import com.travelgo.app.acceptance.readTestBaselineResource
+import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.domain.DataRepository
-import com.travelgo.app.core.domain.FavoritesRepository
+import com.travelgo.app.core.domain.FavoriteRoutesRepository
+import com.travelgo.app.core.domain.FavoriteStopsRepository
+import com.travelgo.app.core.domain.GeocodingProvider
+import com.travelgo.app.core.domain.SearchHistoryRepository
+import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.HOME_LABEL
+import com.travelgo.app.core.model.GeocodePlace
+import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.OperatingHours
+import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.RouteDirection
+import com.travelgo.app.core.model.SearchHistoryEntry
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
-import com.travelgo.app.core.model.WORK_LABEL
-import com.travelgo.app.core.model.assignReservedLabel as applyReservedLabel
-import com.travelgo.app.core.model.normalizeFavoriteGroup
-import com.travelgo.app.core.model.normalizeFavoriteLabel
-import com.travelgo.app.core.model.resolveFavoriteName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +32,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,54 +40,44 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
-private class FakeHomeFavoritesRepository(
-    initial: List<FavoritePlace> = emptyList()
-) : FavoritesRepository {
+private class FakeHomeSearchHistoryRepository(
+    initial: List<SearchHistoryEntry> = emptyList()
+) : SearchHistoryRepository {
     private val items = MutableStateFlow(initial)
-    private var nextId = (initial.maxOfOrNull { it.id } ?: 0L) + 1L
-
-    override fun observeAll(): Flow<List<FavoritePlace>> = items
-    override suspend fun getAll(): List<FavoritePlace> = items.value
-    override suspend fun getById(id: Long): FavoritePlace? = items.value.firstOrNull { it.id == id }
-
-    override suspend fun save(
-        name: String,
-        defaultName: String,
-        label: String?,
-        group: String?,
-        lat: Double,
-        lng: Double
-    ): Long {
-        val id = nextId++
-        val created = FavoritePlace(
-            id = id,
-            name = resolveFavoriteName(name, defaultName, lat, lng),
-            label = null,
-            group = normalizeFavoriteGroup(group),
-            lat = lat,
-            lng = lng,
-            createdAt = id
-        )
-        items.value = applyReservedLabel(items.value + created, id, normalizeFavoriteLabel(label))
-        return id
-    }
-
-    override suspend fun update(place: FavoritePlace) {
-        val normalized = place.copy(
-            label = normalizeFavoriteLabel(place.label),
-            group = normalizeFavoriteGroup(place.group)
-        )
-        val replaced = items.value.map { if (it.id == normalized.id) normalized.copy(label = it.label) else it }
-        items.value = applyReservedLabel(replaced, normalized.id, normalized.label)
-    }
-
-    override suspend fun assignReservedLabel(placeId: Long, label: String?) {
-        items.value = applyReservedLabel(items.value, placeId, label)
-    }
-
+    override fun observeRecent(): Flow<List<SearchHistoryEntry>> = items
+    override suspend fun record(origin: PlacePoint, destination: PlacePoint) = Unit
     override suspend fun delete(id: Long) {
         items.value = items.value.filterNot { it.id == id }
     }
+    override suspend fun clearAll() {
+        items.value = emptyList()
+    }
+}
+
+private class FakeHomeFavoriteStopsRepository(
+    initial: Set<Int> = emptySet()
+) : FavoriteStopsRepository {
+    private val ids = MutableStateFlow(initial)
+    override fun observeSavedStopIds(): Flow<Set<Int>> = ids
+    override suspend fun toggle(stationId: Int): Boolean {
+        val next = if (stationId in ids.value) ids.value - stationId else ids.value + stationId
+        ids.value = next
+        return stationId in next
+    }
+    override suspend fun isSaved(stationId: Int): Boolean = stationId in ids.value
+}
+
+private class FakeHomeFavoriteRoutesRepository(
+    initial: Set<Int> = emptySet()
+) : FavoriteRoutesRepository {
+    private val ids = MutableStateFlow(initial)
+    override fun observeSavedRouteIds(): Flow<Set<Int>> = ids
+    override suspend fun toggle(routeId: Int): Boolean {
+        val next = if (routeId in ids.value) ids.value - routeId else ids.value + routeId
+        ids.value = next
+        return routeId in next
+    }
+    override suspend fun isSaved(routeId: Int): Boolean = routeId in ids.value
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -155,32 +147,41 @@ class HomeViewModelTest {
         assertEquals(LatLng(10.7769, 106.7009), model.state.value.previewCenter)
     }
 
-    @Test fun observesCommutePairAndHidesWhenHomeIsDeleted() = runBlocking {
-        val repo = FakeHomeFavoritesRepository(
+    @Test fun observesRecentSearchesSavedStopsAndSavedRoutes() = runBlocking {
+        val historyRepo = FakeHomeSearchHistoryRepository(
             listOf(
-                FavoritePlace(1, "Nhà tôi", HOME_LABEL, null, 10.7, 106.6, 1),
-                FavoritePlace(2, "Công ty", WORK_LABEL, null, 10.8, 106.7, 2)
+                SearchHistoryEntry(1L, "Bến Thành", 10.772, 106.698, "Suối Tiên", 10.866, 106.803, 100L)
             )
         )
-        val model = HomeViewModel(favoritesRepository = repo)
+        val stopsRepo = FakeHomeFavoriteStopsRepository(linkedSetOf(1))
+        val routesRepo = FakeHomeFavoriteRoutesRepository(linkedSetOf(60))
+        val model = HomeViewModel(
+            dataRepository = fakeDataRepo(),
+            searchHistoryRepository = historyRepo,
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            debounceMillis = 0L,
+            searchDispatcher = Dispatchers.Unconfined
+        )
         idleMain()
 
-        assertNotNull(model.state.value.commutePair)
-        assertEquals(1L, model.state.value.commutePair?.first?.id)
-        assertEquals(2L, model.state.value.commutePair?.second?.id)
+        assertTrue(model.state.value.hasRecentItems)
+        assertEquals(listOf(1L), model.state.value.recentSearches.map { it.id })
+        assertEquals(listOf(1), model.state.value.savedStops.map { it.stationId })
+        assertEquals(listOf(60), model.state.value.savedRoutes.map { it.routeId })
 
-        repo.delete(1L)
+        stopsRepo.toggle(1)
+        routesRepo.toggle(60)
+        historyRepo.clearAll()
         idleMain()
-        assertNull(model.state.value.commutePair)
+        assertFalse(model.state.value.hasRecentItems)
     }
 
     @Test fun searchTransitionsThroughShortLoadingEmptyAndSuccessStates() {
-        val favRepo = FakeHomeFavoritesRepository(
-            listOf(FavoritePlace(1, "Quán Bến Thành", "Yêu thích", null, 10.77, 106.69, 1))
-        )
+        val stopsRepo = FakeHomeFavoriteStopsRepository(setOf(1))
         val model = HomeViewModel(
             dataRepository = fakeDataRepo(),
-            favoritesRepository = favRepo,
+            favoriteStopsRepository = stopsRepo,
             debounceMillis = 100L,
             searchDispatcher = Dispatchers.Unconfined
         )
@@ -238,7 +239,6 @@ class HomeViewModelTest {
         idleMain(100L)
         model.updateSearchQuery("suoi tien")
         idleMain(120L)
-        // Old query would have completed at 200ms, new one is still debouncing until 300ms.
         assertTrue(model.state.value.searchState is UnifiedSearchUiState.Loading)
 
         idleMain(150L)
@@ -339,7 +339,6 @@ class HomeViewModelTest {
         )
         val model = HomeViewModel(
             dataRepository = fakeDataRepo(multiRouteBaseline),
-            favoritesRepository = FakeHomeFavoritesRepository(),
             debounceMillis = 0L,
             searchDispatcher = Dispatchers.Unconfined
         )
@@ -353,5 +352,91 @@ class HomeViewModelTest {
         assertEquals(1, nearest!!.stationId)
         assertEquals("Bến Thành", nearest.name)
         assertEquals(listOf("01", "109", "D4"), nearest.routeNumbers)
+    }
+
+    @Test fun togglingFavoritesOnRealBaselineIsFastWithoutRebuildingFullSearchIndex() = runBlocking {
+        val realData = AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        val stopsRepo = FakeHomeFavoriteStopsRepository()
+        val routesRepo = FakeHomeFavoriteRoutesRepository()
+        val model = HomeViewModel(
+            dataRepository = fakeDataRepo(realData),
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            debounceMillis = 0L,
+            searchDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+        // Warm up once
+        routesRepo.toggle(realData.routes.first().id)
+        idleMain()
+
+        val startNs = System.nanoTime()
+        repeat(5) { idx ->
+            routesRepo.toggle(realData.routes[idx].id)
+            stopsRepo.toggle(realData.stops[idx].id)
+            idleMain()
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        println("PERF_HOME_FAVORITE_TOGGLE_10X_MS=$elapsedMs")
+        assertTrue(
+            "Expected 10 favorite toggles on real 4,279-stop baseline to stay under 50ms on main thread, took ${elapsedMs}ms",
+            elapsedMs < 50.0
+        )
+    }
+
+    @Test fun typingAutoSearchesAddressesAfterDebounceAndCancelsStaleQueries() {
+        val queries = mutableListOf<String>()
+        val samplePlace = GeocodePlace(
+            shortName = "Landmark 81",
+            fullAddress = "Landmark 81, Bình Thạnh, TP.HCM",
+            secondaryAddress = "Bình Thạnh, TP.HCM",
+            location = LatLng(10.7950, 106.7218),
+            type = "building",
+            outOfServiceArea = false
+        )
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult {
+                queries += query
+                return if (query == "Landmark 81") {
+                    GeocodeResult.Ok(listOf(samplePlace))
+                } else {
+                    GeocodeResult.Empty
+                }
+            }
+        }
+        val model = HomeViewModel(
+            dataRepository = fakeDataRepo(),
+            geocodingProvider = fakeGeocode,
+            debounceMillis = 50L,
+            addressDebounceMillis = 300L,
+            searchDispatcher = Dispatchers.Unconfined,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+
+        // Query < 3 chars không gọi geocode
+        model.updateSearchQuery("La")
+        idleMain(400L)
+        assertEquals(emptyList<String>(), queries)
+        assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+
+        // Gõ nhanh liên tiếp: chỉ gọi geocode 1 lần cho từ khoá cuối cùng
+        model.updateSearchQuery("Land")
+        assertEquals(AddressSearchState.Loading, model.state.value.addressSearchState)
+        idleMain(150L)
+        model.updateSearchQuery("Landmark 81")
+        idleMain(200L)
+        assertEquals(emptyList<String>(), queries)
+
+        idleMain(150L)
+        assertEquals(listOf("Landmark 81"), queries)
+        assertEquals(
+            AddressSearchState.Success(listOf(samplePlace)),
+            model.state.value.addressSearchState
+        )
+
+        // Xoá từ khoá đặt lại trạng thái địa chỉ về Idle
+        model.clearSearch()
+        assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
     }
 }

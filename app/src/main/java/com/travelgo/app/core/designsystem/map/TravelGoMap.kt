@@ -1,21 +1,16 @@
 package com.travelgo.app.core.designsystem.map
 
-import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,14 +30,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.travelgo.app.core.designsystem.theme.RouteOutboundBlue
+import com.travelgo.app.core.designsystem.theme.RouteReturnYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
+import com.travelgo.app.core.designsystem.theme.UserLocationBlue
 import com.travelgo.app.core.model.HCMC_CENTER
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.computeCameraBounds
@@ -61,6 +57,39 @@ import org.osmdroid.views.overlay.Polyline
 import kotlin.math.roundToInt
 
 private const val TILE_FAILURE_THRESHOLD = 6
+private const val VIEWPORT_DEBOUNCE_MS = 120L
+private const val VIEWPORT_HIDE_STOPS_ZOOM_THRESHOLD = 14.5
+private const val VIEWPORT_IMMEDIATE_PAN_FRACTION = 0.25
+
+private fun readMapViewport(mapView: MapView): MapViewport? {
+    if (mapView.width <= 0 || mapView.height <= 0) return null
+    val box = mapView.boundingBox ?: return null
+    if (box.latNorth <= box.latSouth || box.lonEast <= box.lonWest) return null
+    return MapViewport(
+        north = box.latNorth,
+        south = box.latSouth,
+        east = box.lonEast,
+        west = box.lonWest,
+        zoom = mapView.zoomLevelDouble
+    )
+}
+
+private fun shouldEmitViewportImmediately(previous: MapViewport?, current: MapViewport): Boolean {
+    if (previous == null) return true
+    val prevVisible = previous.zoom >= VIEWPORT_HIDE_STOPS_ZOOM_THRESHOLD
+    val currVisible = current.zoom >= VIEWPORT_HIDE_STOPS_ZOOM_THRESHOLD
+    if (prevVisible != currVisible) return true
+    if (!currVisible) return false
+    val prevLatSpan = (previous.north - previous.south).coerceAtLeast(1e-6)
+    val prevLngSpan = (previous.east - previous.west).coerceAtLeast(1e-6)
+    val prevCenterLat = (previous.north + previous.south) / 2.0
+    val prevCenterLng = (previous.east + previous.west) / 2.0
+    val currCenterLat = (current.north + current.south) / 2.0
+    val currCenterLng = (current.east + current.west) / 2.0
+    val latShift = kotlin.math.abs(currCenterLat - prevCenterLat) / prevLatSpan
+    val lngShift = kotlin.math.abs(currCenterLng - prevCenterLng) / prevLngSpan
+    return latShift >= VIEWPORT_IMMEDIATE_PAN_FRACTION || lngShift >= VIEWPORT_IMMEDIATE_PAN_FRACTION
+}
 
 @Composable
 fun TravelGoMap(
@@ -83,8 +112,7 @@ fun TravelGoMap(
     initialCenter: LatLng? = null,
     initialZoom: Double = 12.0,
     onCenterChanged: ((LatLng) -> Unit)? = null,
-    attributionAlignment: Alignment = Alignment.BottomStart,
-    attributionBottomPadding: Dp = Spacing.xs
+    onViewportChanged: ((MapViewport) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -96,7 +124,37 @@ fun TravelGoMap(
     val latestTap by rememberUpdatedState(onTap)
     val latestTileError by rememberUpdatedState(onTileError)
     val latestCenterChanged by rememberUpdatedState(onCenterChanged)
+    val latestViewportChanged by rememberUpdatedState(onViewportChanged)
     val latestOffline by rememberUpdatedState(offline)
+    val viewportHandler = remember { Handler(Looper.getMainLooper()) }
+    var lastEmittedViewport by remember { mutableStateOf<MapViewport?>(null) }
+    var pendingViewportRunnable by remember { mutableStateOf<Runnable?>(null) }
+
+    fun emitViewportNow(mapView: MapView) {
+        pendingViewportRunnable?.let { viewportHandler.removeCallbacks(it) }
+        pendingViewportRunnable = null
+        val current = readMapViewport(mapView) ?: return
+        lastEmittedViewport = current
+        latestViewportChanged?.invoke(current)
+    }
+
+    fun scheduleViewportEmit(mapView: MapView) {
+        if (latestViewportChanged == null) return
+        val current = readMapViewport(mapView) ?: return
+        if (shouldEmitViewportImmediately(lastEmittedViewport, current)) {
+            emitViewportNow(mapView)
+            return
+        }
+        pendingViewportRunnable?.let { viewportHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            pendingViewportRunnable = null
+            val settled = readMapViewport(mapView) ?: return@Runnable
+            lastEmittedViewport = settled
+            latestViewportChanged?.invoke(settled)
+        }
+        pendingViewportRunnable = runnable
+        viewportHandler.postDelayed(runnable, VIEWPORT_DEBOUNCE_MS)
+    }
     var latitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.latitude ?: HCMC_CENTER.latitude) }
     var longitude by rememberSaveable { mutableDoubleStateOf(initialCenter?.longitude ?: HCMC_CENTER.longitude) }
     var zoom by rememberSaveable { mutableDoubleStateOf(initialZoom) }
@@ -124,15 +182,18 @@ fun TravelGoMap(
                     latitude = center.latitude
                     longitude = center.longitude
                     latestCenterChanged?.invoke(LatLng(center.latitude, center.longitude))
+                    scheduleViewportEmit(this@apply)
                     return false
                 }
                 override fun onZoom(event: ZoomEvent?): Boolean {
                     zoom = zoomLevelDouble
                     val center = mapCenter
                     latestCenterChanged?.invoke(LatLng(center.latitude, center.longitude))
+                    scheduleViewportEmit(this@apply)
                     return false
                 }
             })
+            doOnLayout { emitViewportNow(this) }
         }
     }
 
@@ -172,13 +233,17 @@ fun TravelGoMap(
             lifecycle.removeObserver(observer)
             map.tileProvider.tileRequestCompleteHandlers.remove(handler)
             handler.removeCallbacksAndMessages(null)
+            viewportHandler.removeCallbacksAndMessages(null)
+            map.visibility = View.INVISIBLE
             map.onPause()
-            map.onDetach()
+            // Trì hoãn onDetach() sang lượt looper tiếp theo sau khi khung hình chuyển tab hoàn tất
+            // để việc đóng SqlTileWriter / thread pool của osmdroid không làm khựng khung hình thoát màn sâu.
+            Handler(Looper.getMainLooper()).post { map.onDetach() }
         }
     }
 
     LaunchedEffect(map, isTabActive) {
-        map.visibility = if (isTabActive) View.VISIBLE else View.GONE
+        map.visibility = if (isTabActive) View.VISIBLE else View.INVISIBLE
         if (isTabActive) {
             map.onResume()
             map.invalidate()
@@ -189,9 +254,20 @@ fun TravelGoMap(
 
     LaunchedEffect(map, mode) {
         map.setMultiTouchControls(mode == MapMode.Full)
-        map.setOnTouchListener { _, event ->
-            if (mode == MapMode.Full && event.actionMasked == MotionEvent.ACTION_DOWN) {
-                userInteracted = true
+        map.setOnTouchListener { view, event ->
+            if (mode == MapMode.Full) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        userInteracted = true
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
             }
             mode == MapMode.Preview
         }
@@ -226,6 +302,7 @@ fun TravelGoMap(
 
     val locationMarker = remember(map) {
         Marker(map).apply {
+            infoWindow = null
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             isEnabled = false
         }
@@ -237,12 +314,13 @@ fun TravelGoMap(
     val selectedPinHeightPx = (48 * density).roundToInt().coerceAtLeast(1)
     val routePinWidthPx = (30 * density).roundToInt().coerceAtLeast(1)
     val routePinHeightPx = (38 * density).roundToInt().coerceAtLeast(1)
-    val gpsPuckSizePx = (42 * density).roundToInt().coerceAtLeast(1)
+    val intermediateDotSizePx = (9.5f * density).roundToInt().coerceAtLeast(1)
+    val gpsPuckSizePx = (48 * density).roundToInt().coerceAtLeast(1)
 
     val borderArgb = colors.surfaceContainerLowest.toArgb()
     val shadowArgb = colors.onSurface.copy(alpha = 0.24f).toArgb()
 
-    val roleIcons = remember(resources, routePinWidthPx, routePinHeightPx, colors) {
+    val roleIcons = remember(resources, routePinWidthPx, routePinHeightPx, intermediateDotSizePx, colors) {
         mapOf(
             MapMarkerRole.Primary to BitmapDrawable(
                 resources,
@@ -308,6 +386,14 @@ fun TravelGoMap(
                     glyph = PinGlyph.DESTINATION,
                     showGroundShadow = false
                 )
+            ),
+            MapMarkerRole.Intermediate to BitmapDrawable(
+                resources,
+                cachedIntermediateStopBitmap(
+                    fillColor = borderArgb,
+                    borderColor = colors.primary.toArgb(),
+                    sizePx = intermediateDotSizePx
+                )
             )
         )
     }
@@ -345,10 +431,11 @@ fun TravelGoMap(
         BitmapDrawable(
             resources,
             cachedGpsLocationBitmap(
-                haloColor = colors.primary.copy(alpha = 0.22f).toArgb(),
-                haloStrokeColor = colors.primary.copy(alpha = 0.45f).toArgb(),
+                haloColor = UserLocationBlue.copy(alpha = 0.20f).toArgb(),
+                haloStrokeColor = UserLocationBlue.copy(alpha = 0.42f).toArgb(),
                 ringColor = borderArgb,
-                coreColor = colors.primary.toArgb(),
+                coreColor = UserLocationBlue.toArgb(),
+                shadowColor = shadowArgb,
                 sizePx = gpsPuckSizePx
             )
         )
@@ -358,12 +445,17 @@ fun TravelGoMap(
     val markers = remember(map, points, icon, clickable) {
         points.mapIndexed { index, point ->
             Marker(map).apply {
+                infoWindow = null
                 position = GeoPoint(point.latitude, point.longitude)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 this.icon = icon
-                if (clickable) setOnMarkerClickListener { _, _ ->
-                    latestPointClick?.invoke(index)
-                    true
+                if (clickable) {
+                    setOnMarkerClickListener { _, _ ->
+                        latestPointClick?.invoke(index)
+                        true
+                    }
+                } else {
+                    setOnMarkerClickListener { _, _ -> false }
                 }
             }
         }
@@ -371,8 +463,13 @@ fun TravelGoMap(
     val styledMarkerOverlays = remember(map, styledMarkers, roleIcons) {
         styledMarkers.map { item ->
             Marker(map).apply {
+                infoWindow = null
                 position = GeoPoint(item.point.latitude, item.point.longitude)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                if (item.role == MapMarkerRole.Intermediate) {
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                } else {
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                }
                 this.icon = roleIcons[item.role]
                 title = item.label
                 setOnMarkerClickListener { _, _ -> false }
@@ -390,13 +487,20 @@ fun TravelGoMap(
         }))
         polylines.forEach { line ->
             map.overlays.add(Polyline(map).apply {
+                infoWindow = null
+                setOnClickListener { _, _, _ -> false }
                 setPoints(line.points.map { GeoPoint(it.latitude, it.longitude) })
                 outlinePaint.color = when (line.role) {
                     MapLineRole.Primary -> colors.primary
                     MapLineRole.Secondary -> colors.secondary
                     MapLineRole.Walking -> colors.tertiary
+                    MapLineRole.Outbound -> RouteOutboundBlue
+                    MapLineRole.Return -> RouteReturnYellow
                 }.toArgb()
-                outlinePaint.strokeWidth = 4 * density
+                outlinePaint.strokeWidth = when (line.role) {
+                    MapLineRole.Outbound, MapLineRole.Return -> 5f * density
+                    else -> 4f * density
+                }
                 if (line.dashed) outlinePaint.pathEffect = android.graphics.DashPathEffect(
                     floatArrayOf(10 * density, 6 * density), 0f
                 )
@@ -411,7 +515,8 @@ fun TravelGoMap(
         onDispose { map.overlays.clear() }
     }
 
-    // Keep the selected marker above overlapping stops without rebuilding overlays.
+    // Keep the selected marker above overlapping stops, while always keeping
+    // the user's own location avatar visible on top of nearby stop pins.
     DisposableEffect(map, markers, polylines, highlightedIndex, selectedStopIcon) {
         val selected = markers.getOrNull(highlightedIndex)
         val original = selected?.let { map.overlays.indexOf(it) } ?: -1
@@ -419,12 +524,15 @@ fun TravelGoMap(
             selected.icon = selectedStopIcon
             map.overlays.removeAt(original)
             map.overlays.add(selected)
+            if (map.overlays.remove(locationMarker)) {
+                map.overlays.add(locationMarker)
+            }
             map.invalidate()
         }
         onDispose {
             if (selected != null && original >= 0 && map.overlays.remove(selected)) {
                 selected.icon = icon
-                map.overlays.add(original, selected)
+                map.overlays.add(original.coerceAtMost(map.overlays.size), selected)
                 map.invalidate()
             }
         }
@@ -457,15 +565,18 @@ fun TravelGoMap(
                             ), false, (32 * density).roundToInt(), 18.0, null
                         )
                     }
+                    map.post { emitViewportNow(map) }
                 }
             }
         }
     }
 
-    LaunchedEffect(map, highlightedIndex, points.getOrNull(highlightedIndex)) {
-        points.getOrNull(highlightedIndex)?.let {
+    val highlightedPoint = points.getOrNull(highlightedIndex)
+    LaunchedEffect(map, highlightedPoint) {
+        if (highlightedPoint != null) {
             map.controller.setZoom(16.5)
-            map.controller.setCenter(GeoPoint(it.latitude, it.longitude))
+            map.controller.setCenter(GeoPoint(highlightedPoint.latitude, highlightedPoint.longitude))
+            map.post { emitViewportNow(map) }
         }
     }
 
@@ -477,11 +588,13 @@ fun TravelGoMap(
             handledLocationRequest = locationRequest
             map.controller.setZoom(16.0)
             map.controller.setCenter(GeoPoint(point.latitude, point.longitude))
+            map.post { emitViewportNow(map) }
         }
     }
 
     LaunchedEffect(map, mode, previewCenter) {
         if (mode == MapMode.Preview && previewCenter != null) {
+            map.controller.setZoom(initialZoom)
             map.controller.setCenter(GeoPoint(previewCenter.latitude, previewCenter.longitude))
         }
     }
@@ -509,25 +622,6 @@ fun TravelGoMap(
                     latestTap(LatLng(point.latitude, point.longitude))
                 }
             })
-        }
-        Surface(
-            modifier = Modifier
-                .align(attributionAlignment)
-                .padding(horizontal = Spacing.sm, vertical = attributionBottomPadding),
-            shape = MaterialTheme.shapes.medium,
-            color = colors.surfaceContainerLowest,
-            border = BorderStroke(1.dp, colors.outlineVariant)
-        ) {
-            Text(
-                "© OpenStreetMap contributors",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
-                    .clickable {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")))
-                    }
-            )
         }
     }
 }

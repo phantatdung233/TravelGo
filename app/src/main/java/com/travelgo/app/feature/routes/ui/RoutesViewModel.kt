@@ -10,8 +10,6 @@ import com.travelgo.app.core.model.isVinBus
 import com.travelgo.app.core.model.matchesWordPrefix
 import com.travelgo.app.core.model.naturalCompare
 import com.travelgo.app.core.model.normalizeQuery
-import com.travelgo.app.feature.routes.domain.RouteFilter
-import com.travelgo.app.feature.routes.domain.matchesFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,10 +43,8 @@ data class RoutesUiState(
     val rows: List<RouteRow> = emptyList(),
     val loading: Boolean = true,
     val error: Boolean = false,
-    val filter: RouteFilter = RouteFilter.ALL,
     val totalCount: Int = 0,
-    val savedRouteIds: Set<Int> = emptySet(),
-    val filterCounts: Map<RouteFilter, Int> = emptyMap()
+    val savedRouteIds: Set<Int> = emptySet()
 )
 
 @HiltViewModel
@@ -88,8 +84,7 @@ class RoutesViewModel internal constructor(
                     val current = mutableState.value
                     mutableState.value = current.copy(
                         savedRouteIds = ids,
-                        rows = filteredRows(current.query, current.filter),
-                        filterCounts = computeFilterCounts()
+                        rows = matchingRows(current.query)
                     )
                 }
             } catch (e: CancellationException) {
@@ -133,12 +128,11 @@ class RoutesViewModel internal constructor(
                 entries = builtEntries.map { (route, row) -> route to row.copy(saved = route.id in savedIds) }
                 val current = mutableState.value
                 mutableState.value = current.copy(
-                    rows = filteredRows(current.query, current.filter),
+                    rows = matchingRows(current.query),
                     loading = false,
                     error = false,
                     totalCount = entries.size,
-                    savedRouteIds = savedIds,
-                    filterCounts = computeFilterCounts()
+                    savedRouteIds = savedIds
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -152,23 +146,7 @@ class RoutesViewModel internal constructor(
         val current = mutableState.value
         mutableState.value = current.copy(
             query = input,
-            rows = filteredRows(input, current.filter)
-        )
-    }
-
-    fun setFilter(filter: RouteFilter) {
-        val current = mutableState.value
-        mutableState.value = current.copy(
-            filter = filter,
-            rows = filteredRows(current.query, filter)
-        )
-    }
-
-    fun clearFilters() {
-        mutableState.value = mutableState.value.copy(
-            query = "",
-            filter = RouteFilter.ALL,
-            rows = filteredRows("", RouteFilter.ALL)
+            rows = matchingRows(input)
         )
     }
 
@@ -185,16 +163,9 @@ class RoutesViewModel internal constructor(
         }
     }
 
-    private fun computeFilterCounts(): Map<RouteFilter, Int> =
-        RouteFilter.entries.associateWith { filter ->
-            entries.count { (route, _) -> route.matchesFilter(filter, savedIds) }
-        }
-
-    private fun filteredRows(input: String, filter: RouteFilter): List<RouteRow> {
-        val byCategory = entries
-            .filter { (route, _) -> route.matchesFilter(filter, savedIds) }
-            .map { it.second }
+    private fun matchingRows(input: String): List<RouteRow> {
+        val allRows = entries.map { it.second }
         val key = normalizeQuery(input)
-        return if (key.length < 2) byCategory else byCategory.filter { it.matches(key) }
+        return if (key.length < 2) allRows else allRows.filter { it.matches(key) }
     }
 }

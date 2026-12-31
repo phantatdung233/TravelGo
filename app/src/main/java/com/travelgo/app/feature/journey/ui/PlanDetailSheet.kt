@@ -1,5 +1,6 @@
 package com.travelgo.app.feature.journey.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
@@ -51,6 +55,47 @@ import com.travelgo.app.feature.journey.domain.PlanTimeline
 import com.travelgo.app.feature.journey.domain.TimelineStep
 import kotlin.math.roundToInt
 
+fun PlanOverlay.toMapFocusOverlay(timeline: PlanTimeline): MapFocusOverlay {
+    val mapPolylines = polylines.map { line ->
+        when (line.kind) {
+            OverlayLineKind.WALK -> MapPolyline(
+                points = line.points,
+                role = MapLineRole.Walking,
+                dashed = true
+            )
+            OverlayLineKind.BUS_SOLID -> MapPolyline(
+                points = line.points,
+                role = MapLineRole.Primary,
+                dashed = false
+            )
+        }
+    }
+    val mapMarkers = markers.map { marker ->
+        MapMarker(
+            point = marker.point,
+            role = when (marker.kind) {
+                OverlayMarkerKind.INTERMEDIATE -> MapMarkerRole.Intermediate
+                OverlayMarkerKind.ORIGIN -> MapMarkerRole.Secondary
+                OverlayMarkerKind.BOARD -> MapMarkerRole.Primary
+                OverlayMarkerKind.TRANSFER -> MapMarkerRole.Tertiary
+                OverlayMarkerKind.ALIGHT -> MapMarkerRole.Error
+                OverlayMarkerKind.DESTINATION -> MapMarkerRole.Neutral
+            },
+            label = marker.label
+        )
+    }
+    val subtitle = listOf(timeline.totalDurationApproxLabel, timeline.fareLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    return MapFocusOverlay(
+        title = timeline.routeSummary,
+        subtitle = subtitle,
+        polylines = mapPolylines,
+        markers = mapMarkers,
+        cameraPoints = cameraPoints
+    )
+}
+
 /**
  * Màn Xem bản đồ phương án: Header xanh số tuyến + thời gian, bản đồ lộ trình trên cùng
  * và danh sách từng chặng bên dưới.
@@ -62,6 +107,7 @@ fun PlanMapDetailScreen(
     myLocation: LatLng?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenOnMap: ((MapFocusOverlay) -> Unit)? = null,
     planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null
 ) {
     Column(
@@ -113,6 +159,9 @@ fun PlanMapDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             item(key = "plan-map") {
+                val focusOverlay = remember(overlay, timeline) {
+                    overlay.toMapFocusOverlay(timeline)
+                }
                 AppCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -121,44 +170,52 @@ fun PlanMapDetailScreen(
                     val mapModifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
-                    if (planMapContent != null) {
-                        planMapContent(overlay, mapModifier)
-                    } else {
-                        val mapPolylines = overlay.polylines.map { line ->
-                            when (line.kind) {
-                                OverlayLineKind.WALK -> MapPolyline(
-                                    points = line.points,
-                                    role = MapLineRole.Walking,
-                                    dashed = true
-                                )
-                                OverlayLineKind.BUS_SOLID -> MapPolyline(
-                                    points = line.points,
-                                    role = MapLineRole.Primary,
-                                    dashed = false
-                                )
-                            }
-                        }
-                        val mapMarkers = overlay.markers.map { marker ->
-                            MapMarker(
-                                point = marker.point,
-                                role = when (marker.kind) {
-                                    OverlayMarkerKind.ORIGIN -> MapMarkerRole.Secondary
-                                    OverlayMarkerKind.BOARD -> MapMarkerRole.Primary
-                                    OverlayMarkerKind.TRANSFER -> MapMarkerRole.Tertiary
-                                    OverlayMarkerKind.ALIGHT -> MapMarkerRole.Error
-                                    OverlayMarkerKind.DESTINATION -> MapMarkerRole.Neutral
-                                },
-                                label = marker.label
+                    Box(modifier = mapModifier) {
+                        if (planMapContent != null) {
+                            planMapContent(overlay, Modifier.fillMaxSize())
+                        } else {
+                            TravelGoMap(
+                                polylines = focusOverlay.polylines,
+                                styledMarkers = focusOverlay.markers,
+                                cameraPoints = focusOverlay.cameraPoints,
+                                myLocation = myLocation,
+                                mode = MapMode.Full,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
-                        TravelGoMap(
-                            polylines = mapPolylines,
-                            styledMarkers = mapMarkers,
-                            cameraPoints = overlay.cameraPoints,
-                            myLocation = myLocation,
-                            mode = MapMode.Preview,
-                            modifier = mapModifier
-                        )
+                        if (onOpenOnMap != null) {
+                            Surface(
+                                onClick = { onOpenOnMap(focusOverlay) },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(Spacing.xs)
+                                    .testTag("plan-detail-open-map")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = Spacing.sm,
+                                        vertical = Spacing.xs
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                ) {
+                                    Text(
+                                        text = "Mở bản đồ",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.NorthEast,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

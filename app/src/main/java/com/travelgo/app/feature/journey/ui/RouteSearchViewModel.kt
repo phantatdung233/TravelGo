@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationResult
 import com.travelgo.app.core.domain.SearchHistoryRepository
@@ -54,6 +55,7 @@ class RouteSearchViewModel(
     private val initialOriginPoint: PlacePoint? = null,
     private val initialDestinationPoint: PlacePoint? = null,
     private val searchHistoryRepository: SearchHistoryRepository? = null,
+    private val favoriteStopsRepository: FavoriteStopsRepository? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val clockMillis: () -> Long = { SystemClock.elapsedRealtime() },
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -63,6 +65,7 @@ class RouteSearchViewModel(
     constructor(
         dataRepository: DataRepository,
         favoritesRepository: FavoritesRepository,
+        favoriteStopsRepository: FavoriteStopsRepository,
         walkRouteProvider: WalkRouteProvider,
         currentLocationProvider: CurrentLocationProvider,
         searchHistoryRepository: SearchHistoryRepository,
@@ -77,6 +80,7 @@ class RouteSearchViewModel(
         initialOriginPoint = savedStateHandle.readPlacePoint(ARG_ORIG_NAME, ARG_ORIG_LAT, ARG_ORIG_LNG),
         initialDestinationPoint = savedStateHandle.readPlacePoint(ARG_DEST_NAME, ARG_DEST_LAT, ARG_DEST_LNG),
         searchHistoryRepository = searchHistoryRepository,
+        favoriteStopsRepository = favoriteStopsRepository,
         savedStateHandle = savedStateHandle
     )
 
@@ -85,7 +89,7 @@ class RouteSearchViewModel(
             RouteSearchUiState(
                 origin = restorePoint(KEY_ORIGIN_PREFIX),
                 destination = restorePoint(KEY_DEST_PREFIX),
-                rankingMode = restoreRankingMode()
+                maxRoutes = restoreMaxRoutes()
             )
         )
     )
@@ -95,6 +99,8 @@ class RouteSearchViewModel(
     private var cachedPlanner: RoutePlanner? = null
     private var stopsById: Map<Int, Stop> = emptyMap()
     private var directionsById: Map<String, RouteDirection> = emptyMap()
+    private var legacyFavoritePlaces: List<FavoritePlace> = emptyList()
+    private var savedStopIds: Set<Int> = emptySet()
     private var initialArgsJob: Job? = null
     private var searchJob: Job? = null
     private var locationPickJob: Job? = null
@@ -116,14 +122,48 @@ class RouteSearchViewModel(
         viewModelScope.launch {
             try {
                 favoritesRepository.observeAll().collect { places ->
-                    mutableState.update { it.copy(favorites = places) }
+                    legacyFavoritePlaces = places
+                    publishFavoriteChoices()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                mutableState.update { it.copy(favorites = emptyList()) }
+                legacyFavoritePlaces = emptyList()
+                publishFavoriteChoices()
             }
         }
+        favoriteStopsRepository?.let { repo ->
+            viewModelScope.launch {
+                try {
+                    repo.observeSavedStopIds().collect { ids ->
+                        savedStopIds = ids
+                        publishFavoriteChoices()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    savedStopIds = emptySet()
+                    publishFavoriteChoices()
+                }
+            }
+        }
+    }
+
+    private fun publishFavoriteChoices() {
+        val resolvedSavedStops = savedStopIds.mapNotNull { id -> stopsById[id] }
+        val savedStopsAsPlaces = resolvedSavedStops.map { stop ->
+            FavoritePlace(
+                id = stop.id.toLong(),
+                name = stop.name,
+                label = null,
+                group = null,
+                lat = stop.location.latitude,
+                lng = stop.location.longitude,
+                createdAt = 0L
+            )
+        }
+        val combined = if (savedStopsAsPlaces.isNotEmpty()) savedStopsAsPlaces else legacyFavoritePlaces
+        mutableState.update { it.copy(favorites = combined, savedStops = resolvedSavedStops) }
     }
 
     private fun preloadBaseline() {
@@ -141,10 +181,13 @@ class RouteSearchViewModel(
     private suspend fun ensurePlanner(): RoutePlanner = plannerMutex.withLock {
         cachedPlanner?.let { return@withLock it }
         val data = dataRepository.loadBaseline()
-        val planner = plannerFactory(data)
+        val planner = withContext(computeDispatcher) {
+            plannerFactory(data)
+        }
         cachedPlanner = planner
         stopsById = data.stops.associateBy { it.id }
         directionsById = data.directions.associateBy { it.id }
+        publishFavoriteChoices()
         mutableState.update { current ->
             withPresentation(
                 current.copy(
@@ -320,24 +363,37 @@ class RouteSearchViewModel(
         }
     }
 
-    fun setRankingMode(mode: RankingMode) {
-        savedStateHandle[KEY_RANKING_MODE] = mode.name
-        mutableState.update { current ->
-            val updatedStatus = when (val status = current.status) {
-                is RouteSearchStatus.Ready -> status.copy(
-                    plans = status.plans.rankedBy(mode).take(PlanningConfig.DEFAULT_MAX_PLANS),
-                    selectedIndex = 0,
-                    rankingMode = mode
+    fun setMaxRoutes(maxRoutes: Int) {
+        val clamped = maxRoutes.coerceIn(
+            PlanningConfig.MIN_MAX_ROUTES,
+            PlanningConfig.MAX_MAX_ROUTES
+        )
+        if (clamped == mutableState.value.maxRoutes) return
+        savedStateHandle[KEY_MAX_ROUTES] = clamped
+        val shouldResearch = mutableState.value.origin != null &&
+            mutableState.value.destination != null &&
+            mutableState.value.status !is RouteSearchStatus.Idle
+        if (shouldResearch) {
+            cancelActiveJobs()
+            mutableState.update {
+                withPresentation(
+                    it.copy(
+                        maxRoutes = clamped,
+                        status = RouteSearchStatus.Idle,
+                        isPlanDetailOpen = false
+                    )
                 )
-                else -> status
             }
-            withPresentation(
-                current.copy(
-                    rankingMode = mode,
-                    status = updatedStatus,
-                    isPlanDetailOpen = false
+            search()
+        } else {
+            mutableState.update {
+                withPresentation(
+                    it.copy(
+                        maxRoutes = clamped,
+                        isPlanDetailOpen = false
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -452,9 +508,10 @@ class RouteSearchViewModel(
                 return@launch
             }
 
+            val maxTransfers = (mutableState.value.maxRoutes - 1).coerceAtLeast(0)
             val result = try {
                 withContext(computeDispatcher) {
-                    planner.plan(resolvedOrigin, resolvedDestination)
+                    planner.plan(resolvedOrigin, resolvedDestination, maxTransfers)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -469,11 +526,11 @@ class RouteSearchViewModel(
             ensureActive()
             if (reqId != requestVersion) return@launch
 
-            val rankingMode = mutableState.value.rankingMode
             val nextStatus = when (result) {
                 is PlanResult.Ready -> {
                     val ranked = result.plans
-                        .rankedBy(rankingMode)
+                        .filter { it.transferCount <= maxTransfers }
+                        .rankedBy(RankingMode.FEWEST_TRANSFERS)
                         .take(PlanningConfig.DEFAULT_MAX_PLANS)
                     if (ranked.isEmpty()) {
                         RouteSearchStatus.NoRoute
@@ -481,8 +538,7 @@ class RouteSearchViewModel(
                         recordSearchHistory(resolvedOrigin, resolvedDestination)
                         RouteSearchStatus.Ready(
                             plans = ranked,
-                            selectedIndex = 0,
-                            rankingMode = rankingMode
+                            selectedIndex = 0
                         )
                     }
                 }
@@ -629,9 +685,9 @@ class RouteSearchViewModel(
         return PlacePoint(name = name, lat = lat, lng = lng, source = source)
     }
 
-    private fun restoreRankingMode(): RankingMode {
-        val name = savedStateHandle.get<String>(KEY_RANKING_MODE) ?: return RankingMode.FEWEST_TRANSFERS
-        return RankingMode.entries.firstOrNull { it.name == name } ?: RankingMode.FEWEST_TRANSFERS
+    private fun restoreMaxRoutes(): Int {
+        val stored = savedStateHandle.get<Int>(KEY_MAX_ROUTES) ?: return PlanningConfig.DEFAULT_MAX_ROUTES
+        return stored.coerceIn(PlanningConfig.MIN_MAX_ROUTES, PlanningConfig.MAX_MAX_ROUTES)
     }
 
     private fun FavoritePlace.toPlacePoint(): PlacePoint = PlacePoint(
@@ -664,7 +720,7 @@ class RouteSearchViewModel(
 
         private const val KEY_ORIGIN_PREFIX = "route_search_origin"
         private const val KEY_DEST_PREFIX = "route_search_dest"
-        private const val KEY_RANKING_MODE = "route_search_ranking_mode"
+        private const val KEY_MAX_ROUTES = "route_search_max_routes"
         private const val KEY_INITIAL_ARGS_APPLIED = "route_search_initial_args_applied"
     }
 }

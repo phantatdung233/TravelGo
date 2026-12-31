@@ -92,17 +92,37 @@ class NominatimGeocodingProviderTest {
         assertEquals("5", url.queryParameter("limit"))
         assertEquals("vi", url.queryParameter("accept-language"))
         assertEquals(HCMC_VIEWBOX, url.queryParameter("viewbox"))
-        assertEquals("0", url.queryParameter("bounded"))
+        assertEquals("1", url.queryParameter("bounded"))
         assertTrue(request.getHeader("User-Agent")!!.startsWith("TravelGo/"))
         assertEquals("application/json", request.getHeader("Accept"))
 
         assertFalse(result.fromCache)
-        assertEquals(2, result.items.size)
+        assertEquals(1, result.items.size)
         assertEquals("268 Lý Thường Kiệt", result.items[0].shortName)
         assertEquals("Phường 14, Quận 10, TP.HCM", result.items[0].secondaryAddress)
         assertFalse(result.items[0].outOfServiceArea)
-        assertEquals("Hồ Gươm", result.items[1].shortName)
-        assertTrue(result.items[1].outOfServiceArea)
+    }
+
+    @Test
+    fun allOutOfServiceAreaResultsReturnEmpty() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [
+                      {
+                        "display_name": "Hồ Gươm, Quận Hoàn Kiếm, Hà Nội",
+                        "lat": "21.0285",
+                        "lon": "105.8542",
+                        "type": "lake"
+                      }
+                    ]
+                    """.trimIndent()
+                )
+        )
+
+        assertEquals(GeocodeResult.Empty, createProvider().search("ho guom", null))
     }
 
     @Test

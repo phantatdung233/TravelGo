@@ -47,6 +47,14 @@ sealed interface GeocodeResult {
     data class Error(val kind: GeocodeErrorKind) : GeocodeResult
 }
 
+sealed interface AddressSearchState {
+    data object Idle : AddressSearchState
+    data object Loading : AddressSearchState
+    data class Success(val items: List<GeocodePlace>) : AddressSearchState
+    data object Empty : AddressSearchState
+    data class Error(val kind: GeocodeErrorKind) : AddressSearchState
+}
+
 fun isValidLatLng(point: LatLng): Boolean =
     point.latitude.isFinite() &&
         point.longitude.isFinite() &&

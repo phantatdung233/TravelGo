@@ -1,5 +1,6 @@
 package com.travelgo.app.feature.map.ui
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.Stop
 import kotlin.math.roundToInt
@@ -33,8 +37,9 @@ internal fun FocusedStopCollapsedBar(
     distanceMeters: Double?,
     routeCount: Int,
     isOffline: Boolean,
+    isSaved: Boolean,
     onExpand: () -> Unit,
-    onSaveStop: (() -> Unit)?,
+    onToggleSavedStop: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val summaryParts = buildList {
@@ -53,7 +58,7 @@ internal fun FocusedStopCollapsedBar(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onExpand)
-            .padding(start = Spacing.md, end = Spacing.md, top = Spacing.xxs, bottom = Spacing.sm)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
             .testTag("map-stop-collapsed-bar"),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
@@ -81,7 +86,14 @@ internal fun FocusedStopCollapsedBar(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .basicMarquee(
+                        iterations = 3,
+                        initialDelayMillis = 1200,
+                        repeatDelayMillis = 1500
+                    )
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -110,21 +122,23 @@ internal fun FocusedStopCollapsedBar(
                 }
             }
         }
-        if (onSaveStop != null) {
-            Surface(
-                onClick = onSaveStop,
-                modifier = Modifier.size(Spacing.minTouchTarget),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        if (onToggleSavedStop != null) {
+            IconButton(
+                onClick = onToggleSavedStop,
+                modifier = Modifier
+                    .size(Spacing.minTouchTarget)
+                    .testTag("map-stop-collapsed-bookmark")
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.BookmarkBorder,
-                        contentDescription = "Lưu ${stop.name}",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (isSaved) "Bỏ lưu ${stop.name}" else "Lưu ${stop.name}",
+                    tint = if (isSaved) {
+                        FavoriteYellow
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
         Icon(

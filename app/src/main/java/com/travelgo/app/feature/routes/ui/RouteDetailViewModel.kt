@@ -10,10 +10,13 @@ import com.travelgo.app.feature.routes.domain.DirectionDetail
 import com.travelgo.app.feature.routes.domain.detail
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed interface RouteDetailState {
@@ -38,8 +41,21 @@ private fun SavedStateHandle.extractRouteId(): Int? = when (val raw = get<Any?>(
 class RouteDetailViewModel internal constructor(
     private val repository: DataRepository,
     routeId: Int?,
-    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null
+    private val favoriteRoutesRepository: FavoriteRoutesRepository? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
+
+    internal constructor(
+        savedStateHandle: SavedStateHandle,
+        repository: DataRepository,
+        favoriteRoutesRepository: FavoriteRoutesRepository,
+        computeDispatcher: CoroutineDispatcher
+    ) : this(
+        repository = repository,
+        routeId = savedStateHandle.extractRouteId(),
+        favoriteRoutesRepository = favoriteRoutesRepository,
+        computeDispatcher = computeDispatcher
+    )
 
     @Inject
     constructor(
@@ -47,9 +63,10 @@ class RouteDetailViewModel internal constructor(
         repository: DataRepository,
         favoriteRoutesRepository: FavoriteRoutesRepository
     ) : this(
+        savedStateHandle = savedStateHandle,
         repository = repository,
-        routeId = savedStateHandle.extractRouteId(),
-        favoriteRoutesRepository = favoriteRoutesRepository
+        favoriteRoutesRepository = favoriteRoutesRepository,
+        computeDispatcher = Dispatchers.Default
     )
 
     private val mutableState = MutableStateFlow<RouteDetailState>(RouteDetailState.Loading)
@@ -91,11 +108,15 @@ class RouteDetailViewModel internal constructor(
         loadJob = viewModelScope.launch {
             try {
                 val data = repository.loadBaseline()
-                val route = data.routes.find { it.id == targetRouteId }
-                val stops = data.stops.associateBy { it.id }
-                val directions = route?.directionIds.orEmpty().mapNotNull { id ->
-                    data.directions.find { it.id == id && it.visits.isNotEmpty() }?.detail(stops)
+                val resolved = withContext(computeDispatcher) {
+                    val route = data.routes.find { it.id == targetRouteId }
+                    val stops = data.stops.associateBy { it.id }
+                    val directions = route?.directionIds.orEmpty().mapNotNull { id ->
+                        data.directions.find { it.id == id && it.visits.isNotEmpty() }?.detail(stops)
+                    }
+                    route to directions
                 }
+                val (route, directions) = resolved
                 mutableState.value = if (route == null || directions.isEmpty()) {
                     RouteDetailState.Empty
                 } else {

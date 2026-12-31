@@ -16,9 +16,10 @@ internal fun cachedGpsLocationBitmap(
     haloStrokeColor: Int,
     ringColor: Int,
     coreColor: Int,
+    shadowColor: Int,
     sizePx: Int
 ): Bitmap {
-    val key = "gps:$haloColor:$haloStrokeColor:$ringColor:$coreColor:$sizePx"
+    val key = "gps-person:$haloColor:$haloStrokeColor:$ringColor:$coreColor:$shadowColor:$sizePx"
     return markerBitmapCache.computeIfAbsent(key) {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -32,21 +33,97 @@ internal fun cachedGpsLocationBitmap(
         canvas.drawCircle(cx, cy, sizePx * 0.46f, paint)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = (sizePx * 0.035f).coerceAtLeast(1.5f)
+        paint.strokeWidth = (sizePx * 0.03f).coerceAtLeast(1.5f)
         paint.color = haloStrokeColor
         canvas.drawCircle(cx, cy, sizePx * 0.45f, paint)
 
-        // Viền trắng nổi bật tách biệt khỏi nền bản đồ
+        // Bóng đổ mềm giúp biểu tượng nổi bật trên nền bản đồ
+        val ringRadius = sizePx * 0.31f
         paint.style = Paint.Style.FILL
-        paint.color = ringColor
-        canvas.drawCircle(cx, cy, sizePx * 0.25f, paint)
+        paint.color = shadowColor
+        canvas.drawCircle(cx, cy + (sizePx * 0.03f).coerceAtLeast(1.5f), ringRadius, paint)
 
-        // Tâm định vị chính + chấm sáng trung tâm
+        // Viền trắng tách biệt với nền đường và trạm xe buýt
+        paint.color = ringColor
+        canvas.drawCircle(cx, cy, ringRadius, paint)
+
+        // Huy hiệu tròn xanh nổi bật cho vị trí của tôi
+        val coreRadius = sizePx * 0.255f
         paint.color = coreColor
-        canvas.drawCircle(cx, cy, sizePx * 0.175f, paint)
+        canvas.drawCircle(cx, cy, coreRadius, paint)
 
-        paint.color = ringColor
-        canvas.drawCircle(cx, cy, sizePx * 0.055f, paint)
+        // Hình con người đứng gọn gàng, rõ nét ở trung tâm
+        drawPersonGlyph(canvas, cx, cy, coreRadius, ringColor)
+        bitmap
+    }
+}
+
+private fun drawPersonGlyph(
+    canvas: Canvas,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    color: Int
+) {
+    val u = r * 0.78f
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        this.color = color
+    }
+
+    // Đầu
+    canvas.drawCircle(cx, cy - u * 0.62f, u * 0.25f, fillPaint)
+
+    // Vai và thân trên bo tròn
+    strokePaint.strokeWidth = (u * 0.16f).coerceAtLeast(1.5f)
+    canvas.drawLine(cx - u * 0.28f, cy - u * 0.16f, cx + u * 0.28f, cy - u * 0.16f, strokePaint)
+    canvas.drawRoundRect(
+        RectF(cx - u * 0.23f, cy - u * 0.22f, cx + u * 0.23f, cy + u * 0.34f),
+        u * 0.16f,
+        u * 0.16f,
+        fillPaint
+    )
+
+    // Hai cánh tay buông tự nhiên
+    strokePaint.strokeWidth = (u * 0.145f).coerceAtLeast(1.4f)
+    canvas.drawLine(cx - u * 0.28f, cy - u * 0.15f, cx - u * 0.44f, cy + u * 0.22f, strokePaint)
+    canvas.drawLine(cx + u * 0.28f, cy - u * 0.15f, cx + u * 0.44f, cy + u * 0.22f, strokePaint)
+
+    // Hai chân tách rõ tạo dáng đứng thân thiện
+    strokePaint.strokeWidth = (u * 0.165f).coerceAtLeast(1.5f)
+    canvas.drawLine(cx - u * 0.155f, cy + u * 0.28f, cx - u * 0.165f, cy + u * 0.72f, strokePaint)
+    canvas.drawLine(cx + u * 0.155f, cy + u * 0.28f, cx + u * 0.165f, cy + u * 0.72f, strokePaint)
+}
+
+internal fun cachedIntermediateStopBitmap(
+    fillColor: Int,
+    borderColor: Int,
+    sizePx: Int
+): Bitmap {
+    val key = "stop-dot:$fillColor:$borderColor:$sizePx"
+    return markerBitmapCache.computeIfAbsent(key) {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val strokeWidth = (sizePx * 0.22f).coerceAtLeast(2.5f)
+        val radius = (sizePx / 2f) - strokeWidth / 2f - 0.5f
+
+        paint.style = Paint.Style.FILL
+        paint.color = fillColor
+        canvas.drawCircle(cx, cy, radius, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = strokeWidth
+        paint.color = borderColor
+        canvas.drawCircle(cx, cy, radius, paint)
         bitmap
     }
 }

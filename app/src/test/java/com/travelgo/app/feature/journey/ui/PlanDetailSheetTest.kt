@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
+import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.PlacePoint
@@ -191,5 +193,44 @@ abstract class PlanDetailSheetChecks {
         compose.onNodeWithText("Tại trạm Bến Thành — Trung tâm Quận 1").assertIsDisplayed()
         list.performScrollToNode(hasText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức"))
         compose.onNodeWithText("Đi bộ 145 m sang trạm Cầu Thị Nghè Hướng Thủ Đức").assertIsDisplayed()
+    }
+
+    @Test
+    fun openOnMapButtonEmitsJourneyOverlayIncludingIntermediateStops() {
+        val plan = Plan(
+            legs = listOf(
+                Leg.Walk(pO, pA, listOf(pO, pA), 180.0, 130),
+                Leg.Ride(1, "1-0", 1, 4, 2, listOf(pA, pB, pC), fareVnd = 7000, seconds = 600, waitSeconds = 180, distanceMeters = 2700.0),
+                Leg.Walk(pC, pD, listOf(pC, pD), 120.0, 90)
+            ),
+            totalSeconds = 1000,
+            transferCount = 0,
+            walkMeters = 300.0,
+            fare = normalFare(1)
+        )
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
+        val overlay = PlanOverlayMapper.map(plan, origin, destination, stopsById, directionsById)
+        var openedOverlay: MapFocusOverlay? = null
+
+        compose.setContent {
+            TravelGoTheme {
+                PlanMapDetailScreen(
+                    timeline = timeline,
+                    overlay = overlay,
+                    myLocation = null,
+                    onBack = {},
+                    onOpenOnMap = { openedOverlay = it }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("plan-detail-open-map").assertIsDisplayed().performClick()
+
+        val focus = openedOverlay
+        assertTrue("Expected onOpenOnMap to emit MapFocusOverlay", focus != null)
+        org.junit.Assert.assertEquals("Tuyến 01", focus!!.title)
+        assertTrue(focus.markers.any { it.role == MapMarkerRole.Intermediate && it.label == stopB.name })
+        assertTrue(focus.markers.any { it.role == MapMarkerRole.Secondary })
+        assertTrue(focus.markers.any { it.role == MapMarkerRole.Neutral })
     }
 }

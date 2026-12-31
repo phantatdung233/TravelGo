@@ -4,6 +4,7 @@ import android.content.Context
 import com.travelgo.app.core.database.TravelGoDatabase
 import com.travelgo.app.core.database.dao.FavoritePlaceDao
 import com.travelgo.app.core.database.dao.FavoriteRouteDao
+import com.travelgo.app.core.database.dao.FavoriteStopDao
 import com.travelgo.app.core.database.dao.GeocodeCacheDao
 import com.travelgo.app.core.database.dao.SearchHistoryDao
 import com.travelgo.app.core.database.dao.WalkRouteCacheDao
@@ -37,6 +38,10 @@ object DatabaseModule {
     @Provides
     fun provideFavoriteRouteDao(database: TravelGoDatabase): FavoriteRouteDao =
         database.favoriteRouteDao()
+
+    @Provides
+    fun provideFavoriteStopDao(database: TravelGoDatabase): FavoriteStopDao =
+        database.favoriteStopDao()
 
     @Provides
     fun provideSearchHistoryDao(database: TravelGoDatabase): SearchHistoryDao =

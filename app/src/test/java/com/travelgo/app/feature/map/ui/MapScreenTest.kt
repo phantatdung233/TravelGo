@@ -104,7 +104,7 @@ abstract class MapScreenChecks {
                     state = state.value,
                     onRetryTiles = { retries++ },
                     mapContent = { modifier, _ ->
-                        Box(modifier) { Text("© OpenStreetMap contributors") }
+                        Box(modifier)
                     }
                 )
             }
@@ -120,7 +120,7 @@ abstract class MapScreenChecks {
         compose.onNodeWithText("Không tải được nền bản đồ").assertIsDisplayed()
         compose.onNodeWithText("Thử lại").performClick()
         assertEquals(1, retries)
-        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+        compose.onNodeWithText("© OpenStreetMap contributors").assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(online = true) }
         compose.onNodeWithTag("map-screen").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bản đồ sẵn sàng")
@@ -207,10 +207,10 @@ abstract class MapScreenChecks {
             assertEquals(106.75, map.mapCenter.longitude, 0.001)
             assertEquals(15.0, map.zoomLevelDouble, 0.01)
         }
-        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+        compose.onNodeWithText("© OpenStreetMap contributors").assertDoesNotExist()
     }
 
-    @Test fun previewLocksDragAndStillShowsAttribution() {
+    @Test fun previewLocksDragAndHidesOsmBadge() {
         compose.setContent {
             TravelGoTheme { TravelGoMap(mode = MapMode.Preview, offline = true) }
         }
@@ -230,7 +230,7 @@ abstract class MapScreenChecks {
             assertEquals(before.longitude, map.mapCenter.longitude, 0.0001)
             assertEquals(12.0, map.zoomLevelDouble, 0.01)
         }
-        compose.onNodeWithText("© OpenStreetMap contributors").assertIsDisplayed()
+        compose.onNodeWithText("© OpenStreetMap contributors").assertDoesNotExist()
     }
 
     @Test fun initialCenterIsNotOverriddenByMyLocation() {
@@ -445,6 +445,131 @@ abstract class MapScreenChecks {
                 .filterIsInstance<org.osmdroid.views.overlay.Marker>()
                 .count { it.isEnabled }
             assertEquals("Empty map tap must not drop a new pin marker", markersBefore, markersAfter)
+        }
+    }
+
+    @Test fun panningMapToAnotherAreaLoadsStopsAroundNewCenterWithoutSnappingBack() {
+        val baseline = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val index = StationIndex(baseline)
+        val stop35 = index.stops.getValue(35)
+        val myLoc = LatLng(stop35.location.latitude + 0.001, stop35.location.longitude + 0.001)
+        val farArea = LatLng(10.866, 106.803) // Khu vực Suối Tiên (~15 km từ Bến Thành)
+
+        var state by mutableStateOf(
+            MapUiState(
+                permission = LocationPermissionState.Granted,
+                myLocation = myLoc,
+                online = false,
+                index = index,
+                radius = 500,
+                selectedStopId = stop35.id
+            )
+        )
+        compose.setContent {
+            TravelGoTheme {
+                StationMap(
+                    state = state,
+                    onOpenSettings = {},
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    onRetry = {},
+                    onSelectStop = { state = state.copy(selectedStopId = it) }
+                )
+            }
+        }
+
+        val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
+        compose.runOnIdle {
+            map.controller.setCenter(GeoPoint(farArea.latitude, farArea.longitude))
+        }
+        compose.waitForIdle()
+
+        compose.runOnIdle {
+            val stopMarkers = map.overlays
+                .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .filter { it.isEnabled }
+            val hasNearFarArea = stopMarkers.any { marker ->
+                com.travelgo.app.core.domain.haversineMeters(
+                    LatLng(marker.position.latitude, marker.position.longitude),
+                    farArea
+                ) <= 1_500.0
+            }
+            assertTrue(
+                "Expected bus stop markers near panned area ($farArea), got centers: " +
+                    stopMarkers.take(5).map { "${it.position.latitude},${it.position.longitude}" },
+                hasNearFarArea
+            )
+            val centerDistance = com.travelgo.app.core.domain.haversineMeters(
+                LatLng(map.mapCenter.latitude, map.mapCenter.longitude),
+                farArea
+            )
+            assertTrue(
+                "Expected map camera to stay near panned area instead of snapping back (distance=${centerDistance}m)",
+                centerDistance < 500.0
+            )
+        }
+    }
+
+    @Test fun tappingDashedLineNeverOpensSpeechBubbleInfoWindow() {
+        val baseline = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val index = StationIndex(baseline)
+        val stop = index.stops.getValue(35)
+        val myLoc = LatLng(stop.location.latitude + 0.002, stop.location.longitude + 0.002)
+        val state = MapUiState(
+            permission = LocationPermissionState.Granted,
+            myLocation = myLoc,
+            online = false,
+            index = index,
+            radius = 500,
+            selectedStopId = stop.id
+        )
+        compose.setContent {
+            TravelGoTheme {
+                StationMap(
+                    state = state,
+                    onOpenSettings = {},
+                    onRetryTiles = {},
+                    onTileError = {},
+                    onStation = {},
+                    onRetry = {}
+                )
+            }
+        }
+
+        compose.runOnIdle {
+            val map = findMap(compose.activity.window.decorView)!!
+            val line = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>().single()
+            assertEquals(
+                "Dashed walking polyline must not attach a default speech-bubble InfoWindow",
+                null,
+                line.infoWindow
+            )
+            val midpoint = GeoPoint(
+                (myLoc.latitude + stop.location.latitude) / 2.0,
+                (myLoc.longitude + stop.location.longitude) / 2.0
+            )
+            val screenPoint = android.graphics.Point()
+            map.projection.toPixels(midpoint, screenPoint)
+            val tapEvent = MotionEvent.obtain(
+                0L,
+                10L,
+                MotionEvent.ACTION_UP,
+                screenPoint.x.toFloat(),
+                screenPoint.y.toFloat(),
+                0
+            )
+            try {
+                val consumed = line.onSingleTapConfirmed(tapEvent, map)
+                assertFalse("Tapping dashed walking polyline must not consume tap to show bubble", consumed)
+                assertFalse("Tapping dashed walking polyline must not open an InfoWindow", line.isInfoWindowOpen)
+            } finally {
+                tapEvent.recycle()
+            }
         }
     }
 }

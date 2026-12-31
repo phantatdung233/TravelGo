@@ -22,7 +22,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class PlaceSearchViewModelTest {
 
-    private fun idleMain() {
+    private fun idleMain(advanceMs: Long = 0L) {
+        if (advanceMs > 0L) {
+            shadowOf(Looper.getMainLooper()).idleFor(advanceMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -46,23 +49,32 @@ class PlaceSearchViewModelTest {
     }
 
     @Test
-    fun typingNeverCallsProviderAndShortQueryDisablesSubmit() {
-        val fake = FakeGeocodingProvider { _, _ -> GeocodeResult.Empty }
-        val vm = PlaceSearchViewModel(fake, ioDispatcher = Dispatchers.Unconfined)
+    fun typingAutoSearchesAfterDebounceAndShortQueryStaysIdle() {
+        val fake = FakeGeocodingProvider { _, _ -> GeocodeResult.Ok(listOf(samplePlace)) }
+        val vm = PlaceSearchViewModel(
+            geocodingProvider = fake,
+            ioDispatcher = Dispatchers.Unconfined,
+            debounceMillis = 300L
+        )
 
         vm.updateQuery("a")
         vm.updateQuery("ab")
-        idleMain()
+        idleMain(400L)
         assertFalse(vm.state.value.canSubmit)
         vm.submitSearch()
         idleMain()
         assertEquals(0, fake.calls)
 
+        vm.updateQuery("cho ben")
+        idleMain(150L)
         vm.updateQuery("cho ben thanh")
-        idleMain()
-        assertTrue(vm.state.value.canSubmit)
+        assertEquals(PlaceSearchStatus.Loading, vm.state.value.status)
+        idleMain(200L)
         assertEquals(0, fake.calls)
-        assertEquals(PlaceSearchStatus.Idle, vm.state.value.status)
+
+        idleMain(150L)
+        assertEquals(1, fake.calls)
+        assertEquals(PlaceSearchStatus.Success(listOf(samplePlace)), vm.state.value.status)
     }
 
     @Test

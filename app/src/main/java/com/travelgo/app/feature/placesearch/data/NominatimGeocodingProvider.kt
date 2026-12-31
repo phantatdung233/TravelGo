@@ -66,7 +66,7 @@ class NominatimGeocodingProvider(
             .addQueryParameter("limit", GEOCODE_MAX_RESULTS.toString())
             .addQueryParameter("accept-language", "vi")
             .addQueryParameter("viewbox", HCMC_VIEWBOX)
-            .addQueryParameter("bounded", "0")
+            .addQueryParameter("bounded", "1")
             .build()
 
         val request = Request.Builder()
@@ -119,6 +119,7 @@ class NominatimGeocodingProvider(
 
         if (rawItems.isEmpty()) return GeocodeResult.Empty
 
+        var validCoordinateCount = 0
         val parsed = rawItems.mapNotNull { dto ->
             val displayName = dto.displayName?.trim().orEmpty()
             val lat = dto.lat?.toDoubleOrNull()
@@ -129,23 +130,30 @@ class NominatimGeocodingProvider(
             if (displayName.isEmpty() || location == null || !isValidLatLng(location)) {
                 null
             } else {
-                val (shortName, secondary) = splitDisplayName(displayName)
-                GeocodePlace(
-                    shortName = shortName.ifBlank { displayName },
-                    fullAddress = displayName,
-                    secondaryAddress = secondary,
-                    location = location,
-                    type = dto.type.orEmpty(),
-                    outOfServiceArea = !isWithinHcmcServiceArea(location)
-                )
+                validCoordinateCount++
+                if (!isWithinHcmcServiceArea(location)) {
+                    null
+                } else {
+                    val (shortName, secondary) = splitDisplayName(displayName)
+                    GeocodePlace(
+                        shortName = shortName.ifBlank { displayName },
+                        fullAddress = displayName,
+                        secondaryAddress = secondary,
+                        location = location,
+                        type = dto.type.orEmpty(),
+                        outOfServiceArea = false
+                    )
+                }
             }
         }.take(GEOCODE_MAX_RESULTS)
 
-        return if (parsed.isEmpty()) {
-            logger("Nominatim returned non-empty array without valid coordinates")
-            GeocodeResult.Error(GeocodeErrorKind.Server)
-        } else {
-            GeocodeResult.Ok(items = parsed, fromCache = false)
+        return when {
+            validCoordinateCount == 0 -> {
+                logger("Nominatim returned non-empty array without valid coordinates")
+                GeocodeResult.Error(GeocodeErrorKind.Server)
+            }
+            parsed.isEmpty() -> GeocodeResult.Empty
+            else -> GeocodeResult.Ok(items = parsed, fromCache = false)
         }
     }
 

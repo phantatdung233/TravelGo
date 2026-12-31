@@ -48,10 +48,33 @@ class StationIndex(data: BaselineData) {
     fun search(input: String): List<Stop>? {
         val query = normalizeQuery(input)
         if (query.length < 2) return null
-        return stops.values.filter {
-            val (name, address) = keys.getValue(it.id)
-            matchesWordPrefix(name, query) || matchesWordPrefix(address, query)
-        }
+        return stops.values
+            .mapNotNull { stop ->
+                val (name, address) = keys.getValue(stop.id)
+                val rank = when {
+                    name == query -> 0
+                    name.startsWith(query) -> 1
+                    matchesWordPrefix(name, query) -> 2
+                    matchesWordPrefix(address, query) -> 3
+                    else -> return@mapNotNull null
+                }
+                Triple(rank, name.length, stop)
+            }
+            .sortedWith { a, b ->
+                val rankCmp = a.first.compareTo(b.first)
+                if (rankCmp != 0) {
+                    rankCmp
+                } else {
+                    val lenCmp = a.second.compareTo(b.second)
+                    if (lenCmp != 0) {
+                        lenCmp
+                    } else {
+                        val nameCmp = naturalCompare(a.third.name, b.third.name)
+                        if (nameCmp != 0) nameCmp else a.third.id.compareTo(b.third.id)
+                    }
+                }
+            }
+            .map { it.third }
     }
 
     fun routeCount(id: Int) = byStop[id].orEmpty().distinctBy { it.routeId }.size

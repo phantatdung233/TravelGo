@@ -18,11 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.Copyright
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.History
@@ -76,7 +74,6 @@ private fun ThemeMode.icon(): ImageVector = when (this) {
 @Composable
 fun SettingsScreen(
     onDataVersion: () -> Unit,
-    onFavorites: () -> Unit = {},
     onSearchHistory: () -> Unit = {},
     onFareGuide: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -110,15 +107,18 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
                 Surface(
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("settings-header-icon"),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
-                            contentDescription = null
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -207,16 +207,6 @@ fun SettingsScreen(
             item(key = "shortcuts-card") {
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
-                        icon = Icons.Outlined.Bookmarks,
-                        iconContainer = MaterialTheme.colorScheme.secondaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = "Địa điểm yêu thích",
-                        subtitle = "Nhà, nơi làm và trạm đã lưu",
-                        onClick = onFavorites,
-                        modifier = Modifier.testTag("settings-favorites")
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SettingsRow(
                         icon = Icons.Outlined.History,
                         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -229,7 +219,7 @@ fun SettingsScreen(
                         icon = Icons.Outlined.ConfirmationNumber,
                         iconContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = "Giá vé & hướng dẫn đi buýt",
+                        title = "Hướng dẫn sử dụng",
                         onClick = onFareGuide,
                         modifier = Modifier.testTag("settings-fare-guide")
                     )
@@ -258,36 +248,7 @@ fun SettingsScreen(
                             information = SettingsInfoDialog(
                                 icon = Icons.Outlined.DirectionsBus,
                                 title = "Giới thiệu TravelGo",
-                                message = "Ứng dụng tra cứu giao thông công cộng TravelGo. Bản đồ và dữ liệu địa chỉ từ © OpenStreetMap contributors."
-                            )
-                        }
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SettingsRow(
-                        icon = Icons.Outlined.Storage,
-                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Nguồn dữ liệu",
-                        onClick = {
-                            information = SettingsInfoDialog(
-                                icon = Icons.Outlined.Storage,
-                                title = "Nguồn dữ liệu",
-                                message = "Bộ dữ liệu nền ($datasetSummaryText) được đồng bộ từ máy chủ TravelGo và lưu cục bộ để tra cứu ngoại tuyến."
-                            )
-                        }
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SettingsRow(
-                        icon = Icons.Outlined.Copyright,
-                        iconContainer = MaterialTheme.colorScheme.surfaceContainer,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Ghi công OpenStreetMap",
-                        subtitle = "© OpenStreetMap contributors",
-                        onClick = {
-                            information = SettingsInfoDialog(
-                                icon = Icons.Outlined.Copyright,
-                                title = "Ghi công OpenStreetMap",
-                                message = "© OpenStreetMap contributors · https://www.openstreetmap.org/copyright"
+                                message = "Ứng dụng tra cứu giao thông công cộng TravelGo."
                             )
                         }
                     )
@@ -296,7 +257,7 @@ fun SettingsScreen(
 
             item(key = "footer") {
                 Text(
-                    text = "TravelGo $datasetVersionText - Dữ liệu bản đồ © OpenStreetMap contributors",
+                    text = "TravelGo $datasetVersionText",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

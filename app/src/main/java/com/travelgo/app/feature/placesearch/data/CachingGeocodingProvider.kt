@@ -9,6 +9,7 @@ import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.buildGeocodeCacheKey
 import com.travelgo.app.core.model.isGeocodeCacheExpired
+import com.travelgo.app.core.model.isWithinHcmcServiceArea
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -84,9 +85,14 @@ class CachingGeocodingProvider(
 
         return when (val remoteResult = remote.search(query, near)) {
             is GeocodeResult.Ok -> {
-                if (remoteResult.items.isNotEmpty()) {
+                val inArea = remoteResult.items.filter {
+                    !it.outOfServiceArea && isWithinHcmcServiceArea(it.location)
+                }
+                if (inArea.isEmpty()) {
+                    GeocodeResult.Empty
+                } else {
                     val encoded = json.encodeToString(
-                        remoteResult.items.map(CachedGeocodePlaceDto::fromDomain)
+                        inArea.map(CachedGeocodePlaceDto::fromDomain)
                     )
                     val savedAt = clock()
                     withContext(ioDispatcher) {
@@ -99,8 +105,8 @@ class CachingGeocodingProvider(
                             )
                         )
                     }
+                    remoteResult.copy(items = inArea, fromCache = false)
                 }
-                remoteResult.copy(fromCache = false)
             }
             GeocodeResult.Empty, is GeocodeResult.Error -> remoteResult
         }
@@ -109,6 +115,7 @@ class CachingGeocodingProvider(
     private fun decodeItems(payloadJson: String): List<GeocodePlace> = try {
         json.decodeFromString<List<CachedGeocodePlaceDto>>(payloadJson)
             .map(CachedGeocodePlaceDto::toDomain)
+            .filter { !it.outOfServiceArea && isWithinHcmcServiceArea(it.location) }
     } catch (_: SerializationException) {
         emptyList()
     } catch (_: IllegalArgumentException) {

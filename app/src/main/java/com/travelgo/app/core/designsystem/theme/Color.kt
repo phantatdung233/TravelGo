@@ -9,10 +9,15 @@ import androidx.compose.ui.graphics.Color
  * Đây là tệp duy nhất trong giao diện được phép khai báo mã màu hex tĩnh;
  * mọi màn hình và component khác phải dùng `MaterialTheme.colorScheme.*`.
  */
+val RouteOutboundBlue = Color(0xFF1E88E5)
+val RouteReturnYellow = Color(0xFFF59E0B)
+val FavoriteYellow = Color(0xFFF5C000)
+val UserLocationBlue = Color(0xFF1976D2)
+
 val TravelGoLightColorScheme = lightColorScheme(
-    primary = Color(0xFF006D38),
+    primary = Color(0xFF0CA656),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF00A859),
+    primaryContainer = Color(0xFF34D37B),
     onPrimaryContainer = Color(0xFF003317),
     secondary = Color(0xFF3A6846),
     onSecondary = Color(0xFFFFFFFF),
@@ -44,7 +49,7 @@ val TravelGoLightColorScheme = lightColorScheme(
 val TravelGoDarkColorScheme = darkColorScheme(
     primary = Color(0xFF59DF89),
     onPrimary = Color(0xFF00391A),
-    primaryContainer = Color(0xFF006D38),
+    primaryContainer = Color(0xFF0CA656),
     onPrimaryContainer = Color(0xFFBBEFC4),
     secondary = Color(0xFFA0D3A9),
     onSecondary = Color(0xFF06381B),

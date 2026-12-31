@@ -136,13 +136,27 @@ class RouteSearchSource(data: BaselineData) : SearchSource {
 
     override fun search(normalizedQuery: String): List<SearchResult> {
         if (normalizedQuery.isEmpty()) return emptyList()
+        val strippedQuery = normalizedQuery.trimStart('0').ifEmpty { normalizedQuery }
         return entries
-            .filter { entry ->
-                entry.normalizedCode.startsWith(normalizedQuery) ||
-                    matchesWordPrefix(entry.normalizedName, normalizedQuery) ||
-                    matchesWordPrefix(entry.normalizedEndpoints, normalizedQuery)
+            .mapNotNull { entry ->
+                val strippedCode = entry.normalizedCode.trimStart('0').ifEmpty { entry.normalizedCode }
+                val rank = when {
+                    entry.normalizedCode == normalizedQuery || strippedCode == strippedQuery -> 0
+                    entry.normalizedCode.startsWith(normalizedQuery) -> 1
+                    entry.normalizedName == normalizedQuery -> 2
+                    entry.normalizedName.startsWith(normalizedQuery) -> 3
+                    matchesWordPrefix(entry.normalizedName, normalizedQuery) -> 4
+                    matchesWordPrefix(entry.normalizedEndpoints, normalizedQuery) -> 5
+                    else -> return@mapNotNull null
+                }
+                rank to entry
             }
-            .map { it.result }
+            .sortedWith { a, b ->
+                val rankCmp = a.first.compareTo(b.first)
+                if (rankCmp != 0) rankCmp
+                else naturalCompare(a.second.result.routeNo, b.second.result.routeNo)
+            }
+            .map { it.second.result }
     }
 }
 
@@ -174,22 +188,29 @@ class StopSearchSource(stops: List<Stop>) : SearchSource {
         return entries
             .mapNotNull { entry ->
                 val rank = when {
-                    entry.normalizedName.startsWith(normalizedQuery) -> 0
-                    matchesWordPrefix(entry.normalizedName, normalizedQuery) -> 1
-                    matchesWordPrefix(entry.normalizedKey, normalizedQuery) -> 2
+                    entry.normalizedName == normalizedQuery -> 0
+                    entry.normalizedName.startsWith(normalizedQuery) -> 1
+                    matchesWordPrefix(entry.normalizedName, normalizedQuery) -> 2
+                    matchesWordPrefix(entry.normalizedKey, normalizedQuery) -> 3
                     else -> return@mapNotNull null
                 }
-                rank to entry.result
+                rank to entry
             }
             .sortedWith { a, b ->
                 val rankCmp = a.first.compareTo(b.first)
-                if (rankCmp != 0) rankCmp
-                else {
-                    val nameCmp = naturalCompare(a.second.name, b.second.name)
-                    if (nameCmp != 0) nameCmp else a.second.stationId.compareTo(b.second.stationId)
+                if (rankCmp != 0) {
+                    rankCmp
+                } else {
+                    val lenCmp = a.second.normalizedName.length.compareTo(b.second.normalizedName.length)
+                    if (lenCmp != 0) {
+                        lenCmp
+                    } else {
+                        val nameCmp = naturalCompare(a.second.result.name, b.second.result.name)
+                        if (nameCmp != 0) nameCmp else a.second.result.stationId.compareTo(b.second.result.stationId)
+                    }
                 }
             }
-            .map { it.second }
+            .map { it.second.result }
     }
 }
 

@@ -15,10 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.TripOrigin
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,14 +65,15 @@ fun SearchHistoryScreen(
             onBack = onBack,
             actions = {
                 if (state is SearchHistoryUiState.Success && state.entries.isNotEmpty()) {
-                    TextButton(
+                    IconButton(
                         onClick = { confirmClearAll = true },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
                         modifier = Modifier.testTag("history-clear-all")
                     ) {
-                        Text("Xoá hết")
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = "Xoá hết",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
                     }
                 }
             }

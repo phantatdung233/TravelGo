@@ -1,6 +1,5 @@
 package com.travelgo.app.feature.journey.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,11 +46,6 @@ fun PlanCard(
 ) {
     val numbers = plan.routeNumbers(routeNumbersById)
     val formattedFare = formatPlanFare(plan.fare)
-    val border = if (selected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
 
     Card(
         onClick = onClick,
@@ -61,7 +55,7 @@ fun PlanCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
-        border = border
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
@@ -93,8 +87,7 @@ fun PlanCard(
                             )
                         }
                         RouteBadgePill(
-                            label = no,
-                            useTertiary = idx % 2 == 1
+                            label = no
                         )
                     }
                     if (plan.transferCount == 0) {

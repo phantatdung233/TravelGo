@@ -20,19 +20,21 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.travelgo.app.core.location.hasLocationPermission
 import com.travelgo.app.core.model.LatLng
+import com.travelgo.app.core.model.PlacePoint
+import com.travelgo.app.core.model.SearchHistoryEntry
 
 @Composable
 fun HomeRoute(
     onOpenMapTab: () -> Unit,
     onOpenRouteSearch: () -> Unit,
     onOpenFavorites: () -> Unit,
-    onOpenRoutesTab: () -> Unit = {},
-    onOpenCommute: (fromId: Long, toId: Long) -> Unit = { _, _ -> },
+    onOpenFareGuide: () -> Unit = {},
+    onOpenRecentSearch: (SearchHistoryEntry) -> Unit = {},
     onOpenRoute: (routeId: Int) -> Unit = { _ -> onOpenRouteSearch() },
     onOpenStation: (stationId: Int) -> Unit = {},
-    onUseFavoriteAsOrigin: (placeId: Long) -> Unit = {},
-    onUseFavoriteAsDestination: (placeId: Long) -> Unit = {},
-    onFindAddress: (query: String) -> Unit = {},
+    onUseFavoriteAsOrigin: (PlacePoint) -> Unit = {},
+    onUseFavoriteAsDestination: (PlacePoint) -> Unit = {},
+    onSelectAddress: (PlacePoint) -> Unit = {},
     model: HomeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -99,8 +101,8 @@ fun HomeRoute(
         onOpenRouteSearch = onOpenRouteSearch,
         onOpenFavorites = onOpenFavorites,
         onTileError = model::updateTileError,
-        onOpenRoutesTab = onOpenRoutesTab,
-        onOpenCommute = onOpenCommute,
+        onOpenFareGuide = onOpenFareGuide,
+        onOpenRecentSearch = onOpenRecentSearch,
         onSearchQueryChange = model::updateSearchQuery,
         onClearSearch = model::clearSearch,
         onRetrySearch = model::retryBaselineLoad,
@@ -108,6 +110,6 @@ fun HomeRoute(
         onOpenStation = onOpenStation,
         onUseFavoriteAsOrigin = onUseFavoriteAsOrigin,
         onUseFavoriteAsDestination = onUseFavoriteAsDestination,
-        onFindAddress = onFindAddress
+        onSelectAddress = onSelectAddress
     )
 }

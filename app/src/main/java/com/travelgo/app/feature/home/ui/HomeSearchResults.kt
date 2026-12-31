@@ -8,14 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,19 +27,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.domain.SearchResult
+import com.travelgo.app.core.model.AddressSearchState
+import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
+import com.travelgo.app.core.model.GeocodeErrorKind
+import com.travelgo.app.core.model.GeocodePlace
+import com.travelgo.app.core.model.PlacePoint
+
+internal const val MAX_UNIFIED_SEARCH_ROUTES = 3
+internal const val MAX_UNIFIED_SEARCH_STOPS = 3
+internal const val MAX_UNIFIED_SEARCH_FAVORITES = 3
 
 @Composable
 internal fun UnifiedSearchResultsList(
     searchState: UnifiedSearchUiState,
+    addressSearchState: AddressSearchState = AddressSearchState.Idle,
     onRetry: () -> Unit,
     onOpenRoute: (routeId: Int) -> Unit,
     onOpenStation: (stationId: Int) -> Unit,
     onPickFavorite: (SearchResult.FavoriteResult) -> Unit,
-    onFindAddress: (query: String) -> Unit,
+    onSelectAddress: (PlacePoint) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeQuery = when (searchState) {
@@ -50,6 +62,13 @@ internal fun UnifiedSearchResultsList(
         is UnifiedSearchUiState.Empty -> searchState.query
         is UnifiedSearchUiState.Success -> searchState.query
     }
+
+    val addresses = (addressSearchState as? AddressSearchState.Success)
+        ?.items
+        .orEmpty()
+        .filterNot { it.outOfServiceArea }
+        .take(GEOCODE_MAX_RESULTS)
+    val addressLoading = addressSearchState is AddressSearchState.Loading
 
     LazyColumn(
         modifier = modifier
@@ -63,7 +82,7 @@ internal fun UnifiedSearchResultsList(
             is UnifiedSearchUiState.ShortQuery -> {
                 item(key = "short-query-hint") {
                     Text(
-                        text = "Nhập ít nhất 2 ký tự để lọc tuyến, trạm và yêu thích.",
+                        text = "Nhập ít nhất 2 ký tự để tìm tuyến, trạm hoặc địa chỉ.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -76,6 +95,19 @@ internal fun UnifiedSearchResultsList(
                             .fillMaxWidth()
                             .testTag("home-search-loading")
                     )
+                }
+                if (addresses.isNotEmpty() || addressLoading) {
+                    item(key = "loading-addresses-card") {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                AddressGroupSection(
+                                    addresses = addresses,
+                                    loading = addressLoading,
+                                    onSelectAddress = onSelectAddress
+                                )
+                            }
+                        }
+                    }
                 }
             }
             is UnifiedSearchUiState.Error -> {
@@ -96,163 +128,214 @@ internal fun UnifiedSearchResultsList(
                         }
                     }
                 }
-            }
-            is UnifiedSearchUiState.Empty -> {
-                item(key = "search-empty") {
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Không tìm thấy kết quả cho \"${searchState.query}\".",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(Spacing.md)
-                        )
+                if (addresses.isNotEmpty() || addressLoading) {
+                    item(key = "error-addresses-card") {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                AddressGroupSection(
+                                    addresses = addresses,
+                                    loading = addressLoading,
+                                    onSelectAddress = onSelectAddress
+                                )
+                            }
+                        }
                     }
                 }
             }
+            is UnifiedSearchUiState.Empty,
             is UnifiedSearchUiState.Success -> {
-                val results = searchState.results
-                item(key = "grouped-results-card") {
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            var renderedSection = false
-                            if (results.routes.isNotEmpty()) {
-                                renderedSection = true
-                                SearchGroupHeader("Tuyến")
-                                results.routes.forEachIndexed { idx, route ->
-                                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = Spacing.minTouchTarget)
-                                            .clickable { onOpenRoute(route.routeId) }
-                                            .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                                            .testTag("search-route-${route.routeId}"),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RouteBadgePill(
-                                            label = "Tuyến ${route.routeNo}",
-                                            useTertiary = idx % 2 == 1
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = route.name,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                val results = (searchState as? UnifiedSearchUiState.Success)?.results
+                val topRoutes = results?.routes.orEmpty().take(MAX_UNIFIED_SEARCH_ROUTES)
+                val topStops = results?.stops.orEmpty().take(MAX_UNIFIED_SEARCH_STOPS)
+                val topFavorites = results?.favorites.orEmpty().take(MAX_UNIFIED_SEARCH_FAVORITES)
+                val hasAnyResult = topRoutes.isNotEmpty() ||
+                    topStops.isNotEmpty() ||
+                    topFavorites.isNotEmpty() ||
+                    addresses.isNotEmpty() ||
+                    addressLoading
+
+                if (!hasAnyResult) {
+                    item(key = "search-empty") {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                            ) {
+                                Text(
+                                    text = "Không tìm thấy kết quả cho \"$activeQuery\".",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (addressSearchState is AddressSearchState.Error) {
+                                    val hint = when (addressSearchState.kind) {
+                                        GeocodeErrorKind.Network -> "Cần kết nối mạng để tìm thêm địa chỉ."
+                                        GeocodeErrorKind.Server,
+                                        GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ tạm bận, thử lại sau ít giây."
                                     }
+                                    Text(
+                                        text = hint,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-
-                            if (results.stops.isNotEmpty()) {
-                                if (renderedSection) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                                renderedSection = true
-                                SearchGroupHeader("Trạm")
-                                results.stops.forEachIndexed { idx, stop ->
-                                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = Spacing.minTouchTarget)
-                                            .clickable { onOpenStation(stop.stationId) }
-                                            .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                                            .testTag("search-stop-${stop.stationId}"),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.LocationOn,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stop.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                        }
+                    }
+                } else {
+                    item(key = "grouped-results-card") {
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                var renderedSection = false
+                                if (topRoutes.isNotEmpty()) {
+                                    renderedSection = true
+                                    SearchGroupHeader("Tuyến")
+                                    topRoutes.forEachIndexed { idx, route ->
+                                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = Spacing.minTouchTarget)
+                                                .clickable { onOpenRoute(route.routeId) }
+                                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                                .testTag("search-route-${route.routeId}"),
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            RouteBadgePill(
+                                                label = "Tuyến ${route.routeNo}"
                                             )
-                                            if (stop.address.isNotBlank()) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = stop.address,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    text = route.name,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                     }
                                 }
-                            }
 
-                            if (results.favorites.isNotEmpty()) {
-                                if (renderedSection) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                                SearchGroupHeader("Yêu thích")
-                                results.favorites.forEachIndexed { idx, favorite ->
-                                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    val meta = listOfNotNull(favorite.label, favorite.group)
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() }
-                                        .distinct()
-                                        .joinToString(" · ")
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = Spacing.minTouchTarget)
-                                            .clickable { onPickFavorite(favorite) }
-                                            .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                                            .testTag("search-favorite-${favorite.placeId}"),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Bookmark,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.tertiary
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = favorite.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                if (topStops.isNotEmpty()) {
+                                    if (renderedSection) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                    renderedSection = true
+                                    SearchGroupHeader("Trạm")
+                                    topStops.forEachIndexed { idx, stop ->
+                                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = Spacing.minTouchTarget)
+                                                .clickable { onOpenStation(stop.stationId) }
+                                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                                .testTag("search-stop-${stop.stationId}"),
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DirectionsBus,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
                                             )
-                                            if (meta.isNotEmpty()) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = meta,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    text = stop.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (stop.address.isNotBlank()) {
+                                                    Text(
+                                                        text = stop.address,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                     }
+                                }
+
+                                if (topFavorites.isNotEmpty()) {
+                                    if (renderedSection) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                    renderedSection = true
+                                    SearchGroupHeader("Yêu thích")
+                                    topFavorites.forEachIndexed { idx, favorite ->
+                                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        val meta = listOfNotNull(favorite.label, favorite.group)
+                                            .map { it.trim() }
+                                            .filter { it.isNotEmpty() }
+                                            .distinct()
+                                            .joinToString(" · ")
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = Spacing.minTouchTarget)
+                                                .clickable { onPickFavorite(favorite) }
+                                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                                .testTag("search-favorite-${favorite.placeId}"),
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Bookmark,
+                                                contentDescription = null,
+                                                tint = FavoriteYellow
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = favorite.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (meta.isNotEmpty()) {
+                                                    Text(
+                                                        text = meta,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (addresses.isNotEmpty() || addressLoading) {
+                                    if (renderedSection) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                    AddressGroupSection(
+                                        addresses = addresses,
+                                        loading = addressLoading,
+                                        onSelectAddress = onSelectAddress
+                                    )
                                 }
                             }
                         }
@@ -260,29 +343,79 @@ internal fun UnifiedSearchResultsList(
                 }
             }
         }
+    }
+}
 
-        item(key = "action-find-address") {
-            Button(
-                onClick = { onFindAddress(activeQuery) },
-                shape = CircleShape,
+@Composable
+private fun AddressGroupSection(
+    addresses: List<GeocodePlace>,
+    loading: Boolean,
+    onSelectAddress: (PlacePoint) -> Unit
+) {
+    SearchGroupHeader("Địa chỉ")
+    if (loading) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Spacing.minTouchTarget)
+                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                .testTag("search-address-loading"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp
+            )
+            Text(
+                text = "Đang tìm địa chỉ...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        addresses.forEachIndexed { idx, place ->
+            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = Spacing.minTouchTarget)
-                    .testTag("search-find-address")
+                    .clickable { onSelectAddress(place.toPlacePoint()) }
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                    .testTag("search-address-$idx"),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Search,
+                    imageVector = Icons.Outlined.LocationOn,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = Spacing.xs)
+                    tint = MaterialTheme.colorScheme.secondary
                 )
-                Text(
-                    text = if (activeQuery.isNotBlank()) {
-                        "Tìm địa chỉ \"$activeQuery\""
-                    } else {
-                        "Tìm địa chỉ qua OpenStreetMap"
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Text(
+                        text = place.shortName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (place.secondaryAddress.isNotBlank()) {
+                        Text(
+                            text = place.secondaryAddress,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

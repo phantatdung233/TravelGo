@@ -119,4 +119,47 @@ class CachingGeocodingProviderTest {
         assertFalse(result.fromCache)
         assertEquals(listOf(samplePlace), result.items)
     }
+
+    @Test
+    fun cachedOutOfServiceAreaEntriesAreFilteredOut() = runBlocking {
+        val mixedPayload = """
+            [
+              {
+                "shortName": "Chợ Bến Thành",
+                "fullAddress": "Chợ Bến Thành, Quận 1, TP.HCM",
+                "secondaryAddress": "Quận 1, TP.HCM",
+                "lat": 10.7725,
+                "lng": 106.6980,
+                "type": "market",
+                "outOfServiceArea": false
+              },
+              {
+                "shortName": "Hồ Gươm",
+                "fullAddress": "Hồ Gươm, Hà Nội",
+                "secondaryAddress": "Hà Nội",
+                "lat": 21.0285,
+                "lng": 105.8542,
+                "type": "lake",
+                "outOfServiceArea": true
+              }
+            ]
+        """.trimIndent()
+        dao.upsert(
+            GeocodeCacheEntity(
+                cacheKey = buildGeocodeCacheKey("Chợ Bến Thành", near),
+                queryText = "Chợ Bến Thành",
+                payloadJson = mixedPayload,
+                retrievedAt = 10_000L
+            )
+        )
+        val remote = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult =
+                error("Should serve filtered in-area items from cache")
+        }
+        val provider = CachingGeocodingProvider(dao, remote, clock = { 10_500L })
+
+        val result = provider.search("Chợ Bến Thành", near) as GeocodeResult.Ok
+        assertTrue(result.fromCache)
+        assertEquals(listOf("Chợ Bến Thành"), result.items.map { it.shortName })
+    }
 }

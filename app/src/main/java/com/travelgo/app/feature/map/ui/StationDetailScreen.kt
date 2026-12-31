@@ -1,6 +1,7 @@
 package com.travelgo.app.feature.map.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -28,11 +30,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.components.FarePill
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.formatFareCompact
@@ -44,7 +48,6 @@ fun StationDetailScreen(
     onBack: () -> Unit,
     onRoute: (Int) -> Unit,
     model: MapViewModel,
-    onSaveStop: ((Stop) -> Unit)? = null,
     onFindRouteToStop: ((Stop) -> Unit)? = null
 ) {
     val state by model.state.collectAsState()
@@ -54,7 +57,7 @@ fun StationDetailScreen(
         onRetry = model::load,
         onBack = onBack,
         onRoute = onRoute,
-        onSaveStop = onSaveStop,
+        onToggleSavedStop = model::toggleSavedStop,
         onFindRouteToStop = onFindRouteToStop
     )
 }
@@ -66,11 +69,12 @@ fun StationDetailScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onRoute: (Int) -> Unit,
-    onSaveStop: ((Stop) -> Unit)? = null,
+    onToggleSavedStop: ((Int) -> Unit)? = null,
     onFindRouteToStop: ((Stop) -> Unit)? = null
 ) {
     val index = state.index
     val stop = index?.stops?.get(id)
+    val isSaved = stop != null && stop.id in state.savedStopIds
 
     Column(
         modifier = Modifier
@@ -81,29 +85,58 @@ fun StationDetailScreen(
             title = "Chi tiết trạm",
             onBack = onBack,
             actions = {
-                if (stop != null && onSaveStop != null) {
-                    IconButton(onClick = { onSaveStop(stop) }) {
+                if (stop != null && onToggleSavedStop != null) {
+                    IconButton(
+                        onClick = { onToggleSavedStop(stop.id) },
+                        modifier = Modifier.testTag("station-detail-bookmark")
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.BookmarkAdd,
-                            contentDescription = "Lưu địa điểm",
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isSaved) "Bỏ lưu trạm" else "Lưu trạm",
+                            tint = if (isSaved) FavoriteYellow else MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
             },
             bottomContent = if (stop != null) {
                 {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                    val metaColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.xxs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                    ) {
                         Text(
                             text = stop.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(
+                                    iterations = 3,
+                                    initialDelayMillis = 1200,
+                                    repeatDelayMillis = 1500
+                                )
+                                .testTag("station-detail-title")
                         )
                         if (stop.address.isNotBlank()) {
                             Text(
                                 text = stop.address,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                style = MaterialTheme.typography.labelSmall,
+                                color = metaColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .basicMarquee(
+                                        iterations = 3,
+                                        initialDelayMillis = 1200,
+                                        repeatDelayMillis = 1500
+                                    )
+                                    .testTag("station-detail-address")
                             )
                         }
                     }
@@ -141,9 +174,28 @@ fun StationDetailScreen(
                     contentPadding = PaddingValues(Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
+                    if (onFindRouteToStop != null) {
+                        item(key = "find-route-to-stop") {
+                            Button(
+                                onClick = { onFindRouteToStop(stop) },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Spacing.minTouchTarget)
+                                    .testTag("station-detail-find-route")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Directions,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = Spacing.xs)
+                                )
+                                Text("Tìm đường")
+                            }
+                        }
+                    }
                     item(key = "section-header") {
                         Text(
-                            text = "Tuyến đi qua (${services.size})",
+                            text = "Tuyến đi qua",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -170,8 +222,7 @@ fun StationDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         RouteBadgePill(
-                                            label = "Tuyến ${route.routeNo}",
-                                            useTertiary = idx % 2 == 1
+                                            label = "Tuyến ${route.routeNo}"
                                         )
                                         FarePill(text = formatFareCompact(route.fareVnd))
                                     }
@@ -191,14 +242,16 @@ fun StationDetailScreen(
                                             text = route.name,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         service.directions.forEach { dir ->
                                             Text(
                                                 text = dir,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -208,24 +261,6 @@ fun StationDetailScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            }
-                        }
-                    }
-                    if (onFindRouteToStop != null) {
-                        item(key = "find-route-to-stop") {
-                            Button(
-                                onClick = { onFindRouteToStop(stop) },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = Spacing.minTouchTarget)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Directions,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = Spacing.xs)
-                                )
-                                Text("Tìm đường")
                             }
                         }
                     }

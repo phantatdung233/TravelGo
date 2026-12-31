@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+const val DEFAULT_PLACE_SEARCH_DEBOUNCE_MS = 500L
 
 sealed interface PlaceSearchStatus {
     data object Idle : PlaceSearchStatus
@@ -44,13 +47,15 @@ data class PlaceSearchUiState(
 @HiltViewModel
 class PlaceSearchViewModel(
     private val geocodingProvider: GeocodingProvider,
-    private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val debounceMillis: Long = DEFAULT_PLACE_SEARCH_DEBOUNCE_MS
 ) : ViewModel() {
 
     @Inject
     constructor(geocodingProvider: GeocodingProvider) : this(
         geocodingProvider = geocodingProvider,
-        ioDispatcher = Dispatchers.IO
+        ioDispatcher = Dispatchers.IO,
+        debounceMillis = DEFAULT_PLACE_SEARCH_DEBOUNCE_MS
     )
 
     private val mutableState = MutableStateFlow(PlaceSearchUiState())
@@ -59,9 +64,28 @@ class PlaceSearchViewModel(
     private var searchJob: Job? = null
     private var requestVersion: Long = 0L
 
-    fun updateQuery(value: String) {
-        // ADR-0006: tuyệt đối không gọi mạng khi người dùng đang gõ.
-        mutableState.update { it.copy(query = value) }
+    fun updateQuery(value: String, near: LatLng? = null) {
+        searchJob?.cancel()
+        val reqId = ++requestVersion
+        val trimmed = value.trim()
+        if (trimmed.length < GEOCODE_MIN_QUERY_LENGTH) {
+            mutableState.update {
+                it.copy(
+                    query = value,
+                    status = PlaceSearchStatus.Idle,
+                    showStaleResults = false
+                )
+            }
+            return
+        }
+        mutableState.update {
+            it.copy(
+                query = value,
+                status = PlaceSearchStatus.Loading,
+                showStaleResults = false
+            )
+        }
+        launchSearch(submittedQuery = trimmed, near = near, reqId = reqId, applyDebounce = true)
     }
 
     fun reset(initialQuery: String = "") {
@@ -94,8 +118,22 @@ class PlaceSearchViewModel(
                 showStaleResults = false
             )
         }
+        launchSearch(submittedQuery = submittedQuery, near = near, reqId = reqId, applyDebounce = false)
+    }
 
+    private fun launchSearch(
+        submittedQuery: String,
+        near: LatLng?,
+        reqId: Long,
+        applyDebounce: Boolean
+    ) {
         searchJob = viewModelScope.launch {
+            if (applyDebounce && debounceMillis > 0L) {
+                delay(debounceMillis)
+            }
+            ensureActive()
+            if (reqId != requestVersion) return@launch
+
             val result = try {
                 withContext(ioDispatcher) {
                     geocodingProvider.search(submittedQuery, near)
@@ -112,7 +150,9 @@ class PlaceSearchViewModel(
             mutableState.update { current ->
                 when (result) {
                     is GeocodeResult.Ok -> {
-                        val capped = result.items.take(GEOCODE_MAX_RESULTS)
+                        val capped = result.items
+                            .filterNot { it.outOfServiceArea }
+                            .take(GEOCODE_MAX_RESULTS)
                         if (capped.isEmpty()) {
                             current.copy(
                                 status = PlaceSearchStatus.Empty,

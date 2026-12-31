@@ -58,7 +58,6 @@ import com.travelgo.app.feature.journey.domain.Plan
 import com.travelgo.app.feature.journey.domain.PlanFare
 import com.travelgo.app.feature.journey.domain.PlanOverlay
 import com.travelgo.app.feature.journey.domain.PlanResult
-import com.travelgo.app.feature.journey.domain.RankingMode
 import com.travelgo.app.feature.journey.domain.RoutePlanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -203,7 +202,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = {},
                     onPickCurrentLocation = {},
                     onSwapPoints = {},
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = {},
                     onSelectPlan = {},
                     onSearch = {},
                     onCancelSearch = {},
@@ -218,16 +217,51 @@ abstract class RouteSearchScreenChecks {
     }
 
     @Test
-    fun picksPointsFromAllFourSourcesIncludingMapPinConfirm() {
+    fun topRightHeaderActionOpensHistoryInsteadOfReloading() {
+        var openedHistory = false
+        var searched = false
+
+        compose.setContent {
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = RouteSearchUiState(
+                        origin = null,
+                        destination = null,
+                        status = RouteSearchStatus.Idle
+                    ),
+                    onOriginSelected = {},
+                    onDestinationSelected = {},
+                    onPickCurrentLocation = {},
+                    onSwapPoints = {},
+                    onMaxRoutesSelected = {},
+                    onSelectPlan = {},
+                    onSearch = { searched = true },
+                    onCancelSearch = {},
+                    onOpenSettings = {},
+                    onClearLocationNotice = {},
+                    onBack = {},
+                    onOpenHistory = { openedHistory = true }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("route-search-refresh").assertDoesNotExist()
+        compose.onNodeWithTag("route-search-history").assertIsDisplayed().performClick()
+        assertTrue(openedHistory)
+        assertEquals(false, searched)
+    }
+
+    @Test
+    fun picksPointsFromCurrentLocationSavedStopsAndAddressSearchWithoutMapPin() {
         var state by mutableStateOf(
             RouteSearchUiState(
-                favorites = sampleFavorites(),
+                savedStops = sampleStations(),
                 stations = sampleStations(),
                 currentLocation = LatLng(10.7769, 106.7009)
             )
         )
         var pickedCurrentLocationSlot: PointSlot? = null
-        val draggedTarget = LatLng(10.78123, 106.69456)
+        val pickedAddress = PlacePoint("Chợ Bến Thành", 10.7725, 106.6980, PlaceSource.Address)
 
         compose.setContent {
             TravelGoTheme {
@@ -242,49 +276,45 @@ abstract class RouteSearchScreenChecks {
                         )
                     },
                     onSwapPoints = {},
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = {},
                     onSelectPlan = {},
                     onSearch = {},
                     onCancelSearch = {},
                     onOpenSettings = {},
                     onClearLocationNotice = {},
                     onBack = {},
-                    mapPinContent = { _, onChanged, modifier ->
-                        Box(modifier = modifier, contentAlignment = androidx.compose.ui.Alignment.CenterEnd) {
-                            Button(onClick = { onChanged(draggedTarget) }) {
-                                Text("Dịch bản đồ")
-                            }
+                    addressSearchContent = { _, _, onSelect, _ ->
+                        Button(
+                            onClick = { onSelect(pickedAddress) },
+                            modifier = Modifier.testTag("address-search-pick")
+                        ) {
+                            Text("Chợ Bến Thành")
                         }
                     }
                 )
             }
         }
 
+        // 1. Vị trí hiện tại & không còn tuỳ chọn Chọn trên bản đồ
         compose.onNodeWithTag("route-search-origin-field").performClick()
+        compose.onNodeWithText("Chọn trên bản đồ").assertDoesNotExist()
         compose.onNodeWithText("Vị trí hiện tại").performClick()
         assertEquals(PointSlot.ORIGIN, pickedCurrentLocationSlot)
         assertEquals(PlaceSource.CurrentLocation, state.origin?.source)
 
+        // 2. Chọn từ danh sách trạm đã lưu
         compose.onNodeWithTag("route-search-destination-field").performClick()
-        compose.onNodeWithText("Công ty").performClick()
-        assertEquals(PlaceSource.Favorite, state.destination?.source)
-
-        compose.onNodeWithTag("route-search-origin-field").performClick()
-        compose.onNodeWithText("Trạm").performClick()
-        compose.onNodeWithTag("place-picker-station-query").performTextInput("suoi")
+        compose.onNodeWithText("Trạm đã lưu").assertIsDisplayed()
         compose.onNodeWithText("Suối Tiên").performClick()
-        assertEquals(PlaceSource.Station, state.origin?.source)
-        assertEquals("Suối Tiên", state.origin?.name)
+        assertEquals(PlaceSource.Station, state.destination?.source)
+        assertEquals("Suối Tiên", state.destination?.name)
 
+        // 3. Chọn bằng tìm kiếm địa chỉ
         compose.onNodeWithTag("route-search-destination-field").performClick()
-        compose.onNodeWithText("Chọn trên bản đồ").performClick()
-        compose.onNodeWithTag("map-pin-center").assertIsDisplayed()
-        compose.onNodeWithText("Dịch bản đồ").performClick()
-        compose.onNodeWithTag("map-pin-coords").assertIsDisplayed()
-        compose.onNodeWithTag("map-pin-confirm").performClick()
-        assertEquals(PlaceSource.MapPin, state.destination?.source)
-        assertEquals(draggedTarget.latitude, state.destination!!.lat, 1e-6)
-        assertEquals(draggedTarget.longitude, state.destination!!.lng, 1e-6)
+        compose.onNodeWithText("Tìm địa chỉ").performClick()
+        compose.onNodeWithTag("address-search-pick").performClick()
+        assertEquals(PlaceSource.Address, state.destination?.source)
+        assertEquals("Chợ Bến Thành", state.destination?.name)
     }
 
     @Test
@@ -308,7 +338,7 @@ abstract class RouteSearchScreenChecks {
                     onSwapPoints = {
                         state = state.copy(origin = state.destination, destination = state.origin)
                     },
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = {},
                     onSelectPlan = {},
                     onSearch = {},
                     onCancelSearch = {
@@ -335,12 +365,21 @@ abstract class RouteSearchScreenChecks {
     }
 
     @Test
-    fun readyShowsThreeCardsAllRankingModesIncludingLeastWalkingWithoutReplanning() {
-        var plannerCalls = 0
+    fun readyShowsThreeCardsAndAllowsChangingMaxRoutesFromOneToThree() {
+        val observedMaxTransfers = mutableListOf<Int>()
         val plans = samplePlans()
-        val planner = RoutePlanner { _, _ ->
-            plannerCalls++
-            PlanResult.Ready(plans)
+        val planner = object : RoutePlanner {
+            override suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult =
+                plan(origin, destination, 1)
+
+            override suspend fun plan(
+                origin: PlacePoint,
+                destination: PlacePoint,
+                maxTransfers: Int
+            ): PlanResult {
+                observedMaxTransfers += maxTransfers
+                return PlanResult.Ready(plans.filter { it.transferCount <= maxTransfers })
+            }
         }
         val vm = createVm(planner)
         idleMain()
@@ -358,7 +397,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = vm::setDestination,
                     onPickCurrentLocation = vm::pickCurrentLocation,
                     onSwapPoints = vm::swapPoints,
-                    onRankingModeSelected = vm::setRankingMode,
+                    onMaxRoutesSelected = vm::setMaxRoutes,
                     onSelectPlan = vm::selectPlan,
                     onSearch = vm::search,
                     onCancelSearch = vm::cancelSearch,
@@ -370,7 +409,7 @@ abstract class RouteSearchScreenChecks {
         }
 
         val list = compose.onNodeWithTag("route-search-list")
-        assertEquals(1, plannerCalls)
+        assertEquals(listOf(1), observedMaxTransfers)
 
         list.performScrollToNode(hasTestTag("plan-card-0"))
         compose.onNodeWithTag("plan-card-0").assertIsSelected()
@@ -387,21 +426,22 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithText("15 phút").assertIsDisplayed()
         compose.onNodeWithText("14.000đ").assertIsDisplayed()
 
-        list.performScrollToNode(hasTestTag("route-search-ranking"))
-        compose.onNodeWithTag("ranking-fastest").performClick()
+        // Chọn tối đa 1 tuyến từ dropdown: chỉ còn các tuyến đi thẳng (maxTransfers = 0)
+        list.performScrollToNode(hasTestTag("route-search-max-routes"))
+        compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
+        compose.onNodeWithTag("max-routes-1").performClick()
         idleMain()
-        assertEquals(1, plannerCalls)
-        assertEquals(RankingMode.FASTEST, vm.state.value.rankingMode)
-        list.performScrollToNode(hasTestTag("plan-card-0"))
-        compose.onNodeWithText("15 phút").assertIsDisplayed()
+        assertEquals(1, vm.state.value.maxRoutes)
+        assertEquals(listOf(1, 0), observedMaxTransfers)
+        assertEquals(2, (vm.state.value.status as RouteSearchStatus.Ready).plans.size)
 
-        list.performScrollToNode(hasTestTag("route-search-ranking"))
-        compose.onNodeWithTag("ranking-least-walking").performClick()
+        // Chọn tối đa 3 tuyến từ dropdown: cho phép maxTransfers = 2
+        list.performScrollToNode(hasTestTag("route-search-max-routes"))
+        compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
+        compose.onNodeWithTag("max-routes-3").performClick()
         idleMain()
-        assertEquals(1, plannerCalls)
-        assertEquals(RankingMode.LEAST_WALKING, vm.state.value.rankingMode)
-        list.performScrollToNode(hasTestTag("plan-card-0"))
-        compose.onNodeWithText("Đi bộ 120 m").assertIsDisplayed()
+        assertEquals(3, vm.state.value.maxRoutes)
+        assertEquals(listOf(1, 0, 2), observedMaxTransfers)
     }
 
     @Test
@@ -420,6 +460,7 @@ abstract class RouteSearchScreenChecks {
                         origin = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station),
                         destination = PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station),
                         status = status,
+                        savedStops = sampleStations(),
                         stations = sampleStations(),
                         favorites = sampleFavorites()
                     ),
@@ -427,7 +468,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = {},
                     onPickCurrentLocation = {},
                     onSwapPoints = {},
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = {},
                     onSelectPlan = {},
                     onSearch = { retried = true },
                     onCancelSearch = {},
@@ -466,7 +507,7 @@ abstract class RouteSearchScreenChecks {
             .assertIsDisplayed()
         compose.onNodeWithText("Chọn điểm khác").performClick()
         compose.onNodeWithText("Chọn điểm đi").assertIsDisplayed()
-        compose.onNodeWithText("Nhà tôi").performClick()
+        compose.onNodeWithTag("place-picker-saved-stop-10").performClick()
 
         compose.runOnIdle { status = RouteSearchStatus.DestinationTooFar }
         list.performScrollToNode(hasTestTag("route-search-error-destination-too-far"))
@@ -474,7 +515,7 @@ abstract class RouteSearchScreenChecks {
             .assertIsDisplayed()
         compose.onNodeWithText("Chọn điểm khác").performClick()
         compose.onNodeWithText("Chọn điểm đến").assertIsDisplayed()
-        compose.onNodeWithText("Công ty").performClick()
+        compose.onNodeWithTag("place-picker-saved-stop-11").performClick()
 
         compose.runOnIdle { status = RouteSearchStatus.WalkUnavailable }
         list.performScrollToNode(hasTestTag("route-search-error-walk-unavailable"))
@@ -511,7 +552,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = vm::setDestination,
                     onPickCurrentLocation = vm::pickCurrentLocation,
                     onSwapPoints = vm::swapPoints,
-                    onRankingModeSelected = vm::setRankingMode,
+                    onMaxRoutesSelected = vm::setMaxRoutes,
                     onSelectPlan = vm::selectPlan,
                     onSearch = vm::search,
                     onCancelSearch = vm::cancelSearch,
@@ -572,7 +613,7 @@ abstract class RouteSearchScreenChecks {
                             onDestinationSelected = vm::setDestination,
                             onPickCurrentLocation = vm::pickCurrentLocation,
                             onSwapPoints = vm::swapPoints,
-                            onRankingModeSelected = vm::setRankingMode,
+                            onMaxRoutesSelected = vm::setMaxRoutes,
                             onSelectPlan = vm::selectPlan,
                             onSearch = vm::search,
                             onCancelSearch = vm::cancelSearch,
@@ -617,7 +658,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = vm::setDestination,
                     onPickCurrentLocation = vm::pickCurrentLocation,
                     onSwapPoints = vm::swapPoints,
-                    onRankingModeSelected = vm::setRankingMode,
+                    onMaxRoutesSelected = vm::setMaxRoutes,
                     onSelectPlan = vm::selectPlan,
                     onSearch = vm::search,
                     onCancelSearch = vm::cancelSearch,
@@ -652,42 +693,57 @@ abstract class RouteSearchScreenChecks {
     }
 
     @Test
-    fun systemBackInMapPinPickerReturnsToRouteSearchWithoutPoppingRoute() {
-        var screenBackCalled = false
-        var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
+    fun maxRoutesDropdownAppearsAboveSearchButtonAndAllowsSelectionBeforeSearching() {
+        var maxRoutes by mutableStateOf(2)
+        var searchedWithMaxRoutes: Int? = null
 
         compose.setContent {
-            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             TravelGoTheme {
                 RouteSearchScreen(
                     state = RouteSearchUiState(
-                        stations = sampleStations(),
-                        favorites = sampleFavorites()
+                        origin = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station),
+                        destination = PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station),
+                        maxRoutes = maxRoutes,
+                        status = RouteSearchStatus.Idle
                     ),
                     onOriginSelected = {},
                     onDestinationSelected = {},
                     onPickCurrentLocation = {},
                     onSwapPoints = {},
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = { maxRoutes = it },
                     onSelectPlan = {},
-                    onSearch = {},
+                    onSearch = { searchedWithMaxRoutes = maxRoutes },
                     onCancelSearch = {},
                     onOpenSettings = {},
                     onClearLocationNotice = {},
-                    onBack = { screenBackCalled = true },
-                    mapPinContent = { _, _, modifier -> Box(modifier = modifier) }
+                    onBack = {}
                 )
             }
         }
 
-        compose.onNodeWithTag("route-search-origin-field").performClick()
-        compose.onNodeWithText("Chọn trên bản đồ").performClick()
-        compose.onNodeWithTag("map-pin-center").assertIsDisplayed()
+        val dropdownBounds = compose.onNodeWithTag("route-search-max-routes")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val submitBounds = compose.onNodeWithTag("route-search-submit")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
 
-        compose.runOnIdle { backDispatcher!!.onBackPressed() }
+        assertTrue(
+            "Expected max-routes dropdown (bottom=${dropdownBounds.bottom}) above Tìm button (top=${submitBounds.top})",
+            dropdownBounds.bottom <= submitBounds.top + 2f
+        )
 
-        assertTrue(!screenBackCalled)
-        compose.onNodeWithTag("route-search-origin-field").assertIsDisplayed()
+        // Mở dropdown chọn 3 tuyến trước khi bấm Tìm
+        compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
+        compose.onNodeWithTag("max-routes-1").assertIsDisplayed()
+        compose.onNodeWithTag("max-routes-2").assertIsDisplayed()
+        compose.onNodeWithTag("max-routes-3").assertIsDisplayed().performClick()
+        assertEquals(3, maxRoutes)
+
+        compose.onNodeWithTag("route-search-submit").performClick()
+        assertEquals(3, searchedWithMaxRoutes)
     }
 
     @Test
@@ -707,7 +763,7 @@ abstract class RouteSearchScreenChecks {
                     onDestinationSelected = { destination = it },
                     onPickCurrentLocation = {},
                     onSwapPoints = {},
-                    onRankingModeSelected = {},
+                    onMaxRoutesSelected = {},
                     onSelectPlan = {},
                     onSearch = {},
                     onCancelSearch = {},
@@ -728,10 +784,97 @@ abstract class RouteSearchScreenChecks {
         }
 
         compose.onNodeWithTag("route-search-destination-field").performClick()
-        compose.onNodeWithText("Địa chỉ").performClick()
+        compose.onNodeWithText("Tìm địa chỉ").performClick()
         assertEquals(PointSlot.DESTINATION, openedSlot)
         compose.onNodeWithTag("address-search-result-0").performClick()
         assertEquals("Chợ Bến Thành", destination?.name)
         assertEquals(PlaceSource.Address, destination?.source)
+    }
+
+    @Test
+    fun idleStateOmitsHelperDescriptionTextBelowRankingFilter() {
+        compose.setContent {
+            TravelGoTheme {
+                RouteSearchScreen(
+                    state = RouteSearchUiState(
+                        status = RouteSearchStatus.Idle,
+                        stations = sampleStations(),
+                        favorites = sampleFavorites()
+                    ),
+                    onOriginSelected = {},
+                    onDestinationSelected = {},
+                    onPickCurrentLocation = {},
+                    onSwapPoints = {},
+                    onMaxRoutesSelected = {},
+                    onSelectPlan = {},
+                    onSearch = {},
+                    onCancelSearch = {},
+                    onOpenSettings = {},
+                    onClearLocationNotice = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("route-search-max-routes").assertIsDisplayed()
+        compose.onNodeWithTag("route-search-ranking").assertDoesNotExist()
+        compose.onNodeWithText("Chọn điểm đi và điểm đến để xem các lộ trình xe buýt phù hợp.")
+            .assertDoesNotExist()
+        compose.onNodeWithText("Chạm \"Tìm\" để tính phương án trên mạng tuyến nền.")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun replacesOldRankingFilterWithMaxRoutesSelectorAndRemovesPlanCardBorders() {
+        compose.setContent {
+            TravelGoTheme(darkTheme = false) {
+                RouteSearchScreen(
+                    state = RouteSearchUiState(
+                        origin = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station),
+                        destination = PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station),
+                        status = RouteSearchStatus.Ready(
+                            plans = samplePlans(),
+                            selectedIndex = 0
+                        ),
+                        routeNumbersById = mapOf(1 to "01", 19 to "19", 150 to "150")
+                    ),
+                    onOriginSelected = {},
+                    onDestinationSelected = {},
+                    onPickCurrentLocation = {},
+                    onSwapPoints = {},
+                    onMaxRoutesSelected = {},
+                    onSelectPlan = {},
+                    onSearch = {},
+                    onCancelSearch = {},
+                    onOpenSettings = {},
+                    onClearLocationNotice = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        // Bỏ bộ lọc xếp hạng cũ
+        compose.onNodeWithTag("route-search-ranking").assertDoesNotExist()
+        compose.onNodeWithTag("ranking-fewest-transfers").assertDoesNotExist()
+        compose.onNodeWithTag("ranking-fastest").assertDoesNotExist()
+        compose.onNodeWithTag("ranking-least-walking").assertDoesNotExist()
+
+        // Có dropdown số tuyến tối đa (1 -> 3) phía trên nút Tìm
+        compose.onNodeWithTag("route-search-max-routes").assertIsDisplayed()
+        compose.onNodeWithTag("route-search-max-routes-trigger").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("max-routes-1").assertIsDisplayed()
+        compose.onNodeWithTag("max-routes-2").assertIsDisplayed()
+        compose.onNodeWithTag("max-routes-3").assertIsDisplayed().performClick()
+
+        // Không còn viền xung quanh thẻ lộ trình gợi ý
+        val list = compose.onNodeWithTag("route-search-list")
+        for (tag in listOf("plan-card-0", "plan-card-1")) {
+            list.performScrollToNode(hasTestTag(tag))
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val borders = node.layoutInfo.getModifierInfo().filter {
+                it.modifier.javaClass.simpleName.contains("Border", ignoreCase = true)
+            }
+            assertTrue("Expected $tag to have no border modifier, got $borders", borders.isEmpty())
+        }
     }
 }

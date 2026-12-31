@@ -3,10 +3,20 @@ package com.travelgo.app.feature.map.ui
 import android.app.Application
 import android.os.Looper
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.travelgo.app.core.designsystem.map.MapFocusLayer
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
+import com.travelgo.app.core.designsystem.map.MapLineRole
+import com.travelgo.app.core.designsystem.map.MapMarker
+import com.travelgo.app.core.designsystem.map.MapMarkerRole
+import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.GeocodingProvider
+import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
+import com.travelgo.app.core.model.GeocodePlace
+import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
@@ -238,5 +248,115 @@ class MapViewModelTest {
         // Invalid radius is ignored
         store.saveRadius(777)
         assertEquals(300, store.readRadius())
+    }
+
+    @Test fun typingSearchQueryAutoSearchesAddressesAfterDebounce() {
+        val queries = mutableListOf<String>()
+        val samplePlace = GeocodePlace(
+            shortName = "Chợ Bến Thành",
+            fullAddress = "Chợ Bến Thành, Quận 1, TP.HCM",
+            secondaryAddress = "Quận 1, TP.HCM",
+            location = LatLng(10.7725, 106.6980),
+            type = "market",
+            outOfServiceArea = false
+        )
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult {
+                queries += query
+                return GeocodeResult.Ok(listOf(samplePlace))
+            }
+        }
+        val model = MapViewModel(
+            dataRepository = fakeDataRepo(),
+            stationPreferencesStore = FakeStationPreferencesStore(),
+            computeDispatcher = Dispatchers.Unconfined,
+            geocodingProvider = fakeGeocode,
+            addressDebounceMillis = 300L,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        model.updateSearchQuery("Ch")
+        shadowOf(Looper.getMainLooper()).idleFor(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(emptyList<String>(), queries)
+        assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+
+        model.updateSearchQuery("Chợ Bến")
+        assertEquals(AddressSearchState.Loading, model.state.value.addressSearchState)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        model.updateSearchQuery("Chợ Bến Thành")
+        shadowOf(Looper.getMainLooper()).idleFor(350L, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+        assertEquals(listOf("Chợ Bến Thành"), queries)
+        assertEquals(
+            AddressSearchState.Success(listOf(samplePlace)),
+            model.state.value.addressSearchState
+        )
+
+        model.updateSearchQuery("")
+        assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+    }
+
+    @Test fun showAndClearFocusOverlayUpdatesStateAndSelectingStopClearsOverlay() {
+        val model = createViewModel()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val overlay = MapFocusOverlay(
+            title = "Tuyến 01 · Chiều đi",
+            subtitle = "Bến Thành - Chợ Lớn",
+            polylines = listOf(
+                MapPolyline(
+                    points = listOf(LatLng(10.772, 106.698), LatLng(10.776, 106.703)),
+                    role = MapLineRole.Primary
+                )
+            ),
+            markers = listOf(
+                MapMarker(LatLng(10.772, 106.698), MapMarkerRole.Secondary, "Bến Thành"),
+                MapMarker(LatLng(10.776, 106.703), MapMarkerRole.Neutral, "Nhà hát Thành phố")
+            ),
+            cameraPoints = listOf(LatLng(10.772, 106.698), LatLng(10.776, 106.703))
+        )
+
+        model.showFocusOverlay(overlay)
+        assertEquals(overlay, model.state.value.focusOverlay)
+
+        // Chọn một trạm khác trên bản đồ sẽ tự thoát chế độ xem overlay tuyến/lộ trình
+        model.selectStop(1)
+        assertNull(model.state.value.focusOverlay)
+        assertEquals(1, model.state.value.selectedStopId)
+
+        model.showFocusOverlay(overlay)
+        assertEquals(overlay, model.state.value.focusOverlay)
+
+        // Chuyển giữa Chiều đi / Chiều về / Cả 2 trên focus overlay
+        val layeredOverlay = overlay.copy(
+            layers = listOf(
+                MapFocusLayer("d0", "Chiều đi", listOf(MapPolyline(listOf(LatLng(10.77, 106.69), LatLng(10.78, 106.70)), MapLineRole.Outbound))),
+                MapFocusLayer("d1", "Chiều về", listOf(MapPolyline(listOf(LatLng(10.78, 106.70), LatLng(10.77, 106.69)), MapLineRole.Return))),
+                MapFocusLayer(
+                    "both",
+                    "Cả 2",
+                    listOf(
+                        MapPolyline(listOf(LatLng(10.77, 106.69), LatLng(10.78, 106.70)), MapLineRole.Outbound),
+                        MapPolyline(listOf(LatLng(10.78, 106.70), LatLng(10.77, 106.69)), MapLineRole.Return)
+                    )
+                )
+            ),
+            activeLayerIndex = 0
+        )
+        model.showFocusOverlay(layeredOverlay)
+        model.selectFocusOverlayLayer(1)
+        assertEquals(1, model.state.value.focusOverlay?.activeLayerIndex)
+        assertEquals(listOf(MapLineRole.Return), model.state.value.focusOverlay?.activePolylines?.map { it.role })
+
+        model.selectFocusOverlayLayer(2)
+        assertEquals(2, model.state.value.focusOverlay?.activeLayerIndex)
+        assertEquals(
+            listOf(MapLineRole.Outbound, MapLineRole.Return),
+            model.state.value.focusOverlay?.activePolylines?.map { it.role }
+        )
+
+        model.clearFocusOverlay()
+        assertNull(model.state.value.focusOverlay)
     }
 }

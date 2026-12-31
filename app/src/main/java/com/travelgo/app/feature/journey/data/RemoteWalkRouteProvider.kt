@@ -136,8 +136,10 @@ class RemoteWalkRouteProvider(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SocketTimeoutException) {
+                logger("Walk route socket timeout from $baseUrl")
                 WalkResult.Error(WalkErrorKind.Timeout)
             } catch (_: InterruptedIOException) {
+                logger("Walk route interrupted timeout from $baseUrl")
                 WalkResult.Error(WalkErrorKind.Timeout)
             } catch (e: IOException) {
                 logger("Walk route network error: ${e.javaClass.simpleName}")

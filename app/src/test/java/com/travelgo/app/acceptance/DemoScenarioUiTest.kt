@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -22,9 +23,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.travelgo.app.HiltTestActivity
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
-import com.travelgo.app.core.domain.FavoritesRepository
-import com.travelgo.app.core.model.HOME_LABEL
-import com.travelgo.app.core.model.WORK_LABEL
+import com.travelgo.app.core.domain.SearchHistoryRepository
 import com.travelgo.app.feature.journey.ui.RouteSearchScreen
 import com.travelgo.app.feature.journey.ui.RouteSearchStatus
 import com.travelgo.app.feature.journey.ui.RouteSearchViewModel
@@ -66,7 +65,7 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
     val compose = createAndroidComposeRule<HiltTestActivity>()
 
     @Inject
-    lateinit var favoritesRepository: FavoritesRepository
+    lateinit var searchHistoryRepository: SearchHistoryRepository
 
     @Before
     fun injectHilt() {
@@ -74,7 +73,7 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
     }
 
     private fun navTab(label: String): SemanticsMatcher =
-        hasText(label) and hasClickAction() and
+        (hasText(label) or hasContentDescription(label)) and hasClickAction() and
             SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     @Test
@@ -84,31 +83,9 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         val acc01 = fixture.cases.single { it.id == "ACC-01" }
         val acc13 = fixture.cases.single { it.id == "ACC-13" }
 
-        // Chuẩn bị trước địa điểm Nhà / Nơi làm việc cho bước 6 (giống luồng lưu thật qua Room),
-        // rồi dọn sạch sau khi test xong để không làm bẩn DB dùng chung giữa các Robolectric test.
-        val createdIds = mutableListOf<Long>()
+        // Chuẩn bị trước lịch sử tìm đường gần đây cho bước 6 rồi dọn sạch sau khi test xong.
         runBlocking {
-            val existing = favoritesRepository.getAll()
-            if (existing.none { it.label == HOME_LABEL }) {
-                createdIds += favoritesRepository.save(
-                    name = "Nhà mẫu",
-                    defaultName = "Nhà mẫu",
-                    label = HOME_LABEL,
-                    group = null,
-                    lat = acc01.origin.lat,
-                    lng = acc01.origin.lng
-                )
-            }
-            if (existing.none { it.label == WORK_LABEL }) {
-                createdIds += favoritesRepository.save(
-                    name = "Nơi làm việc mẫu",
-                    defaultName = "Nơi làm việc mẫu",
-                    label = WORK_LABEL,
-                    group = null,
-                    lat = acc01.destination.lat,
-                    lng = acc01.destination.lng
-                )
-            }
+            searchHistoryRepository.record(acc01.origin.toPlacePoint(), acc01.destination.toPlacePoint())
         }
 
         try {
@@ -138,7 +115,7 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             assertTrue(routePassMs.all { it >= 0L })
         } finally {
             runBlocking {
-                createdIds.forEach { favoritesRepository.delete(it) }
+                searchHistoryRepository.clearAll()
             }
         }
     }
@@ -150,8 +127,8 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             }
         }
 
-        // Bước 1: Mở ứng dụng tại tab Trang chính.
-        compose.onNode(navTab("Trang chính")).assertIsDisplayed()
+        // Bước 1: Mở ứng dụng tại tab Trang chủ.
+        compose.onNode(navTab("Trang chủ")).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("home-overview-list").fetchSemanticsNodes().isNotEmpty()
         }
@@ -173,7 +150,9 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.onNodeWithTag("routes-search-clear").performClick()
 
         // Bước 3: Xem trạm trung tâm khu vực Bến Thành (Bến xe buýt Sài Gòn — Trạm 35).
-        compose.onNode(navTab("Trang chính")).performClick()
+        compose.onNode(navTab("Trang chủ")).performClick()
+        compose.onNodeWithTag("home-overview-list")
+            .performScrollToNode(hasTestTag("home-search-input"))
         compose.onNodeWithTag("home-search-input").performTextInput("Bến xe buýt Sài Gòn")
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("home-search-loading").fetchSemanticsNodes().isEmpty() &&
@@ -191,14 +170,15 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("home-search-clear").performClick()
 
-        // Bước 6: Bấm thẻ một chạm Nhà → Nơi làm rồi quay lại Trang chính.
+        // Bước 6: Bấm mục lịch sử tìm đường trong khối Gần đây rồi quay lại Trang chủ.
         compose.onNodeWithTag("home-overview-list")
-            .performScrollToNode(hasTestTag("commute-home-to-work"))
-        compose.onNodeWithTag("commute-home-to-work").performClick()
+            .performScrollToNode(hasTestTag("home-recent-searches"))
+        compose.onNodeWithTag("home-recent-header-history").assertIsDisplayed()
+        compose.onNodeWithTag("home-recent-searches").assertIsDisplayed()
+        compose.onNode(hasText("→", substring = true) and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithContentDescription("Quay lại").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithText("Nhà mẫu").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithText("Nơi làm việc mẫu").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("route-search-origin-field").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Quay lại").performClick()
     }
@@ -242,7 +222,7 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
                     onDestinationSelected = vm::setDestination,
                     onPickCurrentLocation = vm::pickCurrentLocation,
                     onSwapPoints = vm::swapPoints,
-                    onRankingModeSelected = vm::setRankingMode,
+                    onMaxRoutesSelected = vm::setMaxRoutes,
                     onSelectPlan = vm::selectPlan,
                     onSearch = vm::search,
                     onCancelSearch = vm::cancelSearch,

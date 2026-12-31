@@ -14,7 +14,6 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
-import com.travelgo.app.feature.routes.domain.RouteFilter
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,48 +104,27 @@ class RoutesViewModelTest {
         }
 
     @Test
-    fun routesViewModelFiltersByCategorySavedAndQuery() {
+    fun routesViewModelSearchesByQueryAndTogglesSavedRoutes() {
         val savedRepo = FakeFavoriteRoutesRepository(setOf(2))
         val model = RoutesViewModel(fakeDataRepo(), savedRepo, Dispatchers.Unconfined)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(3, model.state.value.totalCount)
         assertEquals(3, model.state.value.rows.size)
-        assertEquals(
-            mapOf(
-                RouteFilter.ALL to 3,
-                RouteFilter.SUBSIDIZED to 2,
-                RouteFilter.NON_SUBSIDIZED to 1,
-                RouteFilter.VINBUS to 1,
-                RouteFilter.SAVED to 1
-            ),
-            model.state.value.filterCounts
-        )
         assertTrue(model.state.value.rows.first { it.number == "D4" }.isVinBus)
+        assertTrue(model.state.value.rows.first { it.number == "D4" }.saved)
         assertFalse(model.state.value.rows.first { it.number == "01" }.isVinBus)
-
-        model.setFilter(RouteFilter.VINBUS)
-        assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
-
-        model.setFilter(RouteFilter.SUBSIDIZED)
-        assertEquals(listOf("01", "D4"), model.state.value.rows.map { it.number })
-
-        model.setFilter(RouteFilter.NON_SUBSIDIZED)
-        assertEquals(listOf("109"), model.state.value.rows.map { it.number })
-
-        model.setFilter(RouteFilter.SAVED)
-        assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
+        assertFalse(model.state.value.rows.first { it.number == "01" }.saved)
 
         model.toggleSaved(1)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("01", "D4"), model.state.value.rows.map { it.number })
-        assertEquals(2, model.state.value.filterCounts[RouteFilter.SAVED])
+        assertTrue(model.state.value.rows.first { it.number == "01" }.saved)
+        assertEquals(setOf(1, 2), model.state.value.savedRouteIds)
 
         model.setQuery("vin")
         assertEquals(listOf("D4"), model.state.value.rows.map { it.number })
 
-        model.clearFilters()
-        assertEquals(RouteFilter.ALL, model.state.value.filter)
+        model.setQuery("")
         assertEquals("", model.state.value.query)
         assertEquals(3, model.state.value.rows.size)
     }

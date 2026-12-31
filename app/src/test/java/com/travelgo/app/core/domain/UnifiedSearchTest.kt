@@ -232,4 +232,154 @@ class UnifiedSearchTest {
         assertEquals(listOf(1), results.routes.map { it.routeId })
         assertEquals(listOf(2), results.stops.map { it.stationId })
     }
+
+    @Test
+    fun ranksExactAndPrefixMatchesAboveLooseSecondaryMatches() {
+        val stopExact = Stop(1, "Chợ Lớn", "Quận 5", LatLng(10.75, 106.65), "cho lon quan 5")
+        val stopPrefixLong = Stop(2, "Chợ Lớn Cổng Phụ B", "Quận 5", LatLng(10.751, 106.651), "cho lon cong phu b")
+        val stopWordInside = Stop(3, "Bến xe Chợ Lớn", "Quận 5", LatLng(10.752, 106.652), "ben xe cho lon")
+        val stopAddressOnly = Stop(4, "Trạm Bình Tây", "Gần Chợ Lớn, Quận 6", LatLng(10.753, 106.653), "tram binh tay gan cho lon quan 6")
+
+        val routeEndpointOnly = Route(
+            id = 1,
+            routeNo = "01",
+            name = "Bến Thành - Bình Tây",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R1:0")
+        )
+        val routeNameWord = Route(
+            id = 2,
+            routeNo = "05",
+            name = "Bến xe Chợ Lớn - Biên Hòa",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R2:0")
+        )
+        val routeNameStartsWith = Route(
+            id = 3,
+            routeNo = "10",
+            name = "Chợ Lớn - Đại học Quốc gia",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R3:0")
+        )
+        val routeExactCode = Route(
+            id = 4,
+            routeNo = "10",
+            name = "Tuyến khác",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R4:0")
+        )
+        val routePrefixCode = Route(
+            id = 5,
+            routeNo = "102",
+            name = "Bến Thành - Nguyễn Văn Linh",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R5:0")
+        )
+        val routeNameContains10 = Route(
+            id = 6,
+            routeNo = "02",
+            name = "Quận 10 - Bến Thành",
+            type = "Phổ thông - Có trợ giá",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1200),
+            timeOfTrip = "30",
+            totalTrip = "20",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R6:0")
+        )
+
+        val dir1 = RouteDirection(
+            id = "R1:0",
+            routeId = 1,
+            direction = 0,
+            name = "Chiều đi",
+            visits = listOf(
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(4, 2, ShapeSegment(listOf(stopExact.location, stopAddressOnly.location), 500.0))
+            )
+        )
+        val data = BaselineData(
+            manifest = DatasetManifest("1", "now", 0, emptyMap(), DatasetCounts(6, 1, 4, 2)),
+            stops = listOf(stopAddressOnly, stopWordInside, stopPrefixLong, stopExact),
+            directions = listOf(dir1),
+            routes = listOf(
+                routeEndpointOnly,
+                routeNameWord,
+                routeNameStartsWith,
+                routeExactCode,
+                routePrefixCode,
+                routeNameContains10
+            )
+        )
+
+        val index = SearchIndex.from(data)
+        val choLon = index.search("cho lon")
+        assertEquals(
+            "Expected stops ranked: exact > startsWith > word-in-name > address-only",
+            listOf(1, 2, 3, 4),
+            choLon.stops.map { it.stationId }
+        )
+        assertEquals(
+            "Expected routes ranked: name-startsWith > word-in-name > endpoints-only",
+            listOf(3, 2, 1),
+            choLon.routes.map { it.routeId }
+        )
+
+        val query10 = index.search("10")
+        assertEquals(
+            "Expected exact route code '10' before prefix '102' before name word 'Quận 10'",
+            listOf("10", "10", "102", "02"),
+            query10.routes.map { it.routeNo }
+        )
+
+        val stationIndex = StationIndex(data)
+        assertEquals(
+            "Expected StationIndex.search to rank stops by closeness too",
+            listOf(1, 2, 3, 4),
+            stationIndex.search("cho lon").orEmpty().map { it.id }
+        )
+    }
 }

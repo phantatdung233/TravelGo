@@ -16,9 +16,9 @@ colors:
   static_hex_allowed: false
   static_hex_exception: "app/src/main/java/com/travelgo/app/core/designsystem/theme/Color.kt"
   light:
-    primary: "#006D38"
+    primary: "#0CA656"
     onPrimary: "#FFFFFF"
-    primaryContainer: "#00A859"
+    primaryContainer: "#34D37B"
     onPrimaryContainer: "#003317"
     secondary: "#3A6846"
     secondaryContainer: "#BBEFC4"
@@ -36,7 +36,7 @@ colors:
   dark:
     primary: "#59DF89"
     onPrimary: "#00391A"
-    primaryContainer: "#006D38"
+    primaryContainer: "#0CA656"
     onPrimaryContainer: "#BBEFC4"
     secondary: "#A0D3A9"
     secondaryContainer: "#215030"
@@ -114,7 +114,7 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.travelgo.ap
 
 - `primary` / `onPrimary`: Phần đầu màn hình bo góc (`AppHeader` / `AppSubHeader`), nút hành động chính (Primary CTA), viên thuốc tab đang chọn trên `TravelGoBottomBar`, bộ lọc đang chọn, nét liền của chặng xe buýt và chip tuyến chính.
 - `primaryContainer` / `onPrimaryContainer`: Biểu tượng nổi trên phần đầu màn hình và chip tuyến VinBus.
-- `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, `Nhà`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Đã đồng bộ`, `Offline`) và chip `Tất cả tuyến (N)`.
+- `secondaryContainer` / `onSecondaryContainer`: Biểu tượng lối tắt phụ (`Trạm gần`, đảo điểm), nhãn `Đi thẳng`, nhãn nguồn dữ liệu (`Đã đồng bộ`, `Offline`).
 - `tertiary` / `tertiaryContainer`: Đường đi bộ thực tế (nét đứt), biểu tượng điểm đến / chặng đi bộ, chip tuyến xen kẽ, lối tắt `Tuyến xe`, `Nơi làm`, `Lịch sử tìm đường` và biểu tượng tuyến đã lưu.
 - `surface` / `surfaceContainerLowest` / `surfaceContainerLow` / `surfaceContainer` / `surfaceContainerHigh`: Nền màn hình gốc (`surface`), thẻ nội dung/ô tìm kiếm/bottom sheet/NavigationBar (`surfaceContainerLowest`), thẻ tuyến đi qua trên Bản đồ (`surfaceContainerLow`), thanh phân đoạn (`surfaceContainer`) và khung giữ chỗ khi đang tải (`surfaceContainerHigh`).
 - `onSurface` / `onSurfaceVariant`: Chữ chính (`onSurface`) và chữ phụ cho địa chỉ, khoảng cách, giờ hoạt động, ghi công (`onSurfaceVariant`).
@@ -129,14 +129,14 @@ Bảng màu thương hiệu được khai báo duy nhất tại `com.travelgo.ap
 - `titleMedium` (`16sp / 24sp`, SemiBold): Tên tuyến, tên trạm, thời gian ước tính trên thẻ phương án, tiêu đề mục.
 - `bodyLarge` (`16sp / 24sp`, Regular): Dòng mô tả chính, nội dung ô nhập, tên điểm đi/đến.
 - `bodyMedium` (`14sp / 20sp`, Regular): Giờ hoạt động, khoảng cách, giãn cách, thông tin phụ.
-- `labelSmall` (`12sp / 16sp`, Medium): Nhãn chip tuyến, giá vé trên `FarePill`, giãn cách ngắn, ghi công `© OpenStreetMap contributors`.
+- `labelSmall` (`12sp / 16sp`, Medium): Nhãn chip tuyến, giá vé trên `FarePill`, giãn cách ngắn.
 
 ## Layout
 
 - Khung tham chiếu: điện thoại dọc (Compact Portrait `360 × 800 dp`), một `Activity` duy nhất bật `enableEdgeToEdge()`.
 - Lưới khoảng cách (`Spacing.kt`): `xxs = 4.dp`, `xs = 8.dp`, `sm = 12.dp`, `md = 16.dp`, `lg = 24.dp`, `xl = 32.dp`, `minTouchTarget = 48.dp`.
 - Khung điều hướng (`MainScaffold`):
-  - `NavigationBar` cố định dưới đáy gồm 4 tab theo thứ tự `Trang chính` · `Bản đồ` · `Tuyến` · `Cài đặt` và hiển thị xuyên suốt trên mọi màn hình (kể cả các màn con như `Tìm đường`, `Địa điểm yêu thích`, `Phiên bản dữ liệu`, `Chi tiết tuyến`, `Chi tiết trạm`).
+  - `NavigationBar` cố định dưới đáy gồm 5 tab theo thứ tự `Trang chủ` · `Yêu thích` · `Bản đồ` · `Tuyến` · `Cài đặt` và hiển thị xuyên suốt trên mọi màn hình (kể cả các màn con như `Tìm đường`, `Phiên bản dữ liệu`, `Chi tiết tuyến`, `Chi tiết trạm`). Mục `Bản đồ` ở chính giữa nổi bật với nút tròn biểu tượng bản đồ (không hiện nhãn chữ) đặt trong rãnh khoét lõm hình tròn. Tab `Yêu thích` chia 2 tab riêng cho `Trạm` và `Tuyến`.
 - Tối đa 1 Primary CTA: mỗi màn hình hoặc bottom sheet chỉ đặt tối đa 1 nút `Button` (filled, bo tròn `CircleShape`) cho hành động chính.
 
 ## Elevation & Depth
@@ -157,7 +157,7 @@ Khai báo tập trung trong `core/designsystem/theme/Shape.kt` và `core/designs
 ### 1. Primitives & Shared Components (`core/designsystem/`)
 - Dùng thành phần chuẩn từ `androidx.compose.material3` và `material-icons-extended`.
 - Thành phần dùng chung (`core/designsystem/components/` & `core/designsystem/map/`): `AppHeader`, `AppSubHeader`, `AppCard`, `AppSheetDragHandle`, `AppSheetTopShape`, `AppPillSearchField`, `AppDialog`, `RouteBadgePill`, `FarePill`, `AppEmptyCard`, `AppErrorBanner`, `AppSkeletonCard`, `PlacePickerSheet`, `TravelGoMap` (cùng `PlanCard` trong `feature/journey/ui/`).
-- Mọi khung bản đồ OpenStreetMap luôn giữ dòng ghi công `© OpenStreetMap contributors`.
+- Thẻ thông tin trạm trên màn `Bản đồ` nổi lơ lửng (`Shapes.extraLarge`, bo tròn cả 4 góc, cách mép và thanh điều hướng `12.dp`), không có thanh kéo trên đỉnh; nút định vị bản thân đặt góc trên bên phải dưới thanh tìm kiếm và tự thu gọn thẻ trạm khi chạm.
 
 ### 2. Bốn trạng thái bắt buộc
 Mọi màn hình hoặc bottom sheet có tải hay truy vấn dữ liệu đều xử lý đủ 4 trạng thái (`Loading`, `Empty`, `Error`, `Success`), hiển thị rõ ràng và không cắt chữ ở cả `fontScale = 1.0f` và `1.3f`.

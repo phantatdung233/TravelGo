@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.travelgo.app.core.domain.CURRENT_LOCATION_MAX_AGE_MS
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
@@ -29,7 +30,6 @@ import com.travelgo.app.feature.journey.domain.Leg
 import com.travelgo.app.feature.journey.domain.Plan
 import com.travelgo.app.feature.journey.domain.PlanFare
 import com.travelgo.app.feature.journey.domain.PlanResult
-import com.travelgo.app.feature.journey.domain.RankingMode
 import com.travelgo.app.feature.journey.domain.RoutePlanner
 import com.travelgo.app.feature.journey.domain.WalkErrorKind
 import com.travelgo.app.feature.journey.domain.WalkResult
@@ -211,7 +211,7 @@ class RouteSearchViewModelTest {
         idleMain()
 
         val ready = vm.state.value.status as RouteSearchStatus.Ready
-        assertEquals(RankingMode.FEWEST_TRANSFERS, ready.rankingMode)
+        assertEquals(2, vm.state.value.maxRoutes)
         assertEquals(0, ready.selectedIndex)
         assertEquals(3, ready.plans.size)
         assertEquals(listOf(p3, p1, p2), ready.plans)
@@ -221,35 +221,47 @@ class RouteSearchViewModelTest {
     }
 
     @Test
-    fun switchingRankingModeReordersInMemoryWithoutCallingPlannerAgain() {
-        val directSlow = samplePlan(totalSeconds = 2400, transferCount = 0, walkMeters = 100.0)
-        val transferFast = samplePlan(totalSeconds = 900, transferCount = 1, walkMeters = 150.0)
-        val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(transferFast, directSlow)) }
+    fun changingMaxRoutesPassesMaxTransfersAndReplansWhenResultsExist() {
+        val direct = samplePlan(totalSeconds = 2400, transferCount = 0, walkMeters = 100.0)
+        val twoRoute = samplePlan(totalSeconds = 1200, transferCount = 1, walkMeters = 150.0)
+        val threeRoute = samplePlan(totalSeconds = 900, transferCount = 2, walkMeters = 200.0)
+        val receivedMaxTransfers = mutableListOf<Int>()
+        val planner = object : RoutePlanner {
+            override suspend fun plan(origin: PlacePoint, destination: PlacePoint): PlanResult =
+                plan(origin, destination, 1)
+
+            override suspend fun plan(
+                origin: PlacePoint,
+                destination: PlacePoint,
+                maxTransfers: Int
+            ): PlanResult {
+                receivedMaxTransfers += maxTransfers
+                return PlanResult.Ready(
+                    listOf(direct, twoRoute, threeRoute).filter { it.transferCount <= maxTransfers }
+                )
+            }
+        }
 
         val vm = createVm(planner)
         idleMain()
         vm.setOrigin(pointA)
         vm.setDestination(pointB)
+        // Khi đang ở Idle, đổi số tuyến tối đa không tự gọi planner
+        vm.setMaxRoutes(3)
+        idleMain()
+        assertEquals(3, vm.state.value.maxRoutes)
+        assertEquals(emptyList<Int>(), receivedMaxTransfers)
+
         vm.search()
         idleMain()
+        assertEquals(listOf(2), receivedMaxTransfers)
+        assertEquals(listOf(direct, twoRoute, threeRoute), (vm.state.value.status as RouteSearchStatus.Ready).plans)
 
-        assertEquals(1, planner.calls)
-        val initialReady = vm.state.value.status as RouteSearchStatus.Ready
-        assertEquals(listOf(directSlow, transferFast), initialReady.plans)
-
-        vm.selectPlan(1)
-        vm.setRankingMode(RankingMode.FASTEST)
+        // Khi đã có kết quả, đổi sang tối đa 1 tuyến sẽ tự tìm lại với maxTransfers = 0
+        vm.setMaxRoutes(1)
         idleMain()
-
-        assertEquals(1, planner.calls)
-        val fastestReady = vm.state.value.status as RouteSearchStatus.Ready
-        assertEquals(RankingMode.FASTEST, fastestReady.rankingMode)
-        assertEquals(0, fastestReady.selectedIndex)
-        assertEquals(listOf(transferFast, directSlow), fastestReady.plans)
-
-        vm.setRankingMode(RankingMode.FEWEST_TRANSFERS)
-        assertEquals(1, planner.calls)
-        assertEquals(listOf(directSlow, transferFast), (vm.state.value.status as RouteSearchStatus.Ready).plans)
+        assertEquals(listOf(2, 0), receivedMaxTransfers)
+        assertEquals(listOf(direct), (vm.state.value.status as RouteSearchStatus.Ready).plans)
     }
 
     @Test
@@ -468,7 +480,7 @@ class RouteSearchViewModelTest {
         )
         idleMain()
         vm1.setOrigin(pointA)
-        vm1.setRankingMode(RankingMode.FASTEST)
+        vm1.setMaxRoutes(3)
 
         val planner2 = FakePlanner { _, _ -> PlanResult.NoRoute }
         val vm2 = createVm(
@@ -482,7 +494,7 @@ class RouteSearchViewModelTest {
 
         assertEquals(pointA, vm2.state.value.origin)
         assertEquals("Công ty", vm2.state.value.destination?.name)
-        assertEquals(RankingMode.FASTEST, vm2.state.value.rankingMode)
+        assertEquals(3, vm2.state.value.maxRoutes)
         assertEquals(0, planner2.calls)
     }
 
@@ -577,9 +589,10 @@ class RouteSearchViewModelTest {
         assertFalse(vm.state.value.isPlanDetailOpen)
 
         vm.openPlanDetail(0)
-        vm.setRankingMode(RankingMode.FASTEST)
+        vm.setMaxRoutes(1)
+        idleMain()
         assertFalse(vm.state.value.isPlanDetailOpen)
-        assertEquals("Tuyến 19", vm.state.value.selectedPlanTimeline?.routeSummary)
+        assertEquals("Tuyến 01", vm.state.value.selectedPlanTimeline?.routeSummary)
 
         vm.openPlanDetail(0)
         vm.setOrigin(pointB)
@@ -653,9 +666,15 @@ class RouteSearchViewModelTest {
             override suspend fun delete(id: Long) = Unit
             override suspend fun clearAll() = Unit
         }
+        val noOpStops = object : FavoriteStopsRepository {
+            override fun observeSavedStopIds(): Flow<Set<Int>> = emptyFlow()
+            override suspend fun toggle(stationId: Int): Boolean = false
+            override suspend fun isSaved(stationId: Int): Boolean = false
+        }
         fun vmFrom(handle: SavedStateHandle) = RouteSearchViewModel(
             dataRepository = FakeDataRepository(sampleBaseline()),
             favoritesRepository = FakeFavoritesRepository(listOf(home)),
+            favoriteStopsRepository = noOpStops,
             walkRouteProvider = noOpWalkProvider,
             currentLocationProvider = FakeLocationProvider(permission = false),
             searchHistoryRepository = noOpHistory,
@@ -699,5 +718,34 @@ class RouteSearchViewModelTest {
         assertEquals("Bến xe Miền Đông", typedCoordsVm.state.value.origin?.name)
         assertEquals(10.8142, typedCoordsVm.state.value.origin!!.lat, 1e-6)
         assertEquals(106.7118, typedCoordsVm.state.value.origin!!.lng, 1e-6)
+    }
+
+    @Test
+    fun observesSavedStopsWithFullAddressForRouteSearchPicker() {
+        val savedIdsFlow = MutableStateFlow(linkedSetOf(2, 1))
+        val favoriteStopsRepo = object : FavoriteStopsRepository {
+            override fun observeSavedStopIds(): Flow<Set<Int>> = savedIdsFlow
+            override suspend fun toggle(stationId: Int): Boolean = false
+            override suspend fun isSaved(stationId: Int): Boolean = stationId in savedIdsFlow.value
+        }
+
+        val vm = RouteSearchViewModel(
+            dataRepository = FakeDataRepository(sampleBaseline()),
+            favoritesRepository = FakeFavoritesRepository(),
+            locationProvider = FakeLocationProvider(permission = false),
+            plannerFactory = { FakePlanner { _, _ -> PlanResult.NoRoute } },
+            favoriteStopsRepository = favoriteStopsRepo,
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+
+        assertEquals(listOf(2, 1), vm.state.value.savedStops.map { it.id })
+        assertEquals(listOf("Suối Tiên", "Bến Thành"), vm.state.value.savedStops.map { it.name })
+        assertEquals(listOf("Thủ Đức", "Quận 1"), vm.state.value.savedStops.map { it.address })
+
+        savedIdsFlow.value = linkedSetOf(1)
+        idleMain()
+
+        assertEquals(listOf(1), vm.state.value.savedStops.map { it.id })
     }
 }

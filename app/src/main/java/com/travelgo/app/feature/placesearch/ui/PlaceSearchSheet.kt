@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,8 +51,7 @@ import com.travelgo.app.core.model.GeocodePlace
 import com.travelgo.app.core.model.PlacePoint
 
 /**
- * Sheet tìm địa chỉ qua Nominatim (`ADR-0006`):
- * chỉ gửi truy vấn mạng khi người dùng bấm nút `"Tìm"`, không gợi ý tự động khi gõ.
+ * Sheet tìm địa chỉ tự động khi gõ (có debounce) và cho phép bấm nút `"Tìm"` để tìm ngay.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,7 +160,7 @@ fun PlaceSearchContent(
         when (val status = state.status) {
             PlaceSearchStatus.Idle -> {
                 Text(
-                    text = "Nhập địa chỉ rồi bấm Tìm (không tự động tìm khi gõ).",
+                    text = "Nhập ít nhất 3 ký tự để tự động tìm địa chỉ.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = Spacing.xs)
@@ -207,7 +205,7 @@ fun PlaceSearchContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Thử từ khoá khác hoặc chọn trực tiếp trên bản đồ.",
+                        text = "Thử từ khoá khác hoặc chọn từ trạm đã lưu.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -291,11 +289,12 @@ private fun GeocodeResultsList(
     onSelect: (PlacePoint) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val inAreaItems = items.filterNot { it.outOfServiceArea }
     LazyColumn(
         modifier = modifier.testTag("place-search-results"),
         contentPadding = PaddingValues(vertical = Spacing.xxs)
     ) {
-        itemsIndexed(items) { index, place ->
+        itemsIndexed(inAreaItems) { index, place ->
             ListItem(
                 colors = ListItemDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -318,35 +317,19 @@ private fun GeocodeResultsList(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                        if (place.secondaryAddress.isNotBlank()) {
-                            Text(
-                                text = place.secondaryAddress,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (place.outOfServiceArea) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = MaterialTheme.shapes.medium
-                            ) {
-                                Text(
-                                    text = "Ngoài phạm vi dữ liệu tuyến",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(
-                                        horizontal = Spacing.xs,
-                                        vertical = Spacing.xxs
-                                    )
-                                )
-                            }
-                        }
+                supportingContent = if (place.secondaryAddress.isNotBlank()) {
+                    {
+                        Text(
+                            text = place.secondaryAddress,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                } else {
+                    null
                 }
             )
-            if (index < items.lastIndex) {
+            if (index < inAreaItems.lastIndex) {
                 HorizontalDivider()
             }
         }

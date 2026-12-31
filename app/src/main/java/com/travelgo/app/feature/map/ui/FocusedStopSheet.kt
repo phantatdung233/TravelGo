@@ -1,6 +1,7 @@
 package com.travelgo.app.feature.map.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.outlined.DirectionsBus
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +41,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
+import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.domain.NearbyStop
 import com.travelgo.app.core.domain.StationRoute
@@ -68,10 +71,9 @@ internal fun StationBottomSheetBody(
     onRetry: () -> Unit,
     onRequestPermission: () -> Unit,
     onExpand: () -> Unit,
-    onCollapsedHeightChanged: (Int) -> Unit,
     onOpenStopDetail: (Int) -> Unit,
     onRouteClick: (Int) -> Unit,
-    onSaveStop: ((Stop) -> Unit)?,
+    onToggleSavedStop: ((Int) -> Unit)?,
     onFindRoute: ((Stop?) -> Unit)?
 ) {
     val index = state.index
@@ -102,7 +104,7 @@ internal fun StationBottomSheetBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        .padding(Spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
@@ -155,7 +157,7 @@ internal fun StationBottomSheetBody(
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = Spacing.md)
+                        .padding(Spacing.md)
                 )
             }
 
@@ -163,7 +165,7 @@ internal fun StationBottomSheetBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        .padding(Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     if (state.locationUnavailable) {
@@ -195,11 +197,9 @@ internal fun StationBottomSheetBody(
                     distanceMeters = if (location != null) focusedStop.meters else null,
                     routeCount = services.size,
                     isOffline = isOffline,
+                    isSaved = focusedStop.stop.id in state.savedStopIds,
                     onExpand = onExpand,
-                    onSaveStop = onSaveStop?.let { cb -> { cb(focusedStop.stop) } },
-                    modifier = Modifier.onSizeChanged { size ->
-                        onCollapsedHeightChanged(size.height)
-                    }
+                    onToggleSavedStop = onToggleSavedStop?.let { cb -> { cb(focusedStop.stop.id) } }
                 )
             }
 
@@ -209,10 +209,10 @@ internal fun StationBottomSheetBody(
                     distanceMeters = if (location != null) focusedStop.meters else null,
                     services = services,
                     isOffline = isOffline,
-                    maxRoutesListHeight = (maxSheetHeight - 172.dp).coerceAtLeast(160.dp),
+                    isSaved = focusedStop.stop.id in state.savedStopIds,
                     onOpenStopDetail = { onOpenStopDetail(focusedStop.stop.id) },
                     onRouteClick = onRouteClick,
-                    onSaveStop = onSaveStop?.let { cb -> { cb(focusedStop.stop) } },
+                    onToggleSavedStop = onToggleSavedStop?.let { cb -> { cb(focusedStop.stop.id) } },
                     onFindRoute = onFindRoute?.let { cb -> { cb(focusedStop.stop) } }
                 )
             }
@@ -226,10 +226,10 @@ internal fun FocusedStopSheetContent(
     distanceMeters: Double?,
     services: List<StationRoute>,
     isOffline: Boolean,
-    maxRoutesListHeight: Dp,
+    isSaved: Boolean,
     onOpenStopDetail: () -> Unit,
     onRouteClick: (Int) -> Unit,
-    onSaveStop: (() -> Unit)?,
+    onToggleSavedStop: (() -> Unit)?,
     onFindRoute: (() -> Unit)?
 ) {
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
@@ -239,13 +239,13 @@ internal fun FocusedStopSheetContent(
         routesListState.scrollToItem(0)
     }
 
-    val threeRoutesMaxHeight = minOf((148f * fontScale).dp, maxRoutesListHeight)
+    val threeRoutesMaxHeight = (148f * fontScale).dp
     val scrollbarColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm),
+            .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Row(
@@ -276,10 +276,18 @@ internal fun FocusedStopSheetContent(
             ) {
                 Text(
                     text = stop.name,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .basicMarquee(
+                            iterations = 3,
+                            initialDelayMillis = 1200,
+                            repeatDelayMillis = 1500
+                        )
+                        .testTag("map-stop-title")
                 )
                 if (distanceMeters != null) {
                     Text(
@@ -326,49 +334,39 @@ internal fun FocusedStopSheetContent(
                         )
                     }
                 }
-                if (onSaveStop != null) {
-                    Surface(
-                        onClick = onSaveStop,
-                        modifier = Modifier.size(Spacing.minTouchTarget),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                if (onToggleSavedStop != null) {
+                    IconButton(
+                        onClick = onToggleSavedStop,
+                        modifier = Modifier
+                            .size(Spacing.minTouchTarget)
+                            .testTag("map-stop-bookmark")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.BookmarkBorder,
-                                contentDescription = "Lưu ${stop.name}",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isSaved) "Bỏ lưu ${stop.name}" else "Lưu ${stop.name}",
+                            tint = if (isSaved) {
+                                FavoriteYellow
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
         }
 
         if (services.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tuyến đi qua (${services.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (services.size > 3) {
-                    Text(
-                        text = "Cuộn xem thêm",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            Text(
+                text = "Tuyến đi qua",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .testTag("map-stop-routes-frame"),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

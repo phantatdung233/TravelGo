@@ -38,12 +38,13 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppErrorBanner
+import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.MapPolyline
+import com.travelgo.app.core.designsystem.map.MapViewport
 import com.travelgo.app.core.designsystem.map.TravelGoMap
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.LatLng
@@ -60,10 +61,14 @@ fun MapScreen(
     onOpenSettings: (() -> Unit)? = null,
     stationPoints: List<LatLng> = emptyList(),
     polylines: List<MapPolyline> = emptyList(),
+    styledMarkers: List<MapMarker> = emptyList(),
+    cameraPoints: List<LatLng> = emptyList(),
     selectedStation: Int = -1,
     onMarker: (Int) -> Unit = {},
+    onCenterChanged: ((LatLng) -> Unit)? = null,
+    onViewportChanged: ((MapViewport) -> Unit)? = null,
+    onLocateClick: () -> Unit = {},
     topOverlay: (@Composable () -> Unit)? = null,
-    bottomControlsPadding: Dp = Spacing.sm,
     mapContent: (@Composable (Modifier, Int) -> Unit)? = null
 ) {
     var locationRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -86,7 +91,8 @@ fun MapScreen(
             TravelGoMap(
                 points = stationPoints,
                 polylines = polylines,
-                cameraPoints = emptyList(),
+                styledMarkers = styledMarkers,
+                cameraPoints = cameraPoints,
                 highlightedIndex = selectedStation,
                 onPointClick = { if (it in stationPoints.indices) onMarker(it) },
                 myLocation = state.myLocation,
@@ -97,7 +103,8 @@ fun MapScreen(
                 locationRequest = locationRequest,
                 retryTrigger = retryRequest,
                 onTileError = onTileError,
-                attributionBottomPadding = bottomControlsPadding
+                onCenterChanged = onCenterChanged,
+                onViewportChanged = onViewportChanged
             )
         }
         Column(
@@ -190,27 +197,31 @@ fun MapScreen(
                     )
                 }
             }
-        }
-        Surface(
-            onClick = { if (state.myLocation != null) locationRequest++ },
-            enabled = state.myLocation != null,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            contentColor = MaterialTheme.colorScheme.primary,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = Spacing.md, bottom = bottomControlsPadding)
-                .size(Spacing.minTouchTarget)
-                .alpha(if (state.myLocation == null) 0.5f else 1f)
-                .semantics { if (state.myLocation == null) disabled() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.MyLocation,
-                    contentDescription = "Về vị trí của tôi",
-                    modifier = Modifier.size(22.dp)
-                )
+            Surface(
+                onClick = {
+                    if (state.myLocation != null) {
+                        locationRequest++
+                        onLocateClick()
+                    }
+                },
+                enabled = state.myLocation != null,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.primary,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .size(Spacing.minTouchTarget)
+                    .alpha(if (state.myLocation == null) 0.5f else 1f)
+                    .semantics { if (state.myLocation == null) disabled() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.MyLocation,
+                        contentDescription = "Về vị trí của tôi",
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }

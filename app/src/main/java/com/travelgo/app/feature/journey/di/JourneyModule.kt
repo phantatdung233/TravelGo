@@ -3,6 +3,8 @@ package com.travelgo.app.feature.journey.di
 import com.travelgo.app.core.di.ApplicationScope
 import com.travelgo.app.core.database.dao.WalkRouteCacheDao
 import com.travelgo.app.feature.journey.data.CachingWalkRouteProvider
+import com.travelgo.app.feature.journey.data.FallbackWalkRouteProvider
+import com.travelgo.app.feature.journey.data.OsrmFootWalkRouteProvider
 import com.travelgo.app.feature.journey.data.RemoteWalkRouteProvider
 import com.travelgo.app.feature.journey.domain.WalkRouteProvider
 import dagger.Module
@@ -17,17 +19,26 @@ import javax.inject.Singleton
 object JourneyModule {
     @Provides
     @Singleton
+    fun provideOsrmFootWalkRouteProvider(): OsrmFootWalkRouteProvider = OsrmFootWalkRouteProvider()
+
+    @Provides
+    @Singleton
     fun provideRemoteWalkRouteProvider(): RemoteWalkRouteProvider = RemoteWalkRouteProvider()
 
     @Provides
     @Singleton
     fun provideWalkRouteProvider(
         walkRouteCacheDao: WalkRouteCacheDao,
-        remote: RemoteWalkRouteProvider,
+        primary: OsrmFootWalkRouteProvider,
+        secondary: RemoteWalkRouteProvider,
         @ApplicationScope appScope: CoroutineScope
     ): WalkRouteProvider = CachingWalkRouteProvider(
         cacheDao = walkRouteCacheDao,
-        remote = remote,
+        remote = FallbackWalkRouteProvider(
+            primary = primary,
+            secondary = secondary
+        ),
+        serviceName = OsrmFootWalkRouteProvider.SERVICE_NAME,
         cleanupScope = appScope
     )
 }

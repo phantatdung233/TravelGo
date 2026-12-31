@@ -1,5 +1,7 @@
 package com.travelgo.app.feature.journey.domain
 
+import com.travelgo.app.core.designsystem.map.MapLineRole
+import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
@@ -7,6 +9,7 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
+import com.travelgo.app.feature.journey.ui.toMapFocusOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -98,6 +101,7 @@ class PlanMappersTest {
         )
         assertEquals(
             listOf(
+                OverlayMarkerKind.INTERMEDIATE,
                 OverlayMarkerKind.ORIGIN,
                 OverlayMarkerKind.BOARD,
                 OverlayMarkerKind.ALIGHT,
@@ -105,6 +109,7 @@ class PlanMappersTest {
             ),
             overlay.markers.map { it.kind }
         )
+        assertEquals("Thị Nghè", overlay.markers.first().label)
         assertNotNull(overlay.cameraBounds)
         assertEquals(pOrigin.latitude, overlay.cameraBounds!!.south, 1e-6)
         assertEquals(pDest.latitude, overlay.cameraBounds!!.north, 1e-6)
@@ -238,5 +243,60 @@ class PlanMappersTest {
         )
         val overlay = PlanOverlayMapper.map(unknownDirPlan, originPoint, destPoint, stopsById, emptyMap())
         assertEquals(listOf(OverlayLineKind.BUS_SOLID), overlay.polylines.map { it.kind })
+    }
+
+    @Test
+    fun toMapFocusOverlayMapsIntermediateStopsWalksAndHeaderLabels() {
+        val stopMid = Stop(5, "Hàng Xanh", "Bình Thạnh", LatLng(10.801, 106.711), "hang xanh")
+        val extendedStops = stopsById + (5 to stopMid)
+        val dirWithTwoIntermediates = RouteDirection(
+            id = "1-long",
+            routeId = 1,
+            direction = 0,
+            name = "unused",
+            visits = listOf(
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(2, 2, ShapeSegment(listOf(pA, pB), 800.0)),
+                StopVisit(5, 3, ShapeSegment(listOf(pB, stopMid.location), 900.0)),
+                StopVisit(4, 4, ShapeSegment(listOf(stopMid.location, pC), 1200.0))
+            )
+        )
+        val plan = Plan(
+            legs = listOf(
+                Leg.Walk(pOrigin, pA, listOf(pOrigin, pA), 180.0, 130),
+                Leg.Ride(1, "1-long", 1, 4, 3, listOf(pA, pB, stopMid.location, pC), fareVnd = 7000, seconds = 600, waitSeconds = 180),
+                Leg.Walk(pC, pDest, listOf(pC, pDest), 120.0, 90)
+            ),
+            totalSeconds = 1000,
+            transferCount = 0,
+            walkMeters = 300.0,
+            fare = summarizeFares(listOf(7000))
+        )
+        val dirs = directionsById + ("1-long" to dirWithTwoIntermediates)
+        val overlay = PlanOverlayMapper.map(plan, originPoint, destPoint, extendedStops, dirs)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, extendedStops, dirs, routeNumbers)
+
+        val focus = overlay.toMapFocusOverlay(timeline)
+        assertEquals("Tuyến 01", focus.title)
+        assertEquals("≈ 17 phút · 7.000đ", focus.subtitle)
+        assertEquals(
+            listOf(MapLineRole.Walking, MapLineRole.Primary, MapLineRole.Walking),
+            focus.polylines.map { it.role }
+        )
+        assertEquals(
+            listOf(
+                MapMarkerRole.Intermediate,
+                MapMarkerRole.Intermediate,
+                MapMarkerRole.Secondary,
+                MapMarkerRole.Primary,
+                MapMarkerRole.Error,
+                MapMarkerRole.Neutral
+            ),
+            focus.markers.map { it.role }
+        )
+        assertEquals(
+            listOf("Thị Nghè", "Hàng Xanh"),
+            focus.markers.filter { it.role == MapMarkerRole.Intermediate }.map { it.label }
+        )
     }
 }

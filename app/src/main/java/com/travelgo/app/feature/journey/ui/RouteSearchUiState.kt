@@ -8,7 +8,7 @@ import com.travelgo.app.core.model.Stop
 import com.travelgo.app.feature.journey.domain.Plan
 import com.travelgo.app.feature.journey.domain.PlanOverlay
 import com.travelgo.app.feature.journey.domain.PlanTimeline
-import com.travelgo.app.feature.journey.domain.RankingMode
+import com.travelgo.app.feature.journey.domain.PlanningConfig
 
 enum class PointSlot {
     ORIGIN,
@@ -20,8 +20,7 @@ sealed interface RouteSearchStatus {
     data object Resolving : RouteSearchStatus
     data class Ready(
         val plans: List<Plan>,
-        val selectedIndex: Int = 0,
-        val rankingMode: RankingMode = RankingMode.FEWEST_TRANSFERS
+        val selectedIndex: Int = 0
     ) : RouteSearchStatus
 
     data object NoRoute : RouteSearchStatus
@@ -37,9 +36,10 @@ sealed interface RouteSearchStatus {
 data class RouteSearchUiState(
     val origin: PlacePoint? = null,
     val destination: PlacePoint? = null,
-    val rankingMode: RankingMode = RankingMode.FEWEST_TRANSFERS,
+    val maxRoutes: Int = PlanningConfig.DEFAULT_MAX_ROUTES,
     val status: RouteSearchStatus = RouteSearchStatus.Idle,
     val favorites: List<FavoritePlace> = emptyList(),
+    val savedStops: List<Stop> = emptyList(),
     val stations: List<Stop> = emptyList(),
     val routeNumbersById: Map<Int, String> = emptyMap(),
     val currentLocation: LatLng? = null,

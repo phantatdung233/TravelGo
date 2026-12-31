@@ -14,11 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.TripOrigin
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,14 +32,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +49,7 @@ import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSkeletonCard
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.PlacePoint
-import com.travelgo.app.feature.journey.domain.RankingMode
+import com.travelgo.app.feature.journey.domain.PlanningConfig
 
 @Composable
 internal fun EndpointSelectionCard(
@@ -145,65 +152,100 @@ internal fun EndpointRow(
 }
 
 @Composable
-internal fun RankingModeSelector(
-    rankingMode: RankingMode,
-    onRankingModeSelected: (RankingMode) -> Unit,
+internal fun MaxRoutesSelector(
+    maxRoutes: Int,
+    onMaxRoutesSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val options = listOf(
-        Triple(RankingMode.FEWEST_TRANSFERS, "Ít chuyển", "ranking-fewest-transfers"),
-        Triple(RankingMode.FASTEST, "Nhanh nhất", "ranking-fastest"),
-        Triple(RankingMode.LEAST_WALKING, "Đi bộ ít", "ranking-least-walking")
-    )
-    Surface(
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("route-search-ranking"),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .testTag("route-search-max-routes"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
-        ) {
-            options.forEach { (mode, label, tag) ->
-                val isSelected = rankingMode == mode
-                Surface(
-                    onClick = { onRankingModeSelected(mode) },
-                    shape = CircleShape,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = Spacing.minTouchTarget)
-                        .semantics(mergeDescendants = true) {
-                            this.selected = isSelected
-                        }
-                        .testTag(tag)
+        Text(
+            text = "Số tuyến tối đa",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Box {
+            Surface(
+                onClick = { expanded = !expanded },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .heightIn(min = Spacing.minTouchTarget)
+                    .testTag("route-search-max-routes-trigger")
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        start = Spacing.md,
+                        end = Spacing.sm,
+                        top = Spacing.xs,
+                        bottom = Spacing.xs
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = Spacing.xs)
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(
+                        text = "$maxRoutes tuyến",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = if (expanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = "Chọn số tuyến tối đa",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            ) {
+                (PlanningConfig.MIN_MAX_ROUTES..PlanningConfig.MAX_MAX_ROUTES).forEach { count ->
+                    val isSelected = maxRoutes == count
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "$count tuyến",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            expanded = false
+                            onMaxRoutesSelected(count)
+                        },
+                        modifier = Modifier.testTag("max-routes-$count")
+                    )
                 }
             }
         }

@@ -14,8 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.Button
@@ -37,16 +37,12 @@ import androidx.compose.ui.platform.testTag
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.components.PlacePickerSheet
-import com.travelgo.app.core.designsystem.map.MapMode
-import com.travelgo.app.core.designsystem.map.MapPinPickerScreen
-import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.theme.Spacing
-import com.travelgo.app.core.model.HCMC_CENTER
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.feature.journey.domain.PlanOverlay
-import com.travelgo.app.feature.journey.domain.RankingMode
 
 @Composable
 fun RouteSearchScreen(
@@ -55,7 +51,7 @@ fun RouteSearchScreen(
     onDestinationSelected: (PlacePoint) -> Unit,
     onPickCurrentLocation: (PointSlot) -> Unit,
     onSwapPoints: () -> Unit,
-    onRankingModeSelected: (RankingMode) -> Unit,
+    onMaxRoutesSelected: (Int) -> Unit = {},
     onSelectPlan: (Int) -> Unit,
     onSearch: () -> Unit,
     onCancelSearch: () -> Unit,
@@ -63,8 +59,10 @@ fun RouteSearchScreen(
     onClearLocationNotice: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHistory: () -> Unit = {},
     onOpenPlanDetail: (Int) -> Unit = onSelectPlan,
     onClosePlanDetail: () -> Unit = {},
+    onOpenPlanOnMap: ((MapFocusOverlay) -> Unit)? = null,
     onRequestLocationPermission: (() -> Unit)? = null,
     onOpenAddressSearch: ((PointSlot) -> Unit)? = null,
     addressSearchContent: (@Composable (
@@ -73,57 +71,12 @@ fun RouteSearchScreen(
         onSelect: (PlacePoint) -> Unit,
         onDismiss: () -> Unit
     ) -> Unit)? = null,
-    planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null,
-    mapPinContent: @Composable (
-        center: LatLng,
-        onCenterChanged: (LatLng) -> Unit,
-        modifier: Modifier
-    ) -> Unit = { center, onChanged, mapModifier ->
-        TravelGoMap(
-            myLocation = state.currentLocation,
-            mode = MapMode.Full,
-            initialCenter = center,
-            initialZoom = 15.0,
-            onCenterChanged = onChanged,
-            modifier = mapModifier
-        )
-    }
+    planMapContent: (@Composable (PlanOverlay, Modifier) -> Unit)? = null
 ) {
     var activePickerSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
     var addressSearchSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
-    var mapPinSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-
-    val currentMapPinSlot = mapPinSlot
-    if (currentMapPinSlot != null) {
-        val currentPoint = when (currentMapPinSlot) {
-            PointSlot.ORIGIN -> state.origin
-            PointSlot.DESTINATION -> state.destination
-        }
-        val initialCenter = currentPoint?.let { LatLng(it.lat, it.lng) }
-            ?: state.currentLocation
-            ?: HCMC_CENTER
-        MapPinPickerScreen(
-            title = if (currentMapPinSlot == PointSlot.ORIGIN) {
-                "Chọn điểm đi"
-            } else {
-                "Chọn điểm đến"
-            },
-            initialCenter = initialCenter,
-            myLocation = state.currentLocation,
-            onConfirm = { picked ->
-                when (currentMapPinSlot) {
-                    PointSlot.ORIGIN -> onOriginSelected(picked)
-                    PointSlot.DESTINATION -> onDestinationSelected(picked)
-                }
-                mapPinSlot = null
-            },
-            onBack = { mapPinSlot = null },
-            mapContent = mapPinContent
-        )
-        return
-    }
 
     if (state.isPlanDetailOpen && state.selectedPlanTimeline != null) {
         BackHandler(onBack = onClosePlanDetail)
@@ -132,6 +85,7 @@ fun RouteSearchScreen(
             overlay = state.selectedPlanOverlay,
             myLocation = state.currentLocation,
             onBack = onClosePlanDetail,
+            onOpenOnMap = onOpenPlanOnMap,
             planMapContent = planMapContent
         )
         return
@@ -148,18 +102,15 @@ fun RouteSearchScreen(
             actions = {
                 IconButton(
                     onClick = {
-                        if (state.canSearch) {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                            onSearch()
-                        }
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onOpenHistory()
                     },
-                    enabled = state.canSearch,
-                    modifier = Modifier.testTag("route-search-refresh")
+                    modifier = Modifier.testTag("route-search-history")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Tìm lại",
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = "Lịch sử tìm đường",
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -189,6 +140,13 @@ fun RouteSearchScreen(
             contentPadding = PaddingValues(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            item(key = "max-routes") {
+                MaxRoutesSelector(
+                    maxRoutes = state.maxRoutes,
+                    onMaxRoutesSelected = onMaxRoutesSelected
+                )
+            }
+
             item(key = "actions") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -246,28 +204,8 @@ fun RouteSearchScreen(
                 }
             }
 
-            item(key = "ranking") {
-                RankingModeSelector(
-                    rankingMode = state.rankingMode,
-                    onRankingModeSelected = onRankingModeSelected
-                )
-            }
-
             when (val status = state.status) {
-                RouteSearchStatus.Idle -> {
-                    item(key = "idle-hint") {
-                        Text(
-                            text = if (state.origin == null || state.destination == null) {
-                                "Chọn điểm đi và điểm đến để xem các lộ trình xe buýt phù hợp."
-                            } else {
-                                "Chạm \"Tìm\" để tính phương án trên mạng tuyến nền."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = Spacing.xs)
-                        )
-                    }
-                }
+                RouteSearchStatus.Idle -> Unit
 
                 RouteSearchStatus.Resolving -> {
                     item(key = "loading") {
@@ -283,7 +221,7 @@ fun RouteSearchScreen(
                         RouteStatusCard(
                             icon = Icons.Outlined.LocationOff,
                             title = "Chưa có quyền vị trí",
-                            message = "Chọn điểm đi bằng cách chạm bản đồ, chọn trạm hoặc địa điểm yêu thích.",
+                            message = "Chọn điểm đi từ trạm đã lưu hoặc tìm địa chỉ.",
                             primaryActionLabel = "Mở cài đặt",
                             onPrimaryAction = onOpenSettings,
                             secondaryActionLabel = if (showRetryPermission) "Cấp quyền" else null,
@@ -393,8 +331,7 @@ fun RouteSearchScreen(
     if (pickerSlot != null) {
         PlacePickerSheet(
             title = if (pickerSlot == PointSlot.ORIGIN) "Chọn điểm đi" else "Chọn điểm đến",
-            favorites = state.favorites,
-            stations = state.stations,
+            savedStops = state.savedStops,
             currentLocation = state.currentLocation,
             onPick = { picked ->
                 when (pickerSlot) {
@@ -404,10 +341,6 @@ fun RouteSearchScreen(
                 activePickerSlot = null
             },
             onDismiss = { activePickerSlot = null },
-            onPickOnMap = {
-                activePickerSlot = null
-                mapPinSlot = pickerSlot
-            },
             onPickCurrentLocation = {
                 activePickerSlot = null
                 onPickCurrentLocation(pickerSlot)

@@ -18,6 +18,7 @@ data class OverlayPolyline(
 )
 
 enum class OverlayMarkerKind {
+    INTERMEDIATE,
     ORIGIN,
     BOARD,
     TRANSFER,
@@ -40,45 +41,56 @@ data class PlanOverlay(
     val isEmpty: Boolean get() = polylines.isEmpty() && markers.isEmpty()
 }
 
+private fun resolveRideVisitRange(
+    leg: Leg.Ride,
+    directionsById: Map<String, RouteDirection>
+): Pair<RouteDirection, IntRange>? {
+    val direction = directionsById[leg.directionId] ?: return null
+    val visits = direction.visits
+    val exactBoardIdx = visits.indices.firstOrNull { idx ->
+        visits[idx].stopId == leg.boardStationId &&
+            idx + leg.stopCount < visits.size &&
+            visits[idx + leg.stopCount].stopId == leg.alightStationId
+    }
+    val boardIdx = exactBoardIdx ?: visits.indexOfFirst { it.stopId == leg.boardStationId }
+    val alightIdx = if (exactBoardIdx != null) {
+        exactBoardIdx + leg.stopCount
+    } else if (boardIdx >= 0) {
+        (boardIdx + 1 until visits.size).firstOrNull { visits[it].stopId == leg.alightStationId } ?: -1
+    } else {
+        -1
+    }
+    return if (boardIdx >= 0 && alightIdx > boardIdx) {
+        direction to (boardIdx..alightIdx)
+    } else {
+        null
+    }
+}
+
 internal fun resolveRideSegments(
     leg: Leg.Ride,
     stopsById: Map<Int, Stop>,
     directionsById: Map<String, RouteDirection>
 ): List<OverlayPolyline> {
-    val direction = directionsById[leg.directionId]
-    if (direction != null) {
+    val resolved = resolveRideVisitRange(leg, directionsById)
+    if (resolved != null) {
+        val (direction, range) = resolved
         val visits = direction.visits
-        val exactBoardIdx = visits.indices.firstOrNull { idx ->
-            visits[idx].stopId == leg.boardStationId &&
-                idx + leg.stopCount < visits.size &&
-                visits[idx + leg.stopCount].stopId == leg.alightStationId
-        }
-        val boardIdx = exactBoardIdx ?: visits.indexOfFirst { it.stopId == leg.boardStationId }
-        val alightIdx = if (exactBoardIdx != null) {
-            exactBoardIdx + leg.stopCount
-        } else if (boardIdx >= 0) {
-            (boardIdx + 1 until visits.size).firstOrNull { visits[it].stopId == leg.alightStationId } ?: -1
-        } else {
-            -1
-        }
-
-        if (boardIdx >= 0 && alightIdx > boardIdx) {
-            val solid = mutableListOf<LatLng>()
-            for (i in (boardIdx + 1)..alightIdx) {
-                val path = visits[i].segment.path
-                val segPoints = if (path.size >= 2) path else listOfNotNull(
-                    stopsById[visits[i - 1].stopId]?.location,
-                    stopsById[visits[i].stopId]?.location
-                )
-                for (pt in segPoints) {
-                    if (solid.isEmpty() || solid.last() != pt) {
-                        solid += pt
-                    }
+        val solid = mutableListOf<LatLng>()
+        for (i in (range.first + 1)..range.last) {
+            val path = visits[i].segment.path
+            val segPoints = if (path.size >= 2) path else listOfNotNull(
+                stopsById[visits[i - 1].stopId]?.location,
+                stopsById[visits[i].stopId]?.location
+            )
+            for (pt in segPoints) {
+                if (solid.isEmpty() || solid.last() != pt) {
+                    solid += pt
                 }
             }
-            if (solid.size >= 2) {
-                return listOf(OverlayPolyline(solid, OverlayLineKind.BUS_SOLID))
-            }
+        }
+        if (solid.size >= 2) {
+            return listOf(OverlayPolyline(solid, OverlayLineKind.BUS_SOLID))
         }
     }
 
@@ -141,9 +153,28 @@ object PlanOverlayMapper {
         }
 
         val markers = mutableListOf<OverlayMarker>()
+        val rides = plan.legs.filterIsInstance<Leg.Ride>()
+        val majorStopIds = buildSet {
+            rides.forEach { ride ->
+                add(ride.boardStationId)
+                add(ride.alightStationId)
+            }
+        }
+        val emittedIntermediateIds = mutableSetOf<Int>()
+        for (ride in rides) {
+            val resolved = resolveRideVisitRange(ride, directionsById) ?: continue
+            val (direction, range) = resolved
+            for (i in (range.first + 1) until range.last) {
+                val stopId = direction.visits[i].stopId
+                if (stopId in majorStopIds || !emittedIntermediateIds.add(stopId)) continue
+                stopsById[stopId]?.let { stop ->
+                    markers += OverlayMarker(stop.location, OverlayMarkerKind.INTERMEDIATE, stop.name)
+                }
+            }
+        }
+
         markers += OverlayMarker(LatLng(origin.lat, origin.lng), OverlayMarkerKind.ORIGIN, origin.name)
 
-        val rides = plan.legs.filterIsInstance<Leg.Ride>()
         if (rides.isNotEmpty()) {
             val firstRide = rides.first()
             stopsById[firstRide.boardStationId]?.let { stop ->

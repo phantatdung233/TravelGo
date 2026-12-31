@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -26,9 +27,9 @@ import androidx.navigation.compose.rememberNavController
 import com.travelgo.app.core.model.ThemeMode
 
 /**
- * Khung chính 4 tab theo `DESIGN.md`.
- * Giữ lại 4 tab chính đã khởi tạo lười (lazy-retained) trong cùng một điểm đến `main-tabs`
- * để việc chuyển đổi giữa Trang chính · Bản đồ · Tuyến · Cài đặt không huỷ/dựng lại `MapView`
+ * Khung chính 5 tab theo `DESIGN.md`.
+ * Giữ lại 5 tab chính đã khởi tạo lười (lazy-retained) trong cùng một điểm đến `main-tabs`
+ * để việc chuyển đổi giữa Trang chủ · Yêu thích · Bản đồ · Tuyến · Cài đặt không huỷ/dựng lại `MapView`
  * hay danh sách, loại bỏ giật khung hình trên UI thread.
  */
 @Composable
@@ -47,8 +48,6 @@ fun MainScaffold(
 
     val isOnMainTabs = currentRoute == null || currentRoute == NavRoutes.MAIN_TABS
     val selectedTab = when (currentRoute) {
-        NavRoutes.ROUTE_DETAIL_PATTERN -> TopLevelDestination.ROUTES
-        NavRoutes.STATION_DETAIL_PATTERN -> TopLevelDestination.MAP
         NavRoutes.DATA_VERSION, NavRoutes.SEARCH_HISTORY, NavRoutes.FARE_GUIDE -> TopLevelDestination.SETTINGS
         else -> activeTab
     }
@@ -71,6 +70,17 @@ fun MainScaffold(
         controller.isAppearanceLightNavigationBars = lightNavBars
     }
 
+    fun returnToMainTabs() {
+        if (navController.currentDestination?.route != NavRoutes.MAIN_TABS) {
+            val popped = navController.popBackStack(NavRoutes.MAIN_TABS, inclusive = false)
+            if (!popped && navController.currentDestination?.route != NavRoutes.MAIN_TABS) {
+                navController.navigate(NavRoutes.MAIN_TABS) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
@@ -82,13 +92,13 @@ fun MainScaffold(
                 onSelectDestination = { destination ->
                     activeTab = destination
                     tabSwitchSignal++
-                    if (!isOnMainTabs) {
-                        navController.popBackStack(NavRoutes.MAIN_TABS, inclusive = false)
-                    }
+                    returnToMainTabs()
                 }
             )
         }
     ) { innerPadding ->
+        val contentBottomPadding =
+            (innerPadding.calculateBottomPadding() - TravelGoBottomBarOverhang).coerceAtLeast(0.dp)
         TravelGoNavHost(
             navController = navController,
             currentRoute = currentRoute,
@@ -96,14 +106,15 @@ fun MainScaffold(
             tabSwitchSignal = tabSwitchSignal,
             onSelectTab = { destination ->
                 activeTab = destination
-                if (navController.currentDestination?.route != NavRoutes.MAIN_TABS) {
-                    navController.popBackStack(NavRoutes.MAIN_TABS, inclusive = false)
-                }
+                returnToMainTabs()
             },
             snackbarHostState = snackbarHostState,
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(
+                top = innerPadding.calculateTopPadding(),
+                bottom = contentBottomPadding
+            )
         )
     }
 }

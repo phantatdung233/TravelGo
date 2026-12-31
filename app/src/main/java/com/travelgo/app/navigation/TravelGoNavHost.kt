@@ -12,10 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,6 +23,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.travelgo.app.core.designsystem.map.LocalTabActive
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.model.ThemeMode
 import com.travelgo.app.feature.dataupdate.ui.DataVersionScreen
 import com.travelgo.app.feature.dataupdate.ui.DataVersionViewModel
@@ -66,31 +64,127 @@ fun TravelGoNavHost(
 
     val homeModel: HomeViewModel = hiltViewModel(sharedOwner)
     val mapModel: MapViewModel = hiltViewModel(sharedOwner)
-    val mapState by mapModel.state.collectAsState()
     val routesModel: RoutesViewModel = hiltViewModel(sharedOwner)
     val dataVersionModel: DataVersionViewModel = hiltViewModel(sharedOwner)
-    val dataVersionState by dataVersionModel.state.collectAsState()
-    val serverEndpointState by dataVersionModel.serverEndpointState.collectAsState()
     val favoritesModel: FavoritesViewModel = hiltViewModel(sharedOwner)
-    val favoritesState by favoritesModel.state.collectAsState()
     val placeSearchModel: PlaceSearchViewModel = hiltViewModel(sharedOwner)
-    val placeSearchState by placeSearchModel.state.collectAsState()
 
     val mountedTabs = remember { mutableStateListOf(activeTab) }
     if (activeTab !in mountedTabs) {
         mountedTabs.add(activeTab)
     }
 
-    var showHomePlaceSearch by rememberSaveable { mutableStateOf(false) }
-    val favoriteOverlayState = rememberFavoriteSaveOverlayState(tabSwitchSignal)
-
-    LaunchedEffect(tabSwitchSignal) {
-        if (tabSwitchSignal > 0) {
-            showHomePlaceSearch = false
+    fun popSubScreen() {
+        val current = navController.currentDestination?.route
+        if (current != null &&
+            current != NavRoutes.MAIN_TABS &&
+            navController.previousBackStackEntry != null
+        ) {
+            navController.popBackStack()
         }
     }
 
+    fun openOverlayOnMainMap(overlay: MapFocusOverlay) {
+        mapModel.showFocusOverlay(overlay)
+        onSelectTab(TopLevelDestination.MAP)
+    }
+
+    val isOnMainTabs = currentRoute == null || currentRoute == NavRoutes.MAIN_TABS
+
     Box(modifier = modifier.fillMaxSize()) {
+        // Giữ tầng 5 tab chính bền vững ngoài NavHost để khi mở/thoát màn hình sâu
+        // (Chi tiết tuyến, Chi tiết trạm, Tìm đường...) không huỷ và dựng lại MapView hay 5 tab.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(if (isOnMainTabs) 1f else 0f)
+        ) {
+            mountedTabs.forEach { destination ->
+                val isActive = isOnMainTabs && destination == activeTab
+                val tabModifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(if (isActive) 1f else 0f)
+                    .graphicsLayer {
+                        alpha = if (isActive) 1f else 0f
+                        translationX = if (isActive) 0f else size.width * 2f
+                    }
+                    .then(if (isActive) Modifier else Modifier.clearAndSetSemantics {})
+                Box(modifier = tabModifier) {
+                    CompositionLocalProvider(LocalTabActive provides isActive) {
+                        when (destination) {
+                            TopLevelDestination.HOME -> HomeRoute(
+                                model = homeModel,
+                                onOpenMapTab = { onSelectTab(TopLevelDestination.MAP) },
+                                onOpenRouteSearch = { navController.navigate(NavRoutes.routeSearch()) },
+                                onOpenFavorites = { onSelectTab(TopLevelDestination.FAVORITES) },
+                                onOpenFareGuide = { navController.navigate(NavRoutes.FARE_GUIDE) },
+                                onOpenRecentSearch = { entry ->
+                                    navController.navigate(
+                                        NavRoutes.routeSearch(
+                                            origin = entry.toOriginPoint(),
+                                            destination = entry.toDestinationPoint()
+                                        )
+                                    )
+                                },
+                                onOpenRoute = { routeId ->
+                                    navController.navigate(NavRoutes.routeDetail(routeId))
+                                },
+                                onOpenStation = { stationId ->
+                                    navController.navigate(NavRoutes.stationDetail(stationId))
+                                },
+                                onUseFavoriteAsOrigin = { point ->
+                                    navController.navigate(NavRoutes.routeSearch(origin = point))
+                                },
+                                onUseFavoriteAsDestination = { point ->
+                                    navController.navigate(NavRoutes.routeSearch(destination = point))
+                                },
+                                onSelectAddress = { point ->
+                                    navController.navigate(NavRoutes.routeSearch(destination = point))
+                                }
+                            )
+
+                            TopLevelDestination.MAP -> MapRoute(
+                                model = mapModel,
+                                onStation = { navController.navigate(NavRoutes.stationDetail(it)) },
+                                onRoute = { navController.navigate(NavRoutes.routeDetail(it)) },
+                                onOpenRouteSearch = { stop ->
+                                    navController.navigate(NavRoutes.routeSearch(destStop = stop))
+                                },
+                                onSelectAddress = { point ->
+                                    navController.navigate(NavRoutes.routeSearch(destination = point))
+                                }
+                            )
+
+                            TopLevelDestination.ROUTES -> RoutesTabContent(
+                                model = routesModel,
+                                onOpenMap = { onSelectTab(TopLevelDestination.MAP) },
+                                onRoute = { routeId -> navController.navigate(NavRoutes.routeDetail(routeId)) }
+                            )
+
+                            TopLevelDestination.FAVORITES -> FavoritesTabContent(
+                                model = favoritesModel,
+                                onOpenStation = { stationId ->
+                                    navController.navigate(NavRoutes.stationDetail(stationId))
+                                },
+                                onOpenRoute = { routeId ->
+                                    navController.navigate(NavRoutes.routeDetail(routeId))
+                                }
+                            )
+
+                            TopLevelDestination.SETTINGS -> SettingsTabContent(
+                                dataVersionModel = dataVersionModel,
+                                onDataVersion = { navController.navigate(NavRoutes.DATA_VERSION) },
+                                onSearchHistory = { navController.navigate(NavRoutes.SEARCH_HISTORY) },
+                                onFareGuide = { navController.navigate(NavRoutes.FARE_GUIDE) },
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         NavHost(
             navController = navController,
             startDestination = NavRoutes.MAIN_TABS,
@@ -98,94 +192,13 @@ fun TravelGoNavHost(
             exitTransition = { ExitTransition.None },
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(if (isOnMainTabs) 0f else 2f)
         ) {
             composable(NavRoutes.MAIN_TABS) {
                 BackHandler(enabled = activeTab != TopLevelDestination.HOME) {
                     onSelectTab(TopLevelDestination.HOME)
-                }
-                Box(modifier = Modifier.fillMaxSize()) {
-                    mountedTabs.forEach { destination ->
-                        val isActive = destination == activeTab
-                        val tabModifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(if (isActive) 1f else 0f)
-                            .graphicsLayer {
-                                alpha = if (isActive) 1f else 0f
-                                translationX = if (isActive) 0f else size.width * 2f
-                            }
-                            .then(if (isActive) Modifier else Modifier.clearAndSetSemantics {})
-                        Box(modifier = tabModifier) {
-                            CompositionLocalProvider(LocalTabActive provides isActive) {
-                                when (destination) {
-                                    TopLevelDestination.HOME -> HomeRoute(
-                                        model = homeModel,
-                                        onOpenMapTab = { onSelectTab(TopLevelDestination.MAP) },
-                                        onOpenRouteSearch = { navController.navigate(NavRoutes.routeSearch()) },
-                                        onOpenFavorites = { navController.navigate(NavRoutes.FAVORITES) },
-                                        onOpenRoutesTab = { onSelectTab(TopLevelDestination.ROUTES) },
-                                        onOpenCommute = { fromId, toId ->
-                                            navController.navigate(NavRoutes.routeSearch(fromId = fromId, toId = toId))
-                                        },
-                                        onOpenRoute = { routeId ->
-                                            navController.navigate(NavRoutes.routeDetail(routeId))
-                                        },
-                                        onOpenStation = { stationId ->
-                                            navController.navigate(NavRoutes.stationDetail(stationId))
-                                        },
-                                        onUseFavoriteAsOrigin = { placeId ->
-                                            navController.navigate(NavRoutes.routeSearch(fromId = placeId))
-                                        },
-                                        onUseFavoriteAsDestination = { placeId ->
-                                            navController.navigate(NavRoutes.routeSearch(toId = placeId))
-                                        },
-                                        onFindAddress = { query ->
-                                            placeSearchModel.reset(initialQuery = query)
-                                            showHomePlaceSearch = true
-                                        }
-                                    )
-
-                                    TopLevelDestination.SETTINGS -> SettingsScreen(
-                                        onDataVersion = { navController.navigate(NavRoutes.DATA_VERSION) },
-                                        onFavorites = { navController.navigate(NavRoutes.FAVORITES) },
-                                        onSearchHistory = { navController.navigate(NavRoutes.SEARCH_HISTORY) },
-                                        onFareGuide = { navController.navigate(NavRoutes.FARE_GUIDE) },
-                                        themeMode = themeMode,
-                                        onThemeModeChange = onThemeModeChange,
-                                        dataVersionSummary = dataVersionState.toSummary()
-                                    )
-
-                                    TopLevelDestination.MAP -> MapRoute(
-                                        model = mapModel,
-                                        onStation = { navController.navigate(NavRoutes.stationDetail(it)) },
-                                        onRoute = { navController.navigate(NavRoutes.routeDetail(it)) },
-                                        onOpenRouteSearch = { stop ->
-                                            navController.navigate(NavRoutes.routeSearch(destStop = stop))
-                                        },
-                                        onFindAddress = { query ->
-                                            placeSearchModel.reset(initialQuery = query)
-                                            showHomePlaceSearch = true
-                                        },
-                                        onSaveStop = favoriteOverlayState::openSaveStop
-                                    )
-
-                                    TopLevelDestination.ROUTES -> {
-                                        val state by routesModel.state.collectAsState()
-                                        RoutesScreen(
-                                            state = state,
-                                            onQuery = routesModel::setQuery,
-                                            onRetry = routesModel::retry,
-                                            onFilter = routesModel::setFilter,
-                                            onClearFilters = routesModel::clearFilters,
-                                            onToggleSaved = routesModel::toggleSaved,
-                                            onOpenMap = { onSelectTab(TopLevelDestination.MAP) },
-                                            onRoute = { route -> navController.navigate(NavRoutes.routeDetail(route.id)) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -194,46 +207,24 @@ fun TravelGoNavHost(
                 val state by model.state.collectAsState()
                 RouteDetailScreen(
                     state = state,
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
                     onSelect = model::select,
                     onStation = { id -> navController.navigate(NavRoutes.stationDetail(id)) },
                     onRetry = { model.load() },
-                    onToggleSaved = model::toggleSaved
+                    onToggleSaved = model::toggleSaved,
+                    onOpenOnMap = ::openOverlayOnMainMap
                 )
             }
 
             composable(NavRoutes.STATION_DETAIL_PATTERN) { entry ->
                 StationDetailScreen(
                     id = entry.arguments?.getString(NavRoutes.ARG_STATION_ID)?.toIntOrNull(),
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
                     onRoute = { navController.navigate(NavRoutes.routeDetail(it)) },
                     model = mapModel,
-                    onSaveStop = favoriteOverlayState::openSaveStop,
                     onFindRouteToStop = { stop ->
                         navController.navigate(NavRoutes.routeSearch(destStop = stop))
                     }
-                )
-            }
-
-            composable(NavRoutes.FAVORITES) {
-                FavoritesScreen(
-                    state = favoritesState,
-                    onBack = { navController.popBackStack() },
-                    onRetry = favoritesModel::retry,
-                    onSaveEdit = { place, name, label, group ->
-                        favoritesModel.updateFavorite(
-                            place = place.copy(name = name, label = label, group = group),
-                            defaultName = place.name
-                        )
-                    },
-                    onMoveToGroup = favoritesModel::moveToGroup,
-                    onDelete = favoritesModel::deleteFavorite,
-                    onConfirmConflict = favoritesModel::confirmPendingConflict,
-                    onDismissConflict = favoritesModel::dismissPendingConflict,
-                    onClearActionError = favoritesModel::clearActionError,
-                    onAddPlace = favoriteOverlayState::openAddPlace,
-                    onOpenRoute = { routeId -> navController.navigate(NavRoutes.routeDetail(routeId)) },
-                    onToggleSavedRoute = favoritesModel::toggleSavedRoute
                 )
             }
 
@@ -242,12 +233,15 @@ fun TravelGoNavHost(
                 arguments = NavRoutes.routeSearchArguments
             ) {
                 RouteSearchRoute(
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
+                    onOpenHistory = { navController.navigate(NavRoutes.SEARCH_HISTORY) },
+                    onOpenPlanOnMap = ::openOverlayOnMainMap,
                     onOpenAddressSearch = { placeSearchModel.reset() },
                     addressSearchContent = { _, near, onSelect, onDismiss ->
+                        val placeSearchState by placeSearchModel.state.collectAsState()
                         PlaceSearchSheet(
                             state = placeSearchState,
-                            onQueryChange = placeSearchModel::updateQuery,
+                            onQueryChange = { placeSearchModel.updateQuery(it, near) },
                             onSearch = { placeSearchModel.submitSearch(near) },
                             onCancel = placeSearchModel::cancelSearch,
                             onSelect = onSelect,
@@ -261,10 +255,12 @@ fun TravelGoNavHost(
                 LaunchedEffect(Unit) {
                     dataVersionModel.refresh()
                 }
+                val dataVersionState by dataVersionModel.state.collectAsState()
+                val serverEndpointState by dataVersionModel.serverEndpointState.collectAsState()
                 DataVersionScreen(
                     state = dataVersionState,
                     onRetry = dataVersionModel::retry,
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
                     onCheckForUpdates = dataVersionModel::checkForUpdates,
                     onCancelUpdateCheck = dataVersionModel::cancelUpdateCheck,
                     onDismissUpdateFeedback = dataVersionModel::dismissUpdateFeedback,
@@ -279,7 +275,7 @@ fun TravelGoNavHost(
                 val state by model.state.collectAsState()
                 SearchHistoryScreen(
                     state = state,
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
                     onSelectEntry = { entry ->
                         navController.navigate(
                             NavRoutes.routeSearch(
@@ -299,37 +295,66 @@ fun TravelGoNavHost(
                 val state by model.state.collectAsState()
                 FareGuideScreen(
                     state = state,
-                    onBack = { navController.popBackStack() },
+                    onBack = ::popSubScreen,
                     onRetry = model::retry
                 )
             }
         }
-
-        FavoriteMapPinOverlay(overlayState = favoriteOverlayState)
     }
+}
 
-    FavoriteSaveOverlaySheets(
-        overlayState = favoriteOverlayState,
-        favoritesState = favoritesState,
-        favoritesModel = favoritesModel,
-        stations = mapState.index?.stops?.values?.toList().orEmpty(),
-        placeSearchState = placeSearchState,
-        placeSearchModel = placeSearchModel,
-        snackbarHostState = snackbarHostState,
-        suppressConflictDialog = currentRoute == NavRoutes.FAVORITES || showHomePlaceSearch
+@Composable
+private fun RoutesTabContent(
+    model: RoutesViewModel,
+    onOpenMap: () -> Unit,
+    onRoute: (Int) -> Unit
+) {
+    val state by model.state.collectAsState()
+    RoutesScreen(
+        state = state,
+        onQuery = model::setQuery,
+        onRetry = model::retry,
+        onToggleSaved = model::toggleSaved,
+        onOpenMap = onOpenMap,
+        onRoute = { route -> onRoute(route.id) }
     )
+}
 
-    if (showHomePlaceSearch && !favoriteOverlayState.hasActiveSheet) {
-        PlaceSearchSheet(
-            state = placeSearchState,
-            onQueryChange = placeSearchModel::updateQuery,
-            onSearch = { placeSearchModel.submitSearch() },
-            onCancel = placeSearchModel::cancelSearch,
-            onSelect = { point ->
-                showHomePlaceSearch = false
-                navController.navigate(NavRoutes.routeSearch(destination = point))
-            },
-            onDismiss = { showHomePlaceSearch = false }
-        )
-    }
+@Composable
+private fun FavoritesTabContent(
+    model: FavoritesViewModel,
+    onOpenStation: (Int) -> Unit,
+    onOpenRoute: (Int) -> Unit
+) {
+    val state by model.state.collectAsState()
+    FavoritesScreen(
+        state = state,
+        onRetry = model::retry,
+        onQueryChange = model::setQuery,
+        onOpenStation = onOpenStation,
+        onToggleSavedStop = model::toggleSavedStop,
+        onOpenRoute = onOpenRoute,
+        onToggleSavedRoute = model::toggleSavedRoute,
+        onClearActionError = model::clearActionError
+    )
+}
+
+@Composable
+private fun SettingsTabContent(
+    dataVersionModel: DataVersionViewModel,
+    onDataVersion: () -> Unit,
+    onSearchHistory: () -> Unit,
+    onFareGuide: () -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit
+) {
+    val dataVersionState by dataVersionModel.state.collectAsState()
+    SettingsScreen(
+        onDataVersion = onDataVersion,
+        onSearchHistory = onSearchHistory,
+        onFareGuide = onFareGuide,
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
+        dataVersionSummary = dataVersionState.toSummary()
+    )
 }

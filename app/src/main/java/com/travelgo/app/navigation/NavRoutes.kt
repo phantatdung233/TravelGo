@@ -10,7 +10,6 @@ import com.travelgo.app.feature.journey.ui.RouteSearchViewModel
 
 internal object NavRoutes {
     const val MAIN_TABS = "main-tabs"
-    const val FAVORITES = "favorites"
     const val DATA_VERSION = "data-version"
     const val SEARCH_HISTORY = "search-history"
     const val FARE_GUIDE = "fare-guide"

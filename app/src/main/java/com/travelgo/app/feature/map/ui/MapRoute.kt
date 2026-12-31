@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.travelgo.app.core.location.hasLocationPermission
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
+import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.resolveLocationPermission
 
@@ -42,8 +43,7 @@ fun MapRoute(
     onStation: (Int) -> Unit = {},
     onRoute: (Int) -> Unit = {},
     onOpenRouteSearch: ((Stop?) -> Unit)? = null,
-    onFindAddress: ((String) -> Unit)? = null,
-    onSaveStop: ((Stop) -> Unit)? = null
+    onSelectAddress: ((PlacePoint) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -182,7 +182,8 @@ fun MapRoute(
         onStation = onStation,
         onRoute = onRoute,
         onOpenRouteSearch = onOpenRouteSearch,
-        onFindAddress = onFindAddress,
+        onSearchQueryChange = model::updateSearchQuery,
+        onSelectAddress = onSelectAddress,
         onRequestPermission = {
             if (state.permission == LocationPermissionState.PermanentlyDenied || activity == null) {
                 context.startActivity(
@@ -205,6 +206,8 @@ fun MapRoute(
         },
         onRetryTiles = { model.updateTileError(false) },
         onTileError = model::updateTileError,
-        onSaveStop = onSaveStop
+        onToggleSavedStop = model::toggleSavedStop,
+        onClearFocusOverlay = model::clearFocusOverlay,
+        onSelectFocusOverlayLayer = model::selectFocusOverlayLayer
     )
 }

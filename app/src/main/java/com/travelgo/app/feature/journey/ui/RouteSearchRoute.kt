@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.location.hasLocationPermission
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
@@ -28,6 +29,8 @@ import com.travelgo.app.core.model.resolveLocationPermission
 fun RouteSearchRoute(
     onBack: () -> Unit,
     model: RouteSearchViewModel = hiltViewModel(),
+    onOpenHistory: () -> Unit = {},
+    onOpenPlanOnMap: ((MapFocusOverlay) -> Unit)? = null,
     onOpenAddressSearch: ((PointSlot) -> Unit)? = null,
     addressSearchContent: (@Composable (
         slot: PointSlot,
@@ -100,7 +103,7 @@ fun RouteSearchRoute(
         onDestinationSelected = model::setDestination,
         onPickCurrentLocation = { slot -> requestPermissionFor(slot) },
         onSwapPoints = model::swapPoints,
-        onRankingModeSelected = model::setRankingMode,
+        onMaxRoutesSelected = model::setMaxRoutes,
         onSelectPlan = model::selectPlan,
         onSearch = model::search,
         onCancelSearch = model::cancelSearch,
@@ -115,8 +118,10 @@ fun RouteSearchRoute(
         onRequestLocationPermission = { requestPermissionFor(null) },
         onClearLocationNotice = model::clearLocationNotice,
         onBack = onBack,
+        onOpenHistory = onOpenHistory,
         onOpenPlanDetail = model::openPlanDetail,
         onClosePlanDetail = model::closePlanDetail,
+        onOpenPlanOnMap = onOpenPlanOnMap,
         onOpenAddressSearch = onOpenAddressSearch,
         addressSearchContent = addressSearchContent
     )

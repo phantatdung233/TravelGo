@@ -39,7 +39,6 @@ abstract class SettingsScreenChecks {
     fun settingsSwitchesThemeModeDisplaysSummaryAndTriggersNavigationCallbacks() {
         var currentTheme by mutableStateOf(ThemeMode.SYSTEM)
         var openedDataVersion = false
-        var openedFavorites = false
         var openedHistory = false
         var openedGuide = false
 
@@ -47,7 +46,6 @@ abstract class SettingsScreenChecks {
             TravelGoTheme(themeMode = currentTheme) {
                 SettingsScreen(
                     onDataVersion = { openedDataVersion = true },
-                    onFavorites = { openedFavorites = true },
                     onSearchHistory = { openedHistory = true },
                     onFareGuide = { openedGuide = true },
                     themeMode = currentTheme,
@@ -67,15 +65,16 @@ abstract class SettingsScreenChecks {
         compose.onNodeWithTag("settings-data-version").performClick()
         assertTrue(openedDataVersion)
 
-        list.performScrollToNode(hasTestTag("settings-favorites"))
-        compose.onNodeWithTag("settings-favorites").performClick()
-        assertTrue(openedFavorites)
+        compose.onNodeWithTag("settings-favorites").assertDoesNotExist()
+        compose.onNodeWithText("Địa điểm yêu thích").assertDoesNotExist()
 
         list.performScrollToNode(hasTestTag("settings-search-history"))
         compose.onNodeWithTag("settings-search-history").performClick()
         assertTrue(openedHistory)
 
         list.performScrollToNode(hasTestTag("settings-fare-guide"))
+        compose.onNodeWithText("Hướng dẫn sử dụng").assertIsDisplayed()
+        compose.onNodeWithText("Giá vé & hướng dẫn đi buýt").assertDoesNotExist()
         compose.onNodeWithTag("settings-fare-guide").performClick()
         assertTrue(openedGuide)
 
@@ -89,5 +88,9 @@ abstract class SettingsScreenChecks {
         compose.onNodeWithText("Giới thiệu TravelGo").performClick()
         compose.onNodeWithTag("app-dialog").assertIsDisplayed()
         compose.onNodeWithText("Đóng").performClick()
+
+        compose.onNodeWithText("Nguồn dữ liệu").assertDoesNotExist()
+        compose.onNodeWithText("Ghi công OpenStreetMap").assertDoesNotExist()
+        compose.onNodeWithText("© OpenStreetMap contributors", substring = true).assertDoesNotExist()
     }
 }

@@ -8,11 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.travelgo.app.core.database.dao.FavoritePlaceDao
 import com.travelgo.app.core.database.dao.FavoriteRouteDao
+import com.travelgo.app.core.database.dao.FavoriteStopDao
 import com.travelgo.app.core.database.dao.GeocodeCacheDao
 import com.travelgo.app.core.database.dao.SearchHistoryDao
 import com.travelgo.app.core.database.dao.WalkRouteCacheDao
 import com.travelgo.app.core.database.entity.FavoritePlaceEntity
 import com.travelgo.app.core.database.entity.FavoriteRouteEntity
+import com.travelgo.app.core.database.entity.FavoriteStopEntity
 import com.travelgo.app.core.database.entity.GeocodeCacheEntity
 import com.travelgo.app.core.database.entity.SearchHistoryEntity
 import com.travelgo.app.core.database.entity.WalkRouteCacheEntity
@@ -23,9 +25,10 @@ import com.travelgo.app.core.database.entity.WalkRouteCacheEntity
         WalkRouteCacheEntity::class,
         GeocodeCacheEntity::class,
         FavoriteRouteEntity::class,
+        FavoriteStopEntity::class,
         SearchHistoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TravelGoDatabase : RoomDatabase() {
@@ -33,6 +36,7 @@ abstract class TravelGoDatabase : RoomDatabase() {
     abstract fun walkRouteCacheDao(): WalkRouteCacheDao
     abstract fun geocodeCacheDao(): GeocodeCacheDao
     abstract fun favoriteRouteDao(): FavoriteRouteDao
+    abstract fun favoriteStopDao(): FavoriteStopDao
     abstract fun searchHistoryDao(): SearchHistoryDao
 
     companion object {
@@ -126,6 +130,20 @@ abstract class TravelGoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_stops` (
+                        `stationId` INTEGER NOT NULL,
+                        `savedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`stationId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: TravelGoDatabase? = null
 
@@ -135,7 +153,7 @@ abstract class TravelGoDatabase : RoomDatabase() {
                 TravelGoDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         fun getInstance(context: Context): TravelGoDatabase =

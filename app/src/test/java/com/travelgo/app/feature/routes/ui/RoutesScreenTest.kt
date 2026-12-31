@@ -74,8 +74,6 @@ abstract class RoutesChecks {
                     state = state,
                     onQuery = viewModel::setQuery,
                     onRetry = viewModel::retry,
-                    onFilter = viewModel::setFilter,
-                    onClearFilters = viewModel::clearFilters,
                     onToggleSaved = viewModel::toggleSaved,
                     onRoute = { selectedRoute = it }
                 )
@@ -94,28 +92,12 @@ abstract class RoutesChecks {
 
         search.performTextReplacement("zzzzzz")
         compose.onNodeWithText("Không có tuyến phù hợp").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Xoá bộ lọc").performScrollTo().performClick()
+        compose.onNodeWithText("Xoá từ khoá").performScrollTo().performClick()
 
-        // Bộ lọc dạng dropdown: lọc chính xác Trợ giá, Không trợ giá, VinBus và nút Xoá lọc
-        compose.onNodeWithTag("routes-filter-dropdown").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("routes-filter-special").assertDoesNotExist()
-        compose.onNodeWithTag("routes-filter-subsidized").performClick()
-        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến 01"))
-        compose.onNodeWithText("Tuyến 01").assertIsDisplayed()
+        // Không còn bộ lọc trong màn Tuyến xe buýt
+        compose.onNodeWithTag("routes-filter-dropdown").assertDoesNotExist()
+        compose.onNodeWithTag("routes-filter-reset").assertDoesNotExist()
 
-        compose.onNodeWithTag("routes-filter-dropdown").performClick()
-        compose.onNodeWithTag("routes-filter-non_subsidized").performClick()
-        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến 109"))
-        compose.onNodeWithText("Tuyến 109").assertIsDisplayed()
-        compose.onNodeWithText("Tuyến 01").assertDoesNotExist()
-
-        compose.onNodeWithTag("routes-filter-dropdown").performClick()
-        compose.onNodeWithTag("routes-filter-vinbus").performClick()
-        compose.onNodeWithTag("routes-list").performScrollToNode(hasText("Tuyến D4"))
-        compose.onNodeWithText("Tuyến D4").assertIsDisplayed()
-        compose.onNodeWithText("Tuyến D2").assertDoesNotExist()
-
-        compose.onNodeWithTag("routes-filter-reset").performClick()
         search.performTextReplacement("D4")
         compose.onNodeWithText("Tuyến D4").performClick()
         assertNotNull(selectedRoute)

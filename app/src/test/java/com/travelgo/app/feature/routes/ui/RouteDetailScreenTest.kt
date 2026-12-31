@@ -18,6 +18,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.SavedStateHandle
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
+import com.travelgo.app.core.designsystem.map.MapFocusOverlay
+import com.travelgo.app.core.designsystem.map.MapLineRole
+import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
@@ -82,15 +85,18 @@ abstract class RouteDetailChecks {
             }
         }
         val list = compose.onNodeWithTag("route-detail")
-        compose.onNodeWithText("Giá vé: 5.000đ").assertIsDisplayed()
+        compose.onNodeWithTag("route-detail-title").assertIsDisplayed()
+        compose.onNodeWithText("5.000đ", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("route-detail-bookmark").performClick()
         assertTrue(toggledBookmark)
 
         list.performScrollToNode(hasTestTag("route-direction-tab-1"))
         compose.onNodeWithTag("route-direction-tab-1").performClick().assertIsSelected()
+        compose.onNodeWithText(state.directions[1].title).assertDoesNotExist()
         compose.onNodeWithTag("illustrations").assertDoesNotExist()
         list.performScrollToNode(hasTestTag("route-direction-tab-0"))
         compose.onNodeWithTag("route-direction-tab-0").performClick()
+        compose.onNodeWithText(state.directions[0].title).assertDoesNotExist()
 
         val firstStop = state.directions.first().visits.first().stop
         list.performScrollToNode(hasTestTag("route-detail-stops-list"))
@@ -103,7 +109,7 @@ abstract class RouteDetailChecks {
 
         list.performScrollToIndex(0)
         compose.runOnIdle { state = ready("D4") }
-        compose.onNodeWithText("Giá vé: 7.000đ").assertIsDisplayed()
+        compose.onNodeWithText("7.000đ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Chỉ có 1 chiều").assertDoesNotExist()
     }
 
@@ -142,6 +148,92 @@ abstract class RouteDetailChecks {
         stopsList.performScrollToNode(hasText(lastStop))
         compose.onNodeWithText(lastStop).assertExists()
     }
+
+    @Test fun longRouteTitleStaysCompactSingleLineInHeader() {
+        val data = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val stops = data.stops.associateBy { it.id }
+        val baseRoute = data.routes.single { it.routeNo == "01" }
+        val longRoute = baseRoute.copy(
+            name = "Bến Xe Buýt Sài Gòn - Khu Chế Xuất Linh Trung - Đại Học Quốc Gia TP.HCM"
+        )
+        val state = RouteDetailState.Ready(
+            route = longRoute,
+            directions = baseRoute.directionIds.map { id ->
+                data.directions.single { it.id == id }.detail(stops)
+            }
+        )
+        compose.setContent {
+            TravelGoTheme {
+                RouteDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onSelect = {},
+                    onStation = {},
+                    onRetry = {}
+                )
+            }
+        }
+        val titleNode = compose.onNodeWithTag("route-detail-title").assertIsDisplayed()
+        val fontScale = compose.density.fontScale
+        val heightDp = with(compose.density) {
+            titleNode.fetchSemanticsNode().size.height.toDp().value
+        }
+        assertTrue(
+            "Expected single-line 16sp route header title (<= ${36f * fontScale}dp), got ${heightDp}dp",
+            heightDp <= 36f * fontScale
+        )
+        compose.onNodeWithTag("route-detail-meta").assertIsDisplayed()
+    }
+
+    @Test fun openOnMapButtonEmitsFullRouteOverlayWithStartIntermediateAndEndStops() {
+        val data = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val stops = data.stops.associateBy { it.id }
+        val route = data.routes.single { it.routeNo == "01" }
+        val direction = data.directions.single { it.id == route.directionIds.first() }.detail(stops)
+        val state = RouteDetailState.Ready(
+            route = route,
+            directions = route.directionIds.map { id ->
+                data.directions.single { it.id == id }.detail(stops)
+            }
+        )
+        var openedOverlay: MapFocusOverlay? = null
+
+        compose.setContent {
+            TravelGoTheme {
+                RouteDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onSelect = {},
+                    onStation = {},
+                    onRetry = {},
+                    onOpenOnMap = { openedOverlay = it }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("route-detail-open-map").assertIsDisplayed().performClick()
+
+        val overlay = openedOverlay
+        assertTrue("Expected onOpenOnMap to receive focus overlay", overlay != null)
+        assertEquals("Tuyến 01", overlay!!.title)
+        assertEquals(listOf("Chiều đi", "Chiều về", "Cả 2"), overlay.layers.map { it.label })
+        assertEquals(0, overlay.activeLayerIndex)
+        assertEquals(direction.visits.size, overlay.activeMarkers.size)
+        assertEquals(1, overlay.activeMarkers.count { it.role == MapMarkerRole.Secondary })
+        assertEquals(1, overlay.activeMarkers.count { it.role == MapMarkerRole.Neutral })
+        assertEquals(
+            direction.visits.size - 2,
+            overlay.activeMarkers.count { it.role == MapMarkerRole.Intermediate }
+        )
+        assertTrue(overlay.layers[2].polylines.any { it.role == MapLineRole.Outbound })
+        assertTrue(overlay.layers[2].polylines.any { it.role == MapLineRole.Return })
+        assertEquals(0, overlay.layers[2].markers.count { it.role == MapMarkerRole.Neutral })
+        assertTrue(overlay.activePolylines.isNotEmpty())
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -173,7 +265,8 @@ class RouteDetailViewModelTest {
         val model = RouteDetailViewModel(
             savedStateHandle = SavedStateHandle(mapOf("routeId" to route01.id.toString())),
             repository = repo,
-            favoriteRoutesRepository = favRoutesRepo
+            favoriteRoutesRepository = favRoutesRepo,
+            computeDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
         )
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(RouteDetailState.Error, model.state.value)

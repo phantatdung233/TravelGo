@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -78,7 +79,12 @@ abstract class SearchHistoryScreenChecks {
         compose.onNodeWithTag("history-delete-7").performClick()
         assertEquals(7L, deletedId)
 
-        compose.onNodeWithTag("history-clear-all").performClick()
+        // Nút xoá hết trên thanh tiêu đề là nút icon (không hiện chữ "Xoá hết" trước khi mở hộp thoại)
+        compose.onNodeWithText("Xoá hết").assertDoesNotExist()
+        compose.onNodeWithTag("history-clear-all")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Xoá hết")
+            .performClick()
         compose.onNodeWithTag("app-dialog").assertIsDisplayed()
         compose.onNodeWithText("Xoá toàn bộ lịch sử").assertIsDisplayed()
         compose.onNodeWithTag("history-clear-all-confirm").performClick()

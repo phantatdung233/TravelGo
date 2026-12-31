@@ -72,7 +72,7 @@ abstract class PlaceSearchSheetChecks {
             }
         }
 
-        compose.onNodeWithText("Nhập địa chỉ rồi bấm Tìm (không tự động tìm khi gõ).").assertIsDisplayed()
+        compose.onNodeWithText("Nhập ít nhất 3 ký tự để tự động tìm địa chỉ.").assertIsDisplayed()
         compose.onNodeWithTag("place-search-osm-attribution").assertIsDisplayed()
         compose.onNodeWithTag("place-search-submit").assertIsNotEnabled()
 
@@ -112,7 +112,7 @@ abstract class PlaceSearchSheetChecks {
 
         compose.runOnIdle { state = state.copy(status = PlaceSearchStatus.Empty) }
         compose.onNodeWithText("Không tìm thấy địa chỉ phù hợp").assertIsDisplayed()
-        compose.onNodeWithText("Thử từ khoá khác hoặc chọn trực tiếp trên bản đồ.").assertIsDisplayed()
+        compose.onNodeWithText("Thử từ khoá khác hoặc chọn từ trạm đã lưu.").assertIsDisplayed()
 
         compose.runOnIdle {
             state = state.copy(status = PlaceSearchStatus.Error(GeocodeErrorKind.Server))
@@ -134,7 +134,7 @@ abstract class PlaceSearchSheetChecks {
     }
 
     @Test
-    fun successShowsOutOfServiceBadgeAndReturnsAddressPlacePoint() {
+    fun successHidesOutOfServicePlacesAndReturnsAddressPlacePoint() {
         var selected: PlacePoint? = null
         compose.setContent {
             TravelGoTheme {
@@ -152,8 +152,8 @@ abstract class PlaceSearchSheetChecks {
         }
 
         compose.onNodeWithText("Chợ Bến Thành").assertIsDisplayed()
-        compose.onNodeWithText("Hồ Gươm").assertIsDisplayed()
-        compose.onNodeWithText("Ngoài phạm vi dữ liệu tuyến").assertIsDisplayed()
+        compose.onNodeWithText("Hồ Gươm").assertDoesNotExist()
+        compose.onNodeWithText("Ngoài phạm vi dữ liệu tuyến").assertDoesNotExist()
         compose.onNodeWithTag("place-search-osm-attribution").assertIsDisplayed()
 
         compose.onNodeWithTag("place-search-result-0").performClick()

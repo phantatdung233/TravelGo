@@ -1,30 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
-                android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+    <!-- Bóng đổ mềm phía dưới biểu tượng TravelGo (an toàn trong vùng 66dp trung tâm) -->
+    <group
+        android:translateX="20.4"
+        android:translateY="21.0"
+        android:scaleX="1.36"
+        android:scaleY="1.36">
+        <path
+            android:fillColor="#26003318"
+            android:pathData="M11,13C11,10.8 12.8,9 15,9H25C33.3,9 39,15.2 39,23.5C39,31.8 33.3,38 25,38H15C12.8,38 11,36.2 11,34V13Z" />
+    </group>
+
+    <!-- Biểu tượng xe buýt chữ D kết hợp ghim định vị TravelGo -->
+    <group
+        android:translateX="19.6"
+        android:translateY="19.2"
+        android:scaleX="1.36"
+        android:scaleY="1.36">
+        <!-- Khung xe buýt chữ D bo tròn màu trắng -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M11,13C11,10.8 12.8,9 15,9H25C33.3,9 39,15.2 39,23.5C39,31.8 33.3,38 25,38H15C12.8,38 11,36.2 11,34V13Z"
+            android:strokeWidth="3.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Đường kính chắn gió bên trong -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M11,14.5H24.5C29.8,14.5 34,18.4 34,23.5C34,28.6 29.8,32.5 24.5,32.5H11"
+            android:strokeWidth="2.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Đèn trước và bánh xe buýt -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M16.2,35.2m-1.8,0a1.8,1.8 0,1 1,3.6 0a1.8,1.8 0,1 1,-3.6 0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M13.4,38.4H18.8V40.6C18.8,41.7 17.9,42.6 16.8,42.6H15.4C14.3,42.6 13.4,41.7 13.4,40.6V38.4Z" />
+
+        <!-- Ghim định vị màu cam vàng nổi bật -->
+        <path
+            android:fillColor="#FF8A24"
+            android:pathData="M24.2,17.0C20.8,17.0 18.0,19.7 18.0,23.1C18.0,27.3 24.2,32.6 24.2,32.6C24.2,32.6 30.4,27.3 30.4,23.1C30.4,19.7 27.6,17.0 24.2,17.0Z" />
+        <path
+            android:fillColor="#074F2D"
+            android:pathData="M24.2,23.1m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" />
+    </group>
 </vector>

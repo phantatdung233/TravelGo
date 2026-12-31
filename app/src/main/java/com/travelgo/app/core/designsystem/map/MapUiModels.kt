@@ -5,7 +5,32 @@ import com.travelgo.app.core.model.LatLng
 
 enum class MapMode { Preview, Full }
 
-enum class MapLineRole { Primary, Secondary, Walking }
+data class MapViewport(
+    val north: Double,
+    val south: Double,
+    val east: Double,
+    val west: Double,
+    val zoom: Double
+) {
+    fun padded(fraction: Double = 0.12): MapViewport {
+        val latSpan = (north - south).coerceAtLeast(0.0)
+        val lngSpan = (east - west).coerceAtLeast(0.0)
+        val dLat = latSpan * fraction
+        val dLng = lngSpan * fraction
+        return MapViewport(
+            north = (north + dLat).coerceAtMost(90.0),
+            south = (south - dLat).coerceAtLeast(-90.0),
+            east = (east + dLng).coerceAtMost(180.0),
+            west = (west - dLng).coerceAtLeast(-180.0),
+            zoom = zoom
+        )
+    }
+
+    fun contains(point: LatLng): Boolean =
+        point.latitude in south..north && point.longitude in west..east
+}
+
+enum class MapLineRole { Primary, Secondary, Walking, Outbound, Return }
 
 data class MapPolyline(
     val points: List<LatLng>,
@@ -13,7 +38,7 @@ data class MapPolyline(
     val dashed: Boolean = false
 )
 
-enum class MapMarkerRole { Primary, Secondary, Tertiary, Error, Neutral }
+enum class MapMarkerRole { Primary, Secondary, Tertiary, Error, Neutral, Intermediate }
 
 data class MapMarker(
     val point: LatLng,
@@ -21,9 +46,37 @@ data class MapMarker(
     val label: String? = null
 )
 
+data class MapFocusLayer(
+    val id: String,
+    val label: String,
+    val polylines: List<MapPolyline> = emptyList(),
+    val markers: List<MapMarker> = emptyList(),
+    val cameraPoints: List<LatLng> = emptyList(),
+    val indicatorRole: MapLineRole? = null
+)
+
+data class MapFocusOverlay(
+    val title: String,
+    val subtitle: String = "",
+    val polylines: List<MapPolyline> = emptyList(),
+    val markers: List<MapMarker> = emptyList(),
+    val cameraPoints: List<LatLng> = emptyList(),
+    val layers: List<MapFocusLayer> = emptyList(),
+    val activeLayerIndex: Int = 0
+) {
+    val activePolylines: List<MapPolyline>
+        get() = layers.getOrNull(activeLayerIndex)?.polylines ?: polylines
+
+    val activeMarkers: List<MapMarker>
+        get() = layers.getOrNull(activeLayerIndex)?.markers ?: markers
+
+    val activeCameraPoints: List<LatLng>
+        get() = layers.getOrNull(activeLayerIndex)?.cameraPoints ?: cameraPoints
+}
+
 /**
  * Cho biết màn hình chứa bản đồ có đang hiển thị ở tab hiện tại hay không.
- * Khi tab chuyển sang nền, `MapView` tạm dừng và ẩn (`View.GONE`) thay vì bị huỷ và tạo lại,
- * loại bỏ khựng UI thread mỗi lần đổi tab.
+ * Khi tab chuyển sang nền, `MapView` tạm dừng và ẩn (`View.INVISIBLE`, giữ nguyên kích thước đo)
+ * thay vì bị huỷ và tạo lại, loại bỏ khựng UI thread mỗi lần đổi tab hoặc thoát màn hình sâu.
  */
 val LocalTabActive = compositionLocalOf { true }

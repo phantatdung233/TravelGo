@@ -57,8 +57,11 @@ abstract class InitialSyncScreenChecks {
         }
 
         // Loading state
+        compose.onNodeWithTag("initial-sync-logo").assertIsDisplayed()
         compose.onNodeWithText("TravelGo").assertIsDisplayed()
+        compose.onNodeWithText("Xe buýt thông minh TP.HCM").assertIsDisplayed()
         compose.onNodeWithText("Đang tải bộ dữ liệu xe buýt...").assertIsDisplayed()
+        compose.onNodeWithTag("initial-sync-version").assertIsDisplayed()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertIsDisplayed()
 

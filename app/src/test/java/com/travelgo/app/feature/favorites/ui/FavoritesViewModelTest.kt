@@ -4,25 +4,24 @@ import android.app.Application
 import android.os.Looper
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
-import com.travelgo.app.core.domain.FavoritesRepository
+import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.HOME_LABEL
 import com.travelgo.app.core.model.Headway
+import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
-import com.travelgo.app.core.model.WORK_LABEL
-import com.travelgo.app.core.model.assignReservedLabel as applyReservedLabel
-import com.travelgo.app.core.model.normalizeFavoriteGroup
-import com.travelgo.app.core.model.normalizeFavoriteLabel
-import com.travelgo.app.core.model.resolveFavoriteName
+import com.travelgo.app.core.model.RouteDirection
+import com.travelgo.app.core.model.ShapeSegment
+import com.travelgo.app.core.model.Stop
+import com.travelgo.app.core.model.StopVisit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,190 +31,118 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-class FakeFavoritesRepository(
-    initial: List<FavoritePlace> = emptyList(),
+private class FakeFavoriteStopsRepo(
+    initial: Set<Int> = emptySet(),
     var failObserve: Boolean = false
-) : FavoritesRepository {
-    private val items = MutableStateFlow(initial)
-    private var nextId = (initial.maxOfOrNull { it.id } ?: 0L) + 1L
+) : FavoriteStopsRepository {
+    private val ids = MutableStateFlow(initial)
+    override fun observeSavedStopIds(): Flow<Set<Int>> =
+        if (failObserve) flow { error("DB failure") } else ids
 
-    override fun observeAll(): Flow<List<FavoritePlace>> =
-        if (failObserve) flow { error("DB failure") } else items
-
-    override suspend fun getAll(): List<FavoritePlace> = items.value
-
-    override suspend fun getById(id: Long): FavoritePlace? = items.value.firstOrNull { it.id == id }
-
-    override suspend fun save(
-        name: String,
-        defaultName: String,
-        label: String?,
-        group: String?,
-        lat: Double,
-        lng: Double
-    ): Long {
-        val id = nextId++
-        val normalizedLabel = normalizeFavoriteLabel(label)
-        val created = FavoritePlace(
-            id = id,
-            name = resolveFavoriteName(name, defaultName, lat, lng),
-            label = null,
-            group = normalizeFavoriteGroup(group),
-            lat = lat,
-            lng = lng,
-            createdAt = id
-        )
-        val appended = items.value + created
-        items.value = applyReservedLabel(appended, id, normalizedLabel)
-        return id
+    override suspend fun toggle(stationId: Int): Boolean {
+        val next = if (stationId in ids.value) ids.value - stationId else LinkedHashSet<Int>().apply {
+            add(stationId)
+            addAll(ids.value)
+        }
+        ids.value = next
+        return stationId in next
     }
 
-    override suspend fun update(place: FavoritePlace) {
-        val normalized = place.copy(
-            label = normalizeFavoriteLabel(place.label),
-            group = normalizeFavoriteGroup(place.group)
-        )
-        val replaced = items.value.map { if (it.id == normalized.id) normalized.copy(label = it.label) else it }
-        items.value = applyReservedLabel(replaced, normalized.id, normalized.label)
+    override suspend fun isSaved(stationId: Int): Boolean = stationId in ids.value
+}
+
+private class FakeFavoriteRoutesRepo(
+    initial: Set<Int> = emptySet()
+) : FavoriteRoutesRepository {
+    private val ids = MutableStateFlow(initial)
+    override fun observeSavedRouteIds(): Flow<Set<Int>> = ids
+
+    override suspend fun toggle(routeId: Int): Boolean {
+        val next = if (routeId in ids.value) ids.value - routeId else ids.value + routeId
+        ids.value = next
+        return routeId in next
     }
 
-    override suspend fun assignReservedLabel(placeId: Long, label: String?) {
-        items.value = applyReservedLabel(items.value, placeId, label)
-    }
-
-    override suspend fun delete(id: Long) {
-        items.value = items.value.filterNot { it.id == id }
-    }
+    override suspend fun isSaved(routeId: Int): Boolean = routeId in ids.value
 }
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class FavoritesViewModelTest {
-    private val emptyFavRoutesRepo = object : FavoriteRoutesRepository {
-        override fun observeSavedRouteIds(): Flow<Set<Int>> = emptyFlow()
-        override suspend fun toggle(routeId: Int): Boolean = false
-        override suspend fun isSaved(routeId: Int): Boolean = false
-    }
 
-    private val emptyDataRepo = object : DataRepository {
-        override suspend fun loadBaseline(): BaselineData = BaselineData(
-            manifest = DatasetManifest("1.0.0", "2026-11-29", 0, emptyMap(), DatasetCounts(0, 0, 0, 0)),
-            stops = emptyList(),
-            directions = emptyList(),
-            routes = emptyList()
+    private fun sampleBaseline(): BaselineData {
+        val s1 = Stop(35, "Bến xe buýt Sài Gòn", "Quận 1", LatLng(10.77, 106.69), "ben xe buyt sai gon")
+        val s2 = Stop(10, "Chợ Bến Thành", "Quận 1", LatLng(10.772, 106.698), "cho ben thanh")
+        val r1 = Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", "120", "", "", listOf("R1:0"))
+        val r19 = Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", "100", "", "", listOf("R19:0"))
+        val visits = listOf(
+            StopVisit(35, 0, ShapeSegment(emptyList(), 0.0)),
+            StopVisit(10, 1, ShapeSegment(listOf(s1.location, s2.location), 500.0))
+        )
+        return BaselineData(
+            manifest = DatasetManifest("1.0.0", "2026-11-29", 0, emptyMap(), DatasetCounts(2, 2, 2, 4)),
+            stops = listOf(s1, s2),
+            directions = listOf(
+                RouteDirection("R1:0", 1, 0, "Chiều đi", visits),
+                RouteDirection("R19:0", 19, 0, "Chiều đi", visits)
+            ),
+            routes = listOf(r19, r1)
         )
     }
 
-    private fun createModel(repo: FavoritesRepository) = FavoritesViewModel(
-        repository = repo,
-        favoriteRoutesRepository = emptyFavRoutesRepo,
-        dataRepository = emptyDataRepo
-    )
-
-    @Test
-    fun emitsEmptyThenSuccessAndGroupsCorrectly() {
-        val repo = FakeFavoritesRepository()
-        val model = createModel(repo)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(FavoritesUiState.Empty, model.state.value.status)
-
-        model.saveFavorite("Công ty", "Công ty", WORK_LABEL, null, 10.8, 106.7)
-        model.saveFavorite("Nhà riêng", "Nhà riêng", "nhà", null, 10.7, 106.6)
-        shadowOf(Looper.getMainLooper()).idle()
-
-        val status = model.state.value.status as FavoritesUiState.Success
-        assertEquals(listOf(HOME_LABEL, WORK_LABEL), status.groups.map { it.title })
+    private fun dataRepo() = object : DataRepository {
+        override suspend fun loadBaseline(): BaselineData = sampleBaseline()
     }
 
     @Test
-    fun asksConfirmationBeforeReassigningReservedLabel() {
-        val repo = FakeFavoritesRepository(
-            listOf(
-                FavoritePlace(1, "Nhà cũ", HOME_LABEL, null, 10.7, 106.6, 1),
-                FavoritePlace(2, "Căn hộ mới", null, null, 10.8, 106.7, 2)
-            )
-        )
-        val model = createModel(repo)
-        shadowOf(Looper.getMainLooper()).idle()
-
-        model.assignLabel(2L, "nhà")
-        val conflict = model.state.value.pendingConflict
-        assertNotNull(conflict)
-        assertEquals(HOME_LABEL, conflict!!.label)
-        assertEquals("Nhà cũ", conflict.existingPlaceName)
-        assertEquals("Căn hộ mới", conflict.newPlaceName)
-
-        // Huỷ -> giữ nguyên nhãn cũ
-        model.dismissPendingConflict()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNull(model.state.value.pendingConflict)
-        assertEquals(HOME_LABEL, model.state.value.places.first { it.id == 1L }.label)
-
-        // Xác nhận -> chuyển nhãn sang bản ghi mới, không tạo bản ghi mới
-        model.assignLabel(2L, HOME_LABEL)
-        model.confirmPendingConflict()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(2, model.state.value.places.size)
-        assertNull(model.state.value.places.first { it.id == 1L }.label)
-        assertEquals(HOME_LABEL, model.state.value.places.first { it.id == 2L }.label)
-    }
-
-    @Test
-    fun moveToGroupKeepsExistingLabelAndRetryRecoversFromError() {
-        val repo = FakeFavoritesRepository(failObserve = true)
-        val model = createModel(repo)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(model.state.value.status is FavoritesUiState.Error)
-
-        repo.failObserve = false
-        model.retry()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(FavoritesUiState.Empty, model.state.value.status)
-
-        model.saveFavorite("Quán", "Quán", "Cà phê", null, 10.7, 106.7)
-        shadowOf(Looper.getMainLooper()).idle()
-        val item = model.state.value.places.single()
-        model.moveToGroup(item, "Gặp bạn")
-        shadowOf(Looper.getMainLooper()).idle()
-
-        val updated = model.state.value.places.single()
-        assertEquals("Cà phê", updated.label)
-        assertEquals("Gặp bạn", updated.group)
-    }
-
-    @Test
-    fun observesAndTogglesSavedRoutesFromBaseline() {
-        val savedIds = MutableStateFlow(setOf(19, 1))
-        val favRoutesRepo = object : FavoriteRoutesRepository {
-            override fun observeSavedRouteIds(): Flow<Set<Int>> = savedIds
-            override suspend fun toggle(routeId: Int): Boolean {
-                val next = if (routeId in savedIds.value) savedIds.value - routeId else savedIds.value + routeId
-                savedIds.value = next
-                return routeId in next
-            }
-            override suspend fun isSaved(routeId: Int): Boolean = routeId in savedIds.value
-        }
-        val dataRepo = object : DataRepository {
-            override suspend fun loadBaseline(): BaselineData = BaselineData(
-                manifest = DatasetManifest("1.0.0", "2026-11-29", 0, emptyMap(), DatasetCounts(2, 0, 0, 0)),
-                stops = emptyList(),
-                directions = emptyList(),
-                routes = listOf(
-                    Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", "100", "", "", emptyList()),
-                    Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", "120", "", "", emptyList())
-                )
-            )
-        }
+    fun observesAndTogglesSavedStopsAndSavedRoutes() {
+        val stopsRepo = FakeFavoriteStopsRepo(linkedSetOf(35, 10))
+        val routesRepo = FakeFavoriteRoutesRepo(setOf(19, 1))
         val model = FavoritesViewModel(
-            repository = FakeFavoritesRepository(),
-            favoriteRoutesRepository = favRoutesRepo,
-            dataRepository = dataRepo
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            dataRepository = dataRepo(),
+            computeDispatcher = Dispatchers.Unconfined
         )
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("01", "19"), model.state.value.savedRoutes.map { it.routeNo })
 
+        assertFalse(model.state.value.loading)
+        assertNull(model.state.value.errorMessage)
+        assertEquals(listOf(35, 10), model.state.value.savedStops.map { it.stationId })
+        assertEquals(listOf("01", "19"), model.state.value.savedRoutes.map { it.routeNo })
+        assertTrue(model.state.value.savedStops.first().routeNumbers.containsAll(listOf("01", "19")))
+
+        model.toggleSavedStop(35)
         model.toggleSavedRoute(19)
         shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(10), model.state.value.savedStops.map { it.stationId })
         assertEquals(listOf("01"), model.state.value.savedRoutes.map { it.routeNo })
+
+        model.setQuery("ben thanh")
+        assertEquals("ben thanh", model.state.value.query)
+    }
+
+    @Test
+    fun retryRecoversFromObserveError() {
+        val stopsRepo = FakeFavoriteStopsRepo(failObserve = true)
+        val routesRepo = FakeFavoriteRoutesRepo()
+        val model = FavoritesViewModel(
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            dataRepository = dataRepo(),
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(model.state.value.errorMessage)
+
+        stopsRepo.failObserve = false
+        model.retry()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(model.state.value.loading)
+        assertNull(model.state.value.errorMessage)
+        assertTrue(model.state.value.savedStops.isEmpty())
+        assertTrue(model.state.value.savedRoutes.isEmpty())
     }
 }

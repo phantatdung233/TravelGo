@@ -71,6 +71,23 @@ class FavoriteRouteAndHistoryDaoTest {
     }
 
     @Test
+    fun favoriteStopDaoToggleAndObserve() = runBlocking {
+        val dao = db.favoriteStopDao()
+
+        assertTrue(dao.observeSavedStopIds().first().isEmpty())
+        assertTrue(dao.toggle(stationId = 35, savedAt = 100L))
+        assertTrue(dao.isSaved(35))
+        assertEquals(listOf(35), dao.observeSavedStopIds().first())
+
+        assertTrue(dao.toggle(stationId = 10, savedAt = 101L))
+        assertEquals(listOf(10, 35), dao.observeSavedStopIds().first())
+
+        assertFalse(dao.toggle(stationId = 35, savedAt = 102L))
+        assertFalse(dao.isSaved(35))
+        assertEquals(listOf(10), dao.observeSavedStopIds().first())
+    }
+
+    @Test
     fun searchHistoryDaoDeduplicatesTrimsToMaxAndClears() = runBlocking {
         val dao = db.searchHistoryDao()
         var now = 1000L
@@ -129,7 +146,7 @@ class FavoriteRouteAndHistoryDaoTest {
     }
 
     @Test
-    fun migration1To4CreatesAllTablesAndPreservesFavoritePlaces() {
+    fun migration1To5CreatesAllTablesAndPreservesFavoritePlaces() {
         val dbFile = File(tempFolder.root, "migration_test.db")
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
@@ -156,7 +173,7 @@ class FavoriteRouteAndHistoryDaoTest {
                 ApplicationProvider.getApplicationContext()
             )
                 .name(dbFile.absolutePath)
-                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
                     override fun onCreate(db: SupportSQLiteDatabase) = Unit
                     override fun onUpgrade(
                         db: SupportSQLiteDatabase,
@@ -166,6 +183,7 @@ class FavoriteRouteAndHistoryDaoTest {
                         TravelGoDatabase.MIGRATION_1_2.migrate(db)
                         TravelGoDatabase.MIGRATION_2_3.migrate(db)
                         TravelGoDatabase.MIGRATION_3_4.migrate(db)
+                        TravelGoDatabase.MIGRATION_4_5.migrate(db)
                     }
                 })
                 .build()
@@ -186,6 +204,11 @@ class FavoriteRouteAndHistoryDaoTest {
         migrated.query("SELECT routeId FROM favorite_routes").use { cursor ->
             assertTrue(cursor.moveToFirst())
             assertEquals(19, cursor.getInt(0))
+        }
+        migrated.execSQL("INSERT INTO favorite_stops(stationId, savedAt) VALUES (35, 100)")
+        migrated.query("SELECT stationId FROM favorite_stops").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(35, cursor.getInt(0))
         }
         migrated.execSQL(
             "INSERT INTO search_history(pairKey, originName, originLat, originLng, destinationName, destinationLat, destinationLng, searchedAtMillis) VALUES ('k', 'A', 10.7, 106.7, 'B', 10.8, 106.8, 200)"
