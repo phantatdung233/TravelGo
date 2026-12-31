@@ -16,7 +16,7 @@ Hệ thống tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM g�
 | Thành phần | Công nghệ |
 | --- | --- |
 | Android (`app/`) | Kotlin 2.2, AGP 9.4 (`minSdk = 26`, `targetSdk = 37`, `com.travelgo.app`), Jetpack Compose Material 3, Navigation Compose, Dagger Hilt (KSP), `osmdroid`, Room v4, DataStore Preferences, OkHttp, `kotlinx.serialization` |
-| Backend (`backend/`) | Node.js (`>= 22.5` với `node:sqlite` WAL + FK), TypeScript 5.8, Fastify 5, Zod, JSZip, Vitest |
+| Backend (`backend/`) | Node.js (`>= 22.5`), TypeScript 5.8, Fastify 5 (`@fastify/static` same-origin SPA), `@libsql/client` (SQLite cục bộ / Turso Cloud), Zod, JSZip, Vitest |
 | Web Admin (`admin-web/`) | React 19, Vite 6, TypeScript 5.8, Tailwind CSS 4, Leaflet (OpenStreetMap), React Router 7, Vitest + Testing Library |
 | Kiểm thử Android | JUnit 4, OkHttp `MockWebServer`, Robolectric, Hilt Testing, Compose UI Test, Android Lint |
 
@@ -24,6 +24,7 @@ Hệ thống tra cứu và tìm đường xe buýt hằng ngày tại TP.HCM g�
 
 ```text
 TravelGo/
+├── .github/workflows/                        # CI 3 stack (ci.yml) & phát hành APK ký số (android-release.yml)
 ├── app/                                      # Ứng dụng Android (single-module Package-by-Feature)
 │   ├── build.gradle.kts                      # Cấu hình build, API_BASE_URL & 3 architecture guards
 │   └── src/
@@ -50,7 +51,12 @@ TravelGo/
 │   ├── adr/                                  # Quyết định kiến trúc (ADR 0001–0009)
 │   ├── qa/acceptance-cases.md                # Bảng 22 ca nghiệm thu tìm đường chuẩn
 │   ├── backend-admin.md                      # Hướng dẫn cài đặt, vận hành Backend & Web Admin
+│   ├── production-deploy.md                  # Hướng dẫn triển khai & vận hành Production miễn phí ($0)
 │   └── data-report.md                        # Báo cáo thống kê bộ dữ liệu nền 118 tuyến
+├── scripts/
+│   └── production-setup-wizard.sh            # Script wizard tương tác thiết lập hạ tầng Production ($0)
+├── Dockerfile                                # Docker đa tầng gộp Backend CMS + Web Admin same-origin
+├── render.yaml                               # Blueprint triển khai Render Free (nhánh main)
 ├── gradle/                                   # Version catalog (libs.versions.toml) & Gradle wrapper
 ├── AGENTS.md                                 # Hướng dẫn build & kiểm chứng cho monorepo
 ├── DESIGN.md                                 # Hệ thiết kế Material 3
@@ -91,6 +97,16 @@ Mở `http://localhost:5173` và đăng nhập bằng `ADMIN_PASSWORD` trong `ba
 
 - Bản **debug** mặc định kết nối tới `http://10.0.2.2:3001` (localhost máy host từ Android Emulator).
 - Khi chạy trên thiết bị thật cùng Wi-Fi, đặt `api.base.url=http://<LAN-IP>:3001` trong `local.properties`, truyền `-PTRAVELGO_API_BASE_URL=...`, hoặc đổi trực tiếp trong thẻ **Địa chỉ máy chủ (Debug)** trên `InitialSyncScreen` / **Cài đặt → Phiên bản dữ liệu**.
+
+## Triển khai Production miễn phí ($0)
+
+Hệ thống hỗ trợ triển khai Production **$0/tháng** (không cần thẻ tín dụng): **Render Free** (1 Docker container gộp Web Admin + Backend CMS tại `admin.<domain>`) + **Turso Cloud** (libSQL) + **GitHub Pages & Releases** (`data.<domain>`, 0 ms cold-start cho Android) + **GitHub Actions** tự build và ký số APK Release khi gắn tag `app-vX.Y.Z`.
+
+- Chạy wizard thiết lập tương tác từng bước:
+  ```bash
+  ./scripts/production-setup-wizard.sh
+  ```
+- Xem tài liệu kiến trúc, bảng biến môi trường, quy trình phát hành `dataset-v*` / `app-v*`, xoay khóa và sao lưu tại [docs/production-deploy.md](./docs/production-deploy.md) (xem thêm [scripts/production-setup-wizard.sh](./scripts/production-setup-wizard.sh)).
 
 ## Kiểm thử
 

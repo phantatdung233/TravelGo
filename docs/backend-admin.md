@@ -1,6 +1,8 @@
 # Vận hành Backend CMS & Web Admin TravelGo
 
-Tài liệu này hướng dẫn cài đặt, nạp dữ liệu khởi tạo, chạy môi trường phát triển/sản xuất và vận hành quy trình quản trị **Bộ dữ liệu nền** cho monorepo TravelGo (`backend/`, `admin-web/`, `app/`).
+Tài liệu này hướng dẫn cài đặt, nạp dữ liệu khởi tạo, chạy môi trường phát triển cục bộ và vận hành quy trình quản trị **Bộ dữ liệu nền** cho monorepo TravelGo (`backend/`, `admin-web/`, `app/`).
+
+> **Triển khai Production miễn phí ($0):** Để đưa trọn bộ hệ thống lên Render Free + Turso Cloud + GitHub Pages/Releases + GitHub Actions ký số Android APK, chạy script tương tác [scripts/production-setup-wizard.sh](../scripts/production-setup-wizard.sh) và xem hướng dẫn chi tiết tại [docs/production-deploy.md](./production-deploy.md).
 
 ## 1. Kiến trúc tổng quan
 
@@ -17,7 +19,7 @@ Android App (com.travelgo.app) ◀──(HTTP public)── GET /api/releases/la
    └─ Dữ liệu cá nhân (Yêu thích, Lịch sử, Cache đi bộ): giữ cục bộ trong Room v4
 ```
 
-- **`backend/`**: Node.js (`>= 22.5`, khuyến nghị Node 24/26 có `node:sqlite`), TypeScript, Fastify 5, Zod, JSZip. Quản trị toàn bộ **Tuyến**, **Chiều tuyến**, **Trạm**, **Lượt trạm**, **Đoạn hình dạng** và lịch sử phát hành trong một tệp SQLite duy nhất; đóng gói snapshot `.zip` bất biến kèm `SHA-256`.
+- **`backend/`**: Node.js (`>= 22.5`), TypeScript, Fastify 5 (`@fastify/static` same-origin SPA), `@libsql/client` (SQLite cục bộ cho dev/test và Turso Cloud trên production), Zod, JSZip. Quản trị toàn bộ **Tuyến**, **Chiều tuyến**, **Trạm**, **Lượt trạm**, **Đoạn hình dạng** và lịch sử phát hành; đóng gói snapshot `.zip` bất biến kèm `SHA-256` (lưu cục bộ hoặc xuất bản trực tiếp lên GitHub Releases + `gh-pages`).
 - **`admin-web/`**: React 19, Vite 6, TypeScript, Tailwind CSS 4, Leaflet (OpenStreetMap). Giao diện quản trị trực quan: CRUD Tuyến (`DRAFT`/`PUBLISHED`/`ARCHIVED`), bản đồ kéo-thả Trạm, biên tập Chiều tuyến + **Auto-snap** bám đường / chỉnh tay đỉnh polyline, kiểm định, **Publish** và **Rollback** một chạm.
 - **`app/`**: Ứng dụng Android không nhúng JSON nền trong APK và không phụ thuộc Firebase; đồng bộ gói snapshot qua `HttpDataUpdateRemoteSource` (OkHttp).
 
@@ -71,16 +73,15 @@ cd admin-web && npm ci && npm run dev
 
 ### Build & chạy môi trường sản xuất (Prod)
 
-```bash
-# Backend
-cd backend
-npm ci && npm run build
-npm run seed
-NODE_ENV=production COOKIE_SECURE=true npm start
+Cách khuyến nghị nhất cho Production miễn phí ($0) là triển khai bằng Docker đa tầng (`Dockerfile`) + Render Blueprint (`render.yaml`) + Turso Cloud + GitHub Pages/Releases theo [docs/production-deploy.md](./production-deploy.md) (thiết lập tự động qua `./scripts/production-setup-wizard.sh`).
 
-# Web Admin (xuất tĩnh tại admin-web/dist/ để phục vụ qua Nginx/Caddy/reverse proxy cùng /api)
-cd admin-web
-npm ci && npm run build
+Nếu tự chạy trên máy chủ riêng:
+
+```bash
+# Backend + Web Admin same-origin (Fastify phục vụ admin-web/dist tại "/")
+cd admin-web && npm ci && npm run build
+cd ../backend && npm ci && npm run build
+NODE_ENV=production COOKIE_SECURE=true ADMIN_WEB_DIST_DIR=../admin-web/dist AUTO_SEED_ON_START=true npm start
 ```
 
 ## 4. Tóm tắt API
@@ -153,19 +154,20 @@ sqlite3 backend/data/travelgo.db ".backup /duong-dan-backup/travelgo-$(date +%F)
 rsync -a backend/storage/releases/ /duong-dan-backup/releases/
 ```
 
-### Chuyển `ReleaseStorage` sang S3 hoặc Cloudflare R2
+### Chuyển `ReleaseStorage` sang GitHub Releases + `gh-pages` hoặc S3 / Cloudflare R2
 
-Lớp trừu tượng lưu trữ nằm gọn tại `backend/src/storage/releaseStorage.ts`:
+Lớp trừu tượng lưu trữ nằm tại `backend/src/storage/releaseStorage.ts` (kèm adapter có sẵn `GitHubReleaseStorage` tại `backend/src/storage/githubReleaseStorage.ts` tự động kích hoạt khi cấu hình `GITHUB_STORAGE_REPO` và `GITHUB_STORAGE_TOKEN` — xem [docs/production-deploy.md](./production-deploy.md)).
 
 ```ts
 export interface ReleaseStorage {
   save(key: string, buffer: Buffer): Promise<void>;
   read(key: string): Promise<Buffer | null>;
   exists(key: string): Promise<boolean>;
+  getPublicUrl?(key: string): string | null;
 }
 ```
 
-Để chuyển sang S3/R2:
+Để mở rộng sang S3/R2:
 1. Tạo một adapter mới (ví dụ `S3ReleaseStorage implements ReleaseStorage`) thực thi 3 phương thức `save` (`PutObject`), `read` (`GetObject`) và `exists` (`HeadObject`).
 2. Truyền adapter đó vào `buildApp({ config, releaseStorage })` tại `backend/src/server.ts` và `backend/src/seed.ts`.
 3. (Tuỳ chọn) Nếu muốn Android tải trực tiếp từ CDN/R2 thay vì qua Backend proxy, trả URL tuyệt đối `https://...` trong trường `url` của `GET /api/releases/latest` — `HttpDataUpdateRemoteSource` trên Android hỗ trợ sẵn cả đường dẫn tương đối lẫn URL tuyệt đối.
