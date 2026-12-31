@@ -110,7 +110,6 @@ describe('DirectionEditorPage', () => {
     expect(screen.getByText('Nguyễn Thị Minh Khai')).toBeInTheDocument();
     expect(screen.getByText('Bến xe Chợ Lớn')).toBeInTheDocument();
 
-    // Auto-snap selected segment (#1: Bến Thành -> Nguyễn Thị Minh Khai) and show fallback warning
     await user.click(screen.getByRole('button', { name: 'Auto-snap bám đường bộ' }));
 
     await waitFor(() => {
@@ -125,39 +124,31 @@ describe('DirectionEditorPage', () => {
       await screen.findByText('Valhalla tạm thời quá tải — đã dùng đường thẳng dự phòng.'),
     ).toBeInTheDocument();
 
-    // Mặc định chế độ Chỉnh tay đang tắt để tránh nhấp nhầm lên bản đồ
     expect(screen.queryByRole('button', { name: 'Chèn đỉnh' })).not.toBeInTheDocument();
 
-    // Stepping nhanh giữa các đoạn bằng nút Đoạn tiếp / Đoạn trước trên thẻ nổi
     expect(screen.getByText('Đoạn #1/2')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Đoạn tiếp' }));
     expect(screen.getByText('Đoạn #2/2')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Đoạn trước' }));
     expect(screen.getByText('Đoạn #1/2')).toBeInTheDocument();
 
-    // Bật chế độ Chỉnh tay để mở khung chèn/xoá đỉnh toạ độ
     await user.click(screen.getByRole('button', { name: 'Chỉnh tay' }));
 
-    // Blank manual vertex inputs must show error instead of inserting (0, 0)
     await user.click(screen.getByRole('button', { name: 'Chèn đỉnh' }));
     expect(
       await screen.findByText('Vui lòng nhập vĩ độ và kinh độ hợp lệ để chèn đỉnh.'),
     ).toBeInTheDocument();
 
-    // Manual vertex insert (adds 4th vertex) and delete vertex #2
     await user.type(screen.getByLabelText('Vĩ độ đỉnh mới'), '10.775');
     await user.type(screen.getByLabelText('Kinh độ đỉnh mới'), '106.694');
     await user.click(screen.getByRole('button', { name: 'Chèn đỉnh' }));
     expect(screen.getByText(/#3: 106\.694,10\.775/)).toBeInTheDocument();
 
-    // Remove vertex #2 -> leaves 3 vertices
     await user.click(screen.getByRole('button', { name: 'Xoá đỉnh 2' }));
     expect(screen.getByText(/Chỉnh tay đỉnh polyline \(3 đỉnh\)/)).toBeInTheDocument();
 
-    // Reorder: move visit #3 ("Bến xe Chợ Lớn") up to position #2
     await user.click(screen.getByRole('button', { name: 'Di chuyển lên Bến xe Chợ Lớn' }));
 
-    // Save direction visits
     await user.click(screen.getByRole('button', { name: /Lưu chiều tuyến/ }));
 
     await waitFor(() => {
@@ -170,7 +161,6 @@ describe('DirectionEditorPage', () => {
       });
     });
 
-    // Switch to Chiều về (R1:1)
     await user.click(screen.getByRole('tab', { name: 'Chiều về' }));
     await waitFor(() => {
       expect(api.getDirection).toHaveBeenCalledWith('R1:1');
@@ -200,7 +190,6 @@ describe('DirectionEditorPage', () => {
 
     expect(await screen.findByText('Bến Thành')).toBeInTheDocument();
 
-    // Mở bộ chọn tuyến và tìm không dấu
     await user.click(screen.getByRole('button', { name: 'Chọn Tuyến' }));
     await user.type(screen.getByLabelText('Tìm nhanh tuyến'), 'quoc gia');
     expect(screen.queryByRole('option', { name: /Chợ Lớn/i })).not.toBeInTheDocument();

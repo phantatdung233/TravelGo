@@ -2,22 +2,28 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import L from 'leaflet';
 import { Maximize2 } from 'lucide-react';
 import type { AdminVisitDto, LatLng } from '../api/types';
+import { MAP_COLORS, roundMapCoord, useLeafletMap } from '../hooks/useLeafletMap';
 import { createSafeTooltipElement } from '../utils/leafletTooltip';
 import { parsePathPoints } from '../utils/pathPointsUtils';
-import { HCMC_CENTER } from './StopsMap';
 
-export interface DirectionMapEditorProps {
+interface DirectionMapActions {
+  onSelectSegment: (index: number) => void;
+  onInsertVertex: (vertex: LatLng) => void;
+  onMoveVertex: (vertexIndex: number, nextPosition: LatLng) => void;
+  onRemoveVertex: (vertexIndex: number) => void;
+}
+
+interface DirectionMapEditorProps {
   directionKey: string;
   visits: AdminVisitDto[];
   selectedSegmentIndex: number | null;
   editMode: boolean;
   focusSignal: number;
-  onSelectSegment: (index: number) => void;
-  onInsertVertex: (vertex: LatLng) => void;
-  onMoveVertex: (vertexIndex: number, nextPosition: LatLng) => void;
-  onRemoveVertex: (vertexIndex: number) => void;
+  actions: DirectionMapActions;
   bottomOverlay?: ReactNode;
 }
+
+const LAYER_NAMES = ['segments', 'stops', 'vertices'] as const;
 
 export function DirectionMapEditor({
   directionKey,
@@ -25,86 +31,39 @@ export function DirectionMapEditor({
   selectedSegmentIndex,
   editMode,
   focusSignal,
-  onSelectSegment,
-  onInsertVertex,
-  onMoveVertex,
-  onRemoveVertex,
+  actions,
   bottomOverlay,
 }: DirectionMapEditorProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const segmentsLayerRef = useRef<L.LayerGroup | null>(null);
-  const stopsLayerRef = useRef<L.LayerGroup | null>(null);
-  const verticesLayerRef = useRef<L.LayerGroup | null>(null);
   const fittedDirectionRef = useRef<string | null>(null);
   const lastFocusSignalRef = useRef<number>(focusSignal);
 
-  const callbacksRef = useRef({
+  const stateRef = useRef({
     selectedSegmentIndex,
     editMode,
-    onSelectSegment,
-    onInsertVertex,
-    onMoveVertex,
-    onRemoveVertex,
+    actions,
   });
-  callbacksRef.current = {
+  stateRef.current = {
     selectedSegmentIndex,
     editMode,
-    onSelectSegment,
-    onInsertVertex,
-    onMoveVertex,
-    onRemoveVertex,
+    actions,
   };
 
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const map = L.map(container, {
-      center: HCMC_CENTER,
-      zoom: 13,
-      zoomControl: true,
-      attributionControl: false,
-      preferCanvas: true,
-    });
-
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-    }).addTo(map);
-
-    segmentsLayerRef.current = L.layerGroup().addTo(map);
-    stopsLayerRef.current = L.layerGroup().addTo(map);
-    verticesLayerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    map.on('click', (event: L.LeafletMouseEvent) => {
-      if (
-        callbacksRef.current.editMode &&
-        callbacksRef.current.selectedSegmentIndex !== null
-      ) {
-        callbacksRef.current.onInsertVertex({
-          lat: Number(event.latlng.lat.toFixed(6)),
-          lng: Number(event.latlng.lng.toFixed(6)),
-        });
+  const { containerRef, mapRef, layersRef } = useLeafletMap(LAYER_NAMES, {
+    onMapClick: (position) => {
+      if (stateRef.current.editMode && stateRef.current.selectedSegmentIndex !== null) {
+        stateRef.current.actions.onInsertVertex(position);
       }
-    });
-
-    return () => {
-      segmentsLayerRef.current = null;
-      stopsLayerRef.current = null;
-      verticesLayerRef.current = null;
-      mapRef.current = null;
+    },
+    onCleanup: () => {
       fittedDirectionRef.current = null;
-      map.remove();
-    };
-  }, []);
+    },
+  });
 
-  // Render segments, stops & vertices (only when editMode is ON)
   useEffect(() => {
     const map = mapRef.current;
-    const segmentsLayer = segmentsLayerRef.current;
-    const stopsLayer = stopsLayerRef.current;
-    const verticesLayer = verticesLayerRef.current;
+    const segmentsLayer = layersRef.current.segments;
+    const stopsLayer = layersRef.current.stops;
+    const verticesLayer = layersRef.current.vertices;
     if (!map || !segmentsLayer || !stopsLayer || !verticesLayer) return;
 
     segmentsLayer.clearLayers();
@@ -129,16 +88,15 @@ export function DirectionMapEditor({
 
         const isSelected = selectedSegmentIndex === idx;
 
-        // Viền trắng nhẹ dưới tuyến giúp nổi bật trên nền bản đồ đường phố
         L.polyline(latLngs, {
-          color: '#FFFFFF',
+          color: MAP_COLORS.white,
           weight: isSelected ? 9 : 7,
           opacity: isSelected ? 0.95 : 0.72,
           interactive: false,
         }).addTo(segmentsLayer);
 
         const polyline = L.polyline(latLngs, {
-          color: isSelected ? '#F59E0B' : '#0CA656',
+          color: isSelected ? MAP_COLORS.highlight : MAP_COLORS.brand,
           weight: isSelected ? 6 : 4,
           opacity: isSelected ? 1 : 0.88,
           dashArray: parsed.length < 2 ? '7 7' : undefined,
@@ -147,20 +105,19 @@ export function DirectionMapEditor({
         polyline.on('click', (event: L.LeafletMouseEvent) => {
           L.DomEvent.stopPropagation(event);
           if (
-            callbacksRef.current.editMode &&
-            callbacksRef.current.selectedSegmentIndex === idx
+            stateRef.current.editMode &&
+            stateRef.current.selectedSegmentIndex === idx
           ) {
-            callbacksRef.current.onInsertVertex({
-              lat: Number(event.latlng.lat.toFixed(6)),
-              lng: Number(event.latlng.lng.toFixed(6)),
+            stateRef.current.actions.onInsertVertex({
+              lat: roundMapCoord(event.latlng.lat),
+              lng: roundMapCoord(event.latlng.lng),
             });
           } else {
-            callbacksRef.current.onSelectSegment(idx);
+            stateRef.current.actions.onSelectSegment(idx);
           }
         });
         polyline.addTo(segmentsLayer);
 
-        // Chỉ hiển thị các đỉnh kéo thả khi người dùng bật chế độ Chỉnh tay
         if (isSelected && editMode) {
           const vertices =
             parsed.length >= 2
@@ -182,15 +139,15 @@ export function DirectionMapEditor({
 
             marker.on('dragend', () => {
               const pos = marker.getLatLng();
-              callbacksRef.current.onMoveVertex(vIdx, {
-                lat: Number(pos.lat.toFixed(6)),
-                lng: Number(pos.lng.toFixed(6)),
+              stateRef.current.actions.onMoveVertex(vIdx, {
+                lat: roundMapCoord(pos.lat),
+                lng: roundMapCoord(pos.lng),
               });
             });
 
             marker.on('contextmenu', (event: L.LeafletMouseEvent) => {
               L.DomEvent.stopPropagation(event);
-              callbacksRef.current.onRemoveVertex(vIdx);
+              stateRef.current.actions.onRemoveVertex(vIdx);
             });
 
             marker.addTo(verticesLayer);
@@ -203,14 +160,18 @@ export function DirectionMapEditor({
         (idx === selectedSegmentIndex || idx === selectedSegmentIndex - 1);
       const isLast = idx === visits.length - 1 && visits.length > 1;
       const pinSize = isHighlightStop ? 26 : 20;
-      const pinBg = isHighlightStop ? '#F59E0B' : isLast ? '#161D17' : '#0CA656';
+      const pinBg = isHighlightStop
+        ? MAP_COLORS.highlight
+        : isLast
+          ? MAP_COLORS.terminal
+          : MAP_COLORS.brand;
 
       const stopMarker = L.marker([visit.lat, visit.lng], {
         icon: L.divIcon({
           className: '',
           html: `<div class="tg-stop-pin" style="width:${pinSize}px;height:${pinSize}px;font-size:${
             isHighlightStop ? 11 : 10
-          }px;background:${pinBg};color:#fff;">${idx + 1}</div>`,
+          }px;background:${pinBg};color:${MAP_COLORS.white};">${idx + 1}</div>`,
           iconSize: [pinSize, pinSize],
           iconAnchor: [pinSize / 2, pinSize / 2],
         }),
@@ -222,7 +183,7 @@ export function DirectionMapEditor({
       stopMarker.on('click', (event: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(event);
         if (idx >= 1) {
-          callbacksRef.current.onSelectSegment(idx);
+          stateRef.current.actions.onSelectSegment(idx);
         }
       });
       stopMarker.addTo(stopsLayer);
@@ -236,9 +197,8 @@ export function DirectionMapEditor({
       const bounds = L.latLngBounds(boundsCoords);
       map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
     }
-  }, [directionKey, visits, selectedSegmentIndex, editMode]);
+  }, [directionKey, visits, selectedSegmentIndex, editMode, mapRef, layersRef]);
 
-  // Tự động căn bản đồ vào đoạn đang chọn khi người dùng bấm chọn trạm hoặc chuyển đoạn
   useEffect(() => {
     if (focusSignal === lastFocusSignalRef.current) return;
     lastFocusSignalRef.current = focusSignal;
@@ -263,7 +223,7 @@ export function DirectionMapEditor({
       paddingBottomRight: [48, 150],
       maxZoom: 17,
     });
-  }, [focusSignal, selectedSegmentIndex, visits]);
+  }, [focusSignal, selectedSegmentIndex, visits, mapRef]);
 
   const handleFitFullRoute = () => {
     const map = mapRef.current;
@@ -277,7 +237,7 @@ export function DirectionMapEditor({
   };
 
   return (
-    <div className="relative h-full min-h-[520px] w-full overflow-hidden rounded-2xl border border-[#BCCABC] bg-[#EEF6EB]">
+    <div className="relative h-full min-h-[520px] w-full overflow-hidden rounded-2xl border border-outline bg-surface-low">
       <div
         ref={containerRef}
         data-testid="direction-leaflet-map"
@@ -298,7 +258,7 @@ export function DirectionMapEditor({
           onClick={handleFitFullRoute}
           title="Thu phóng toàn tuyến"
           aria-label="Thu phóng toàn tuyến"
-          className="absolute right-3 top-3 z-[400] inline-flex items-center gap-1.5 rounded-full border border-[#BCCABC] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#161D17] shadow-sm transition hover:border-[#0CA656] hover:text-[#0CA656]"
+          className="absolute right-3 top-3 z-[400] inline-flex items-center gap-1.5 rounded-full border border-outline bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-brand hover:text-brand"
         >
           <Maximize2 className="h-3.5 w-3.5" />
           <span>Toàn tuyến</span>

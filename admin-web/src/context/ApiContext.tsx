@@ -3,7 +3,7 @@ import { defaultApiClient, type AdminApiClient } from '../api/client';
 
 const ApiContext = createContext<AdminApiClient>(defaultApiClient);
 
-export interface ApiProviderProps {
+interface ApiProviderProps {
   client?: AdminApiClient;
   children: ReactNode;
 }

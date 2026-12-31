@@ -35,7 +35,6 @@ describe('pathPointsUtils', () => {
       { lat: 10.78, lng: 106.7 },
       { lat: 10.79, lng: 106.71 },
     ];
-    // Closer to segment 0->1
     const inserted = insertVertex(initial, { lat: 10.774, lng: 106.696 });
     expect(inserted).toEqual([
       { lat: 10.77, lng: 106.69 },
@@ -77,7 +76,6 @@ describe('pathPointsUtils', () => {
       { lat: 10.78, lng: 106.7 },
     ]);
 
-    // Removing again must keep 2 vertices intact
     const stillTwo = removeVertex(two, 0);
     expect(stillTwo).toEqual(two);
   });

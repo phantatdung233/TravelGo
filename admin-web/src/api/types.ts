@@ -2,7 +2,7 @@ export type RouteStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
 export type RouteCategoryFilter = '' | 'subsidized' | 'vinbus';
 
-export interface AdminDirectionSummaryDto {
+interface AdminDirectionSummaryDto {
   id: string;
   direction: 0 | 1;
   name: string;
@@ -112,7 +112,7 @@ export interface AdminDirectionDetailDto {
   visits: AdminVisitDto[];
 }
 
-export interface DirectionVisitInputDto {
+interface DirectionVisitInputDto {
   stopId: number;
   pathPoints: string;
 }
@@ -138,14 +138,14 @@ export interface SnapRouteResponseDto {
   warning: string | null;
 }
 
-export interface ReleaseCountsDto {
+interface ReleaseCountsDto {
   routes: number;
   directions: number;
   stops: number;
   stopVisits: number;
 }
 
-export interface ValidationIssueDto {
+interface ValidationIssueDto {
   code: string;
   message: string;
   routeId?: number;

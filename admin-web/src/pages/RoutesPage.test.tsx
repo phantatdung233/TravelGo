@@ -75,7 +75,6 @@ describe('RoutesPage', () => {
     expect(await screen.findByText('Bến Thành - Bến xe Chợ Lớn')).toBeInTheDocument();
     expect(screen.getByText('Vinhomes Grand Park - Bến xe Buýt Sài Gòn')).toBeInTheDocument();
 
-    // Filter by status = DRAFT
     await user.selectOptions(screen.getByLabelText('Lọc theo trạng thái'), 'DRAFT');
     await waitFor(() => {
       expect(api.listRoutes).toHaveBeenLastCalledWith({
@@ -85,7 +84,6 @@ describe('RoutesPage', () => {
       });
     });
 
-    // Filter by category = vinbus
     await user.selectOptions(screen.getByLabelText('Lọc theo nhóm tuyến'), 'vinbus');
     await waitFor(() => {
       expect(api.listRoutes).toHaveBeenLastCalledWith({
@@ -95,7 +93,6 @@ describe('RoutesPage', () => {
       });
     });
 
-    // Search query
     await user.type(screen.getByLabelText('Tìm kiếm tuyến'), 'D4');
     await waitFor(() => {
       expect(api.listRoutes).toHaveBeenLastCalledWith({
@@ -138,7 +135,6 @@ describe('RoutesPage', () => {
 
     expect(await screen.findByText('Bến Thành - Bến xe Chợ Lớn')).toBeInTheDocument();
 
-    // Create new DRAFT route
     await user.click(screen.getByRole('button', { name: 'Tạo tuyến mới' }));
     await user.type(screen.getByLabelText('Số hiệu tuyến *'), '150');
     await user.type(screen.getByLabelText('Tên tuyến *'), 'Bến xe Chợ Lớn - Ngã ba Tân Vạn');
@@ -161,7 +157,6 @@ describe('RoutesPage', () => {
       );
     });
 
-    // Edit existing route
     await user.click(screen.getByRole('button', { name: 'Sửa tuyến 01' }));
     const fareInput = screen.getByLabelText('Giá vé (VNĐ) *');
     await user.clear(fareInput);
@@ -213,7 +208,6 @@ describe('RoutesPage', () => {
 
     expect(await screen.findByText('Bến Thành - Bến xe Chợ Lớn')).toBeInTheDocument();
 
-    // Create minimal DRAFT route: blank operator, fare = 5200 (not multiple of 500), headway 0, blank timeOfTrip
     await user.click(screen.getByRole('button', { name: 'Tạo tuyến mới' }));
     await user.type(screen.getByLabelText('Số hiệu tuyến *'), '99');
     await user.type(screen.getByLabelText('Tên tuyến *'), 'Tuyến nháp tối giản');
@@ -244,7 +238,6 @@ describe('RoutesPage', () => {
       );
     });
 
-    // Archive route sends partial { status: 'ARCHIVED' }
     await user.click(screen.getByRole('button', { name: 'Lưu trữ tuyến 01' }));
     await waitFor(() => {
       expect(api.updateRoute).toHaveBeenCalledWith(1, { status: 'ARCHIVED' });

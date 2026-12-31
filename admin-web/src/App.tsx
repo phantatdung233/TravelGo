@@ -15,7 +15,7 @@ function ProtectedShell() {
 
   if (status === 'checking') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F4FCF1] text-sm font-medium text-[#3D4A3F]">
+      <div className="flex min-h-screen items-center justify-center bg-surface text-sm font-medium text-ink-muted">
         Đang kiểm tra...
       </div>
     );
@@ -34,7 +34,7 @@ function ProtectedShell() {
   return <AdminLayout />;
 }
 
-export interface AppRoutesProps {
+interface AppRoutesProps {
   apiClient?: AdminApiClient;
 }
 
@@ -57,5 +57,3 @@ export function App({ apiClient }: AppRoutesProps) {
     </ApiProvider>
   );
 }
-
-export default App;

@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
-// Lightweight Leaflet mock so StopsMap & DirectionMapEditor mount cleanly in jsdom
 vi.mock('leaflet', () => {
   const createEventTarget = () => {
     const handlers: Record<string, Array<(e: unknown) => void>> = {};

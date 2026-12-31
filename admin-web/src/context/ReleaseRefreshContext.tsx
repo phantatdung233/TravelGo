@@ -1,13 +1,11 @@
 import { createContext, useContext } from 'react';
 
-export interface ReleaseRefreshContextValue {
-  activeVersion: string | null;
+interface ReleaseRefreshContextValue {
   setActiveVersion: (version: string | null) => void;
   refreshActiveVersion: () => Promise<void>;
 }
 
 const DEFAULT_VALUE: ReleaseRefreshContextValue = {
-  activeVersion: null,
   setActiveVersion: () => {},
   refreshActiveVersion: async () => {},
 };

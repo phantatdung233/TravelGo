@@ -6,9 +6,9 @@ interface StatusBadgeProps {
 }
 
 const STATUS_STYLES: Record<RouteStatus, string> = {
-  PUBLISHED: 'bg-[#BBEFC4]/55 text-[#1A4627] border-[#0CA656]/25',
+  PUBLISHED: 'bg-brand-soft/55 text-brand-ink border-brand/25',
   DRAFT: 'bg-amber-50 text-amber-800 border-amber-200',
-  ARCHIVED: 'bg-[#E3EAE0] text-[#3D4A3F] border-[#BCCABC]',
+  ARCHIVED: 'bg-surface-high text-ink-muted border-outline',
 };
 
 export function StatusBadge({ status }: StatusBadgeProps) {

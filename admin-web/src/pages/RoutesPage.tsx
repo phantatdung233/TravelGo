@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle,
   Archive,
   Pencil,
   Plus,
@@ -9,7 +8,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { isApiError } from '../api/client';
+import { getApiErrorMessage } from '../api/client';
 import type {
   AdminRouteDto,
   RouteCategoryFilter,
@@ -19,6 +18,8 @@ import type {
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RouteFormModal } from '../components/RouteFormModal';
 import { StatusBadge } from '../components/StatusBadge';
+import { Card } from '../components/ui/Card';
+import { StatusBanner } from '../components/ui/StatusBanner';
 import { useApiClient } from '../context/ApiContext';
 import { formatVnd, minutesToHHmm } from '../utils/formatters';
 
@@ -59,7 +60,7 @@ export function RoutesPage() {
       setTotal(result.total);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
-      setError(isApiError(err) ? err.message : 'Không tải được danh sách tuyến.');
+      setError(getApiErrorMessage(err, 'Không tải được danh sách tuyến.'));
     } finally {
       if (reqId === requestIdRef.current) {
         setLoading(false);
@@ -98,7 +99,7 @@ export function RoutesPage() {
       setEditingRoute(null);
       await fetchRoutes();
     } catch (err) {
-      setModalError(isApiError(err) ? err.message : 'Không lưu được tuyến.');
+      setModalError(getApiErrorMessage(err, 'Không lưu được tuyến.'));
     } finally {
       setModalSubmitting(false);
     }
@@ -111,7 +112,7 @@ export function RoutesPage() {
       setActionNotice(`Đã lưu trữ tuyến ${route.routeNo}.`);
       await fetchRoutes();
     } catch (err) {
-      setError(isApiError(err) ? err.message : 'Không lưu trữ được tuyến.');
+      setError(getApiErrorMessage(err, 'Không lưu trữ được tuyến.'));
     }
   };
 
@@ -125,7 +126,7 @@ export function RoutesPage() {
       setDeleteTarget(null);
       await fetchRoutes();
     } catch (err) {
-      setError(isApiError(err) ? err.message : 'Không xoá được tuyến.');
+      setError(getApiErrorMessage(err, 'Không xoá được tuyến.'));
     } finally {
       setDeleting(false);
     }
@@ -135,8 +136,8 @@ export function RoutesPage() {
     <div className="mx-auto max-w-7xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-[#161D17]">Tuyến xe buýt</h1>
-          <span className="rounded-full bg-[#BBEFC4] px-2.5 py-0.5 text-xs font-semibold text-[#1A4627]">
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Tuyến xe buýt</h1>
+          <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-ink">
             {total} tuyến
           </span>
         </div>
@@ -144,24 +145,23 @@ export function RoutesPage() {
         <button
           type="button"
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0CA656] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0A8F49]"
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" />
           <span>Tạo tuyến mới</span>
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-[#BCCABC]/70 bg-white p-3.5 sm:flex-row sm:items-center">
+      <Card className="flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6D7B6E]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
             type="search"
             aria-label="Tìm kiếm tuyến"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm tuyến..."
-            className="w-full rounded-full border border-[#BCCABC] bg-[#EEF6EB]/45 py-2 pl-10 pr-4 text-sm text-[#161D17] outline-none transition focus:border-[#0CA656] focus:bg-white focus:ring-2 focus:ring-[#0CA656]/20"
+            className="w-full rounded-full border border-outline bg-surface-low/45 py-2 pl-10 pr-4 text-sm text-ink outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
           />
         </div>
 
@@ -170,7 +170,7 @@ export function RoutesPage() {
             aria-label="Lọc theo trạng thái"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as RouteStatus | '')}
-            className="rounded-full border border-[#BCCABC] bg-white px-3.5 py-2 text-sm text-[#3D4A3F] outline-none focus:border-[#0CA656]"
+            className="rounded-full border border-outline bg-white px-3.5 py-2 text-sm text-ink-muted outline-none focus:border-brand"
           >
             <option value="">Trạng thái</option>
             <option value="PUBLISHED">Đang phát hành</option>
@@ -182,46 +182,29 @@ export function RoutesPage() {
             aria-label="Lọc theo nhóm tuyến"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as RouteCategoryFilter)}
-            className="rounded-full border border-[#BCCABC] bg-white px-3.5 py-2 text-sm text-[#3D4A3F] outline-none focus:border-[#0CA656]"
+            className="rounded-full border border-outline bg-white px-3.5 py-2 text-sm text-ink-muted outline-none focus:border-brand"
           >
             <option value="">Nhóm</option>
             <option value="subsidized">Trợ giá</option>
             <option value="vinbus">VinBus</option>
           </select>
         </div>
-      </div>
+      </Card>
 
       {actionNotice && (
-        <div
-          role="status"
-          className="flex items-center justify-between rounded-2xl border border-[#0CA656]/25 bg-[#BBEFC4]/45 px-4 py-2.5 text-sm text-[#1A4627]"
-        >
-          <span>{actionNotice}</span>
-          <button
-            type="button"
-            onClick={() => setActionNotice(null)}
-            className="text-xs font-semibold underline hover:no-underline"
-          >
-            Ẩn
-          </button>
-        </div>
+        <StatusBanner
+          variant="success"
+          message={actionNotice}
+          onDismiss={() => setActionNotice(null)}
+        />
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-[#BA1A1A]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <StatusBanner variant="error" message={error} />}
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-[#BCCABC]/70 bg-white">
+      <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#E3EAE0] text-left text-sm">
-            <thead className="bg-[#EEF6EB]/75 text-xs font-semibold uppercase tracking-wide text-[#3D4A3F]">
+          <table className="min-w-full divide-y divide-surface-high text-left text-sm">
+            <thead className="bg-surface-low/75 text-xs font-semibold uppercase tracking-wide text-ink-muted">
               <tr>
                 <th className="px-4 py-3">Tuyến</th>
                 <th className="px-4 py-3">Đơn vị</th>
@@ -231,16 +214,16 @@ export function RoutesPage() {
                 <th className="px-4 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E3EAE0]/70">
+            <tbody className="divide-y divide-surface-high/70">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-[#3D4A3F]">
+                  <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
                     Đang tải...
                   </td>
                 </tr>
               ) : routes.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-[#3D4A3F]">
+                  <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
                     Không có tuyến phù hợp.
                   </td>
                 </tr>
@@ -249,15 +232,15 @@ export function RoutesPage() {
                   const dir0 = route.directions?.find((d) => d.direction === 0);
                   const dir1 = route.directions?.find((d) => d.direction === 1);
                   return (
-                    <tr key={route.id} className="hover:bg-[#F4FCF1]">
+                    <tr key={route.id} className="hover:bg-surface">
                       <td className="px-4 py-3 align-top">
                         <div className="flex items-start gap-2.5">
-                          <span className="inline-flex min-w-11 items-center justify-center rounded-full bg-[#0CA656] px-2.5 py-0.5 text-xs font-bold text-white">
+                          <span className="inline-flex min-w-11 items-center justify-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                             {route.routeNo}
                           </span>
                           <div className="min-w-0">
-                            <div className="font-semibold text-[#161D17]">{route.name}</div>
-                            <div className="mt-0.5 text-xs text-[#3D4A3F]/80">
+                            <div className="font-semibold text-ink">{route.name}</div>
+                            <div className="mt-0.5 text-xs text-ink-muted/80">
                               #{route.id} · {route.timeOfTrip} phút
                             </div>
                           </div>
@@ -265,27 +248,27 @@ export function RoutesPage() {
                       </td>
 
                       <td className="px-4 py-3 align-top">
-                        <div className="font-medium text-[#161D17]">{route.type}</div>
-                        <div className="mt-0.5 text-xs text-[#3D4A3F]/80">{route.operator}</div>
+                        <div className="font-medium text-ink">{route.type}</div>
+                        <div className="mt-0.5 text-xs text-ink-muted/80">{route.operator}</div>
                       </td>
 
                       <td className="px-4 py-3 align-top whitespace-nowrap">
-                        <span className="inline-flex rounded-full border border-[#BCCABC] bg-[#EEF6EB] px-2.5 py-0.5 text-xs font-semibold text-[#161D17]">
+                        <span className="inline-flex rounded-full border border-outline bg-surface-low px-2.5 py-0.5 text-xs font-semibold text-ink">
                           {formatVnd(route.fareVnd)}
                         </span>
-                        <div className="mt-1 text-xs text-[#3D4A3F]">
+                        <div className="mt-1 text-xs text-ink-muted">
                           {minutesToHHmm(route.startMinutes)}–{minutesToHHmm(route.endMinutes)} ·{' '}
                           {route.headwayMin}–{route.headwayMax}p
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs text-[#3D4A3F]">
+                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs text-ink-muted">
                         <div className="flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-[#1E88E5]" />
+                          <span className="h-2 w-2 rounded-full bg-outbound" />
                           <span>{dir0 ? `${dir0.stopCount}` : '—'}</span>
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+                          <span className="h-2 w-2 rounded-full bg-return" />
                           <span>{dir1 ? `${dir1.stopCount}` : '—'}</span>
                         </div>
                       </td>
@@ -298,7 +281,7 @@ export function RoutesPage() {
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
                             to={`/directions?routeId=${route.id}&direction=0`}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#EEF6EB] px-3 py-1.5 text-xs font-semibold text-[#0CA656] transition-colors hover:bg-[#BBEFC4]/70"
+                            className="inline-flex items-center gap-1 rounded-full bg-surface-low px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft/70"
                           >
                             <RouteIcon className="h-3.5 w-3.5" />
                             <span>Lộ trình</span>
@@ -308,7 +291,7 @@ export function RoutesPage() {
                             onClick={() => handleOpenEdit(route)}
                             aria-label={`Sửa tuyến ${route.routeNo}`}
                             title="Sửa"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#BCCABC] bg-white text-[#3D4A3F] transition-colors hover:bg-[#EEF6EB]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline bg-white text-ink-muted transition-colors hover:bg-surface-low"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -328,7 +311,7 @@ export function RoutesPage() {
                             onClick={() => setDeleteTarget(route)}
                             aria-label={`Xoá tuyến ${route.routeNo}`}
                             title="Xoá"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-white text-[#BA1A1A] transition-colors hover:bg-red-50"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-white text-danger transition-colors hover:bg-red-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -341,7 +324,7 @@ export function RoutesPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </Card>
 
       <RouteFormModal
         open={modalOpen}
