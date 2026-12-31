@@ -8,21 +8,81 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
-val localProps = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) {
-        file.inputStream().use { load(it) }
+fun loadOptionalProperties(fileName: String): Properties = Properties().apply {
+    val content = providers.fileContents(
+        rootProject.layout.projectDirectory.file(fileName)
+    ).asText.orNull
+    if (content != null) {
+        content.reader().use { load(it) }
     }
 }
 
-val configuredApiBaseUrl: String? = providers
-    .gradleProperty("TRAVELGO_API_BASE_URL")
-    .orNull
-    ?.trim()
-    ?.takeIf { it.isNotEmpty() }
-    ?: localProps.getProperty("api.base.url")
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
+val localProps = loadOptionalProperties("local.properties")
+val keystoreProps = loadOptionalProperties("keystore.properties")
+
+fun resolveConfigProperty(
+    gradleProperty: String,
+    envVar: String = gradleProperty,
+    fallbackProps: Properties? = null,
+    fallbackKey: String? = null
+): String? =
+    providers.gradleProperty(gradleProperty).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: providers.environmentVariable(envVar).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: fallbackKey?.let { key ->
+            fallbackProps?.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+val configuredApiBaseUrl: String? = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_API_BASE_URL",
+    envVar = "TRAVELGO_API_BASE_URL",
+    fallbackProps = localProps,
+    fallbackKey = "api.base.url"
+)
+
+val configuredVersionCode: Int = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_VERSION_CODE",
+    envVar = "TRAVELGO_VERSION_CODE"
+)?.let { raw ->
+    raw.toIntOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("TRAVELGO_VERSION_CODE must be a positive integer, got '$raw'")
+} ?: 1
+
+val configuredVersionName: String = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_VERSION_NAME",
+    envVar = "TRAVELGO_VERSION_NAME"
+) ?: "1.0.0"
+
+val releaseKeystoreFilePath: String? = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_KEYSTORE_FILE",
+    envVar = "TRAVELGO_KEYSTORE_FILE",
+    fallbackProps = keystoreProps,
+    fallbackKey = "storeFile"
+)
+val releaseKeystorePassword: String? = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_KEYSTORE_PASSWORD",
+    envVar = "TRAVELGO_KEYSTORE_PASSWORD",
+    fallbackProps = keystoreProps,
+    fallbackKey = "storePassword"
+)
+val releaseKeyAlias: String? = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_KEY_ALIAS",
+    envVar = "TRAVELGO_KEY_ALIAS",
+    fallbackProps = keystoreProps,
+    fallbackKey = "keyAlias"
+)
+val releaseKeyPassword: String? = resolveConfigProperty(
+    gradleProperty = "TRAVELGO_KEY_PASSWORD",
+    envVar = "TRAVELGO_KEY_PASSWORD",
+    fallbackProps = keystoreProps,
+    fallbackKey = "keyPassword"
+)
+
+val resolvedReleaseKeystoreFile = releaseKeystoreFilePath?.let { rootProject.file(it) }
+val hasReleaseSigningConfig: Boolean = resolvedReleaseKeystoreFile != null &&
+    resolvedReleaseKeystoreFile.isFile &&
+    releaseKeystorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 fun String.toBuildConfigStringLiteral(): String {
     val normalized = trim().trimEnd('/')
@@ -41,10 +101,21 @@ android {
         applicationId = "com.travelgo.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = configuredVersionCode
+        versionName = configuredVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    if (hasReleaseSigningConfig) {
+        signingConfigs {
+            create("release") {
+                storeFile = resolvedReleaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -55,9 +126,14 @@ android {
         release {
             val releaseApiBaseUrl = configuredApiBaseUrl ?: "https://api.travelgo.app"
             buildConfigField("String", "API_BASE_URL", releaseApiBaseUrl.toBuildConfigStringLiteral())
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -360,7 +436,9 @@ tasks.named("check") {
     dependsOn(verifyDomainPurity, verifyUiAntiSlop, verifyFeatureIsolation)
 }
 
-tasks.matching { it.name.startsWith("lintAnalyze") }.configureEach {
+tasks.matching {
+    it.name.startsWith("lintAnalyze") || it.name.startsWith("lintVitalAnalyze")
+}.configureEach {
     mustRunAfter(tasks.matching { it.name.startsWith("ksp") })
 }
 

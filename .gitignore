@@ -14,8 +14,19 @@ local.properties
 .env
 .env.*
 !.env.example
+.env.production.local
 *service-account*.json
 *-firebase-adminsdk-*.json
+
+# Android release signing keystores & build artifacts (NEVER commit)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.apk
+*.apk.sha256
+*.aab
 
 # Python bytecode
 __pycache__/
