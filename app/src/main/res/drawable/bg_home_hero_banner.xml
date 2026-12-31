@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="200dp"
+    android:viewportWidth="360"
+    android:viewportHeight="200">
+    <!-- Nền chuyển sắc xanh ngọc tươi giống phong cách MultiGo -->
+    <path android:pathData="M0,0H360V200H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="180"
+                android:endY="200"
+                android:startX="180"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#34D37B"
+                    android:offset="0.0" />
+                <item
+                    android:color="#0CA656"
+                    android:offset="0.52" />
+                <item
+                    android:color="#00733B"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Dải sáng chéo mờ tạo chiều sâu mềm mại -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M0,0H210C170,65 120,125 0,165Z" />
+    <path
+        android:fillColor="#12FFFFFF"
+        android:pathData="M240,0H360V120C315,95 275,55 240,0Z" />
+
+    <!-- Đường chân trời TP.HCM rất mờ phía nền sau -->
+    <path
+        android:fillColor="#14003317"
+        android:pathData="M0,200V165H26V142H48V158H64V128H92V152H112V138H134V162H156V116L166,108L176,116V158H204V136H226V156H246V132H254V112H260L265,86L270,112H276V132H284V158H306V138H332V160H360V200Z" />
+</vector>

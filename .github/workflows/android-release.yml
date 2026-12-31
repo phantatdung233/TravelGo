@@ -1,0 +1,291 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - 'app-v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Semantic version X.Y.Z (e.g. 1.0.0)'
+        required: true
+        type: string
+      version_code:
+        description: 'Optional positive integer Android versionCode override'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-apk:
+    name: Build, Sign & Publish Android Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit is on origin/main
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' (${GITHUB_SHA}) is not on origin/main. Merge into main before tagging an Android release."
+            exit 1
+          fi
+
+      - name: Validate release secrets and PROD_DATA_BASE_URL
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PROD_DATA_BASE_URL: ${{ vars.PROD_DATA_BASE_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] || missing+=("secret ANDROID_KEYSTORE_BASE64")
+          [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] || missing+=("secret ANDROID_KEYSTORE_PASSWORD")
+          [ -n "${ANDROID_KEY_ALIAS:-}" ] || missing+=("secret ANDROID_KEY_ALIAS")
+          [ -n "${ANDROID_KEY_PASSWORD:-}" ] || missing+=("secret ANDROID_KEY_PASSWORD")
+          [ -n "${PROD_DATA_BASE_URL:-}" ] || missing+=("variable PROD_DATA_BASE_URL")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions configuration: ${missing[*]}"
+            exit 1
+          fi
+
+          if ! [[ "${PROD_DATA_BASE_URL}" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::Repository variable PROD_DATA_BASE_URL must start with https:// (got '${PROD_DATA_BASE_URL}')"
+            exit 1
+          fi
+
+      - name: Resolve version name and monotonic versionCode
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            raw_version="${INPUT_VERSION_NAME#app-v}"
+            raw_version="${raw_version#v}"
+            if ! [[ "${raw_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Input version_name must match SemVer X.Y.Z[-prerelease] (got '${INPUT_VERSION_NAME}')"
+              exit 1
+            fi
+          else
+            if ! [[ "${REF_NAME}" =~ ^app-v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Tag '${REF_NAME}' must match app-vX.Y.Z[-prerelease] (dataset-v* tags are never released by this workflow)"
+              exit 1
+            fi
+            raw_version="${REF_NAME#app-v}"
+          fi
+
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          prerelease="${BASH_REMATCH[4]:-}"
+          version_name="${raw_version}"
+          release_tag="app-v${version_name}"
+          is_prerelease="false"
+          if [ -n "${prerelease}" ]; then
+            is_prerelease="true"
+          fi
+
+          if [ "$((10#${minor}))" -ge 100 ] || [ "$((10#${patch}))" -ge 100 ]; then
+            echo "::error::Version minor (${minor}) and patch (${patch}) must both be < 100 to guarantee monotonic versionCode ordering"
+            exit 1
+          fi
+
+          if [ -n "${INPUT_VERSION_CODE:-}" ]; then
+            if ! [[ "${INPUT_VERSION_CODE}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Input version_code must be a positive integer (got '${INPUT_VERSION_CODE}')"
+              exit 1
+            fi
+            version_code="${INPUT_VERSION_CODE}"
+          else
+            base_code="$((10#${major} * 10000 + 10#${minor} * 100 + 10#${patch}))"
+            if [ "${base_code}" -le 0 ]; then
+              echo "::error::Release version must be greater than 0.0.0 (got '${version_name}')"
+              exit 1
+            fi
+            if [ "${is_prerelease}" = "true" ]; then
+              if [[ "${prerelease}" =~ ([0-9]+)$ ]]; then
+                pre_num="$((10#${BASH_REMATCH[1]}))"
+              else
+                pre_num=1
+              fi
+              if [ "${pre_num}" -lt 1 ] || [ "${pre_num}" -gt 98 ]; then
+                echo "::error::Prerelease numeric suffix must be between 1 and 98 (got '${prerelease}')"
+                exit 1
+              fi
+              channel_offset="${pre_num}"
+            else
+              channel_offset=99
+            fi
+            version_code="$((base_code * 100 + channel_offset))"
+          fi
+
+          echo "Resolved release: tag=${release_tag}, versionName=${version_name}, versionCode=${version_code}, prerelease=${is_prerelease}"
+          {
+            echo "version_name=${version_name}"
+            echo "version_code=${version_code}"
+            echo "release_tag=${release_tag}"
+            echo "is_prerelease=${is_prerelease}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android verification suite
+        env:
+          PROD_DATA_BASE_URL: ${{ vars.PROD_DATA_BASE_URL }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          ./gradlew check \
+            "-PTRAVELGO_API_BASE_URL=${PROD_DATA_BASE_URL}" \
+            "-PTRAVELGO_VERSION_NAME=${VERSION_NAME}" \
+            "-PTRAVELGO_VERSION_CODE=${VERSION_CODE}"
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          keystore_path="${RUNNER_TEMP}/travelgo-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${keystore_path}"
+          chmod 600 "${keystore_path}"
+          if [ ! -s "${keystore_path}" ]; then
+            echo "::error::Decoded release keystore is empty"
+            exit 1
+          fi
+
+      - name: Build signed Release APK
+        env:
+          PROD_DATA_BASE_URL: ${{ vars.PROD_DATA_BASE_URL }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          TRAVELGO_KEYSTORE_FILE: ${{ runner.temp }}/travelgo-release.jks
+          TRAVELGO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TRAVELGO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TRAVELGO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease \
+            "-PTRAVELGO_API_BASE_URL=${PROD_DATA_BASE_URL}" \
+            "-PTRAVELGO_VERSION_NAME=${VERSION_NAME}" \
+            "-PTRAVELGO_VERSION_CODE=${VERSION_CODE}"
+
+      - name: Verify APK signature with apksigner
+        run: |
+          set -euo pipefail
+          apk_path="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "${apk_path}" ]; then
+            echo "::error::Expected signed release APK not found at ${apk_path}"
+            exit 1
+          fi
+
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          apksigner_bin=""
+          if [ -n "${sdk_root}" ] && [ -d "${sdk_root}/build-tools" ]; then
+            apksigner_bin="$(find "${sdk_root}/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "${apksigner_bin}" ]; then
+            apksigner_bin="$(command -v apksigner || true)"
+          fi
+          if [ -z "${apksigner_bin}" ]; then
+            echo "::error::apksigner binary not found in Android SDK build-tools"
+            exit 1
+          fi
+
+          echo "Using apksigner: ${apksigner_bin}"
+          "${apksigner_bin}" verify --verbose --print-certs "${apk_path}"
+
+      - name: Prepare versioned APK and SHA-256 checksum
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          out_dir="${RUNNER_TEMP}/release-assets"
+          mkdir -p "${out_dir}"
+          apk_name="TravelGo-v${VERSION_NAME}.apk"
+          cp "app/build/outputs/apk/release/app-release.apk" "${out_dir}/${apk_name}"
+          (
+            cd "${out_dir}"
+            sha256sum "${apk_name}" > "${apk_name}.sha256"
+            cat "${apk_name}.sha256"
+          )
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ "${RELEASE_TAG}" != app-v* ]]; then
+            echo "::error::Refusing to publish non-app tag '${RELEASE_TAG}'"
+            exit 1
+          fi
+
+          out_dir="${RUNNER_TEMP}/release-assets"
+          apk_name="TravelGo-v${VERSION_NAME}.apk"
+          apk_file="${out_dir}/${apk_name}"
+          sha_file="${out_dir}/${apk_name}.sha256"
+          checksum="$(awk '{print $1}' "${sha_file}")"
+
+          notes="$(cat <<EOF
+          ## TravelGo Android v${VERSION_NAME}
+
+          - **Version Name:** \`${VERSION_NAME}\`
+          - **Version Code:** \`${VERSION_CODE}\`
+          - **Artifact:** \`${apk_name}\`
+          - **SHA-256:** \`${checksum}\`
+
+          Verify integrity before installing:
+          \`\`\`bash
+          sha256sum -c ${apk_name}.sha256
+          \`\`\`
+          EOF
+          )"
+
+          release_flags=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            release_flags+=(--prerelease)
+          fi
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${apk_file}" "${sha_file}" --clobber
+            gh release edit "${RELEASE_TAG}" "${release_flags[@]}" --title "TravelGo v${VERSION_NAME}" --notes "${notes}"
+          else
+            gh release create "${RELEASE_TAG}" "${apk_file}" "${sha_file}" \
+              "${release_flags[@]}" \
+              --target "${GITHUB_SHA}" \
+              --title "TravelGo v${VERSION_NAME}" \
+              --notes "${notes}"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/travelgo-release.jks"

@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: travelgo-cms
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTO_SEED_ON_START
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: GITHUB_PAGES_BRANCH
+        value: gh-pages
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: GITHUB_STORAGE_REPO
+        sync: false
+      - key: GITHUB_STORAGE_TOKEN
+        sync: false
+      - key: GITHUB_PAGES_CNAME
+        sync: false

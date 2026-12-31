@@ -1,7 +1,13 @@
-# Dữ liệu nền cố định, không đồng bộ theo mạng lưới hiện hành
+# Dữ liệu nền chuẩn hoá, quản trị tập trung tại Backend SQLite CMS
 
-TravelGo lấy bộ 129 tuyến trong `data/raw/` làm dữ liệu nền cố định và không cập nhật theo mạng lưới, giá vé hay chính sách miễn vé hiện hành của thành phố. Phần nghiên cứu thị trường trong PRD chỉ dùng làm bối cảnh, không dùng để sửa dữ liệu; các giá trị thiếu hoặc mâu thuẫn được hiển thị rõ là thiếu hoặc mâu thuẫn thay vì suy đoán. Chỉ bộ dữ liệu nền mới kiểm chứng được trực tiếp, còn việc bám mạng lưới hiện hành cần nguồn dữ liệu mở mà đợt khảo sát không tìm thấy.
+> **Cập nhật ngày 31/12/2026 (Spec #81)**: Chuyển nguồn chân lý (Source of Truth) của **Bộ dữ liệu nền** từ tệp JSON nhúng cứng trong APK sang cơ sở dữ liệu quan hệ SQLite tại Backend (`backend/`), quản trị qua Web Admin (`admin-web/`) với vòng đời trạng thái tuyến `DRAFT` / `PUBLISHED` / `ARCHIVED` và đồng bộ snapshot qua HTTP khi ứng dụng khởi động lần đầu (sau đó dùng cache cục bộ hoàn toàn ngoại tuyến). Bộ dữ liệu gốc `.xyz` và quy trình nạp khởi tạo 118 tuyến được chuyển vào `backend/seed/raw/` và `backend/src/seed/seedBaseline.ts`.
+
+## Bối cảnh & nguyên tắc lọc dữ liệu
+
+TravelGo lấy tập con **118 tuyến phổ thông** đầy đủ dữ liệu được lọc từ 129 tuyến gốc trong `backend/seed/raw/` làm dữ liệu nền khởi tạo (`1.0.0`, gồm 236 chiều tuyến, 4.279 trạm, 9.888 lượt trạm) và không tự động đồng bộ theo mạng lưới hay thời gian thực từ bên ngoài. Các tuyến đặc biệt hoặc thiếu/lệch dữ liệu trong nguồn gốc (11 tuyến) và các trạm mồ côi không thuộc tuyến nào được loại bỏ ngay ở bước chuẩn hoá/kiểm định thay vì gánh logic xử lý ngoại lệ trong ứng dụng.
 
 ## Consequences
 
-App luôn phải nói rõ kết quả là trên mạng tuyến nền; cập nhật dữ liệu hiện hành là việc của giai đoạn sau MVP.
+- Mọi chỉnh sửa **Tuyến**, **Trạm**, **Chiều tuyến**, **Lượt trạm** và **Đoạn hình dạng** đều thực hiện qua Web Admin và lưu trên SQLite; tuyến `DRAFT` hoặc `ARCHIVED` không bị xuất vào snapshot phát hành.
+- Trước mỗi lần phát hành, Backend chạy bộ kiểm định toàn vẹn đồ thị đảm bảo mọi tuyến `PUBLISHED` đều có đủ 2 chiều, ≥ 2 trạm mỗi chiều, thứ tự `StationOrder` liên tục, giá vé/giãn cách/giờ hoạt động hợp lệ, đủ đoạn hình dạng và 0 trạm mồ côi.
+- Ứng dụng Android không còn nhúng sẵn JSON nền trong APK (giữ bản cài nhẹ và luôn nhận dữ liệu mới nhất từ CMS), đồng thời vẫn giữ nguyên tốc độ tra cứu, tìm **Phương án** Dijkstra ngoại tuyến sau lần đồng bộ đầu tiên và luôn nêu rõ mọi thời lượng chuyến đi là ước tính.

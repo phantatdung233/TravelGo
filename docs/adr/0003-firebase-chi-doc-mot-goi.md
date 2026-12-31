@@ -1,3 +1,15 @@
-# Firebase chỉ đọc, dữ liệu phát theo một gói phiên bản
+# [Đã thay thế] Firebase chỉ đọc, dữ liệu phát theo một gói phiên bản
 
-Dữ liệu tuyến/trạm được nhúng sẵn trong app; bản cập nhật do nhóm phát hành dưới dạng một gói nén (zip) kèm manifest gồm số phiên bản, mã băm và kích thước, đặt trên Firebase Storage. Firestore chỉ giữ một tài liệu "latest" trỏ tới gói đó, quy tắc bảo mật chỉ cho đọc. Cách chia mỗi tuyến một tài liệu đã bị loại vì số lượt đọc tăng theo số tuyến và không kiểm tra được tính toàn vẹn của cả bộ dữ liệu. App chỉ thay dữ liệu sau khi tải xong, kiểm mã băm và đọc được; lỗi ở bất kỳ bước nào thì giữ bản đang dùng.
+> **Trạng thái**: Đã thay thế ngày 31/12/2026 (Spec #81) bởi kiến trúc **Backend SQLite CMS + Đồng bộ Snapshot HTTP** với lớp lưu trữ trừu tượng `ReleaseStorage` và cơ chế rollback theo SemVer tăng tiến (xem [docs/backend-admin.md](../backend-admin.md)). Toàn bộ tệp JSON nhúng sẵn trong APK (`assets/baseline/`) và phụ thuộc Firebase (`google-services.json`, Firestore, Firebase Storage) đã được gỡ bỏ để tránh yêu cầu gói trả phí Firebase Blaze và cho phép quản trị quan hệ trực quan qua Web Admin.
+>
+> **Nguyên lý cốt lõi vẫn được giữ nguyên**: dữ liệu phát hành cho ứng dụng Android vẫn là **một gói nén `.zip` bất biến** kèm `manifest.json`, mã băm `SHA-256` ở cả cấp gói lẫn từng tệp JSON (`stops.json`, `directions.json`, `routes.json`), và kiểm tra toàn vẹn trước khi kích hoạt bản mới (lỗi ở bất kỳ bước nào đều giữ nguyên bản đang dùng).
+
+## Bối cảnh & quyết định lịch sử (MVP)
+
+Ở giai đoạn MVP ban đầu, dữ liệu tuyến/trạm được nhúng sẵn trong app; bản cập nhật do nhóm phát hành dưới dạng một gói nén (zip) kèm manifest gồm số phiên bản, mã băm và kích thước, đặt trên Firebase Storage. Firestore chỉ giữ một tài liệu "latest" trỏ tới gói đó, quy tắc bảo mật chỉ cho đọc. Cách chia mỗi tuyến một tài liệu đã bị loại vì số lượt đọc tăng theo số tuyến và không kiểm tra được tính toàn vẹn của cả bộ dữ liệu. App chỉ thay dữ liệu sau khi tải xong, kiểm mã băm và đọc được; lỗi ở bất kỳ bước nào thì giữ bản đang dùng.
+
+## Hệ quả hiện tại
+
+- Backend Node.js/TypeScript + SQLite (`backend/`) phục vụ công khai `GET /api/releases/latest` và `GET /api/releases/:version/package.zip` (kèm `ETag` và `Cache-Control: immutable`) từ `ReleaseStorage` (mặc định ổ đĩa cục bộ, hoán đổi sang S3/R2 chỉ bằng một adapter).
+- Khi rollback về một bản cũ, Backend phát hành một phiên bản SemVer tăng tiến mới mang nguyên nội dung `stops.json`, `directions.json`, `routes.json` của bản cũ (ghi nhận `rollbackFromVersion`), giúp mọi máy Android tự động cập nhật lùi an toàn mà không cần cơ chế cho phép hạ phiên bản.
+- Ứng dụng Android tải gói qua `HttpDataUpdateRemoteSource` (OkHttp), đồng bộ lần đầu trên `InitialSyncScreen`, sau đó lưu cache cục bộ và chạy hoàn toàn ngoại tuyến.
