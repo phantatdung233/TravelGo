@@ -17,7 +17,7 @@ import type {
   SnapshotRouteDto,
   SnapshotStopDto,
 } from "../domain/types.js";
-import { BadRequestError, NotFoundError, ValidationError } from "../errors.js";
+import { AppError, BadRequestError, NotFoundError, ValidationError } from "../errors.js";
 import type { ReleaseStorage } from "../storage/releaseStorage.js";
 import { ValidationService } from "./validationService.js";
 
@@ -304,6 +304,15 @@ export class ReleaseService {
         );
       }
 
+      const actualSha256 = sha256Hex(targetZip);
+      if (actualSha256 !== targetRow.sha256) {
+        throw new AppError(
+          500,
+          "RELEASE_PACKAGE_CORRUPTED",
+          `Gói nén của bản phát hành ${targetVersion} bị lỗi toàn vẹn SHA-256 (kỳ vọng ${targetRow.sha256}, thực tế ${actualSha256}).`,
+        );
+      }
+
       const zip = await JSZip.loadAsync(targetZip);
       const stopsEntry = zip.file("stops.json");
       const directionsEntry = zip.file("directions.json");
@@ -347,6 +356,32 @@ export class ReleaseService {
     });
   }
 
+  private async publishLatestWithRetry(publicDto: PublicReleaseDto): Promise<void> {
+    if (!this.releaseStorage.publishLatest) {
+      return;
+    }
+    try {
+      await this.releaseStorage.publishLatest(publicDto);
+    } catch {
+      // One automatic retry for transient upstream/network failures.
+      await this.releaseStorage.publishLatest(publicDto);
+    }
+  }
+
+  async syncActiveReleaseToPublisher(): Promise<boolean> {
+    if (!this.releaseStorage.publishLatest) {
+      return false;
+    }
+    return this.withReleaseLock(async () => {
+      const latest = await this.getLatestRelease();
+      if (!latest) {
+        return false;
+      }
+      await this.publishLatestWithRetry(latest);
+      return true;
+    });
+  }
+
   private async persistAndActivateRelease(params: {
     version: string;
     releasedAt: string;
@@ -357,13 +392,21 @@ export class ReleaseService {
     notes: string;
     rollbackFromVersion: string | null;
   }): Promise<AdminReleaseDto> {
-    const storageKey = `baseline-${params.version}.zip`;
-    if (await this.releaseStorage.exists(storageKey)) {
+    const existingRelease = await this.db.queryOne<{ version: string }>(
+      "SELECT version FROM dataset_releases WHERE version = ?",
+      [params.version],
+    );
+    if (existingRelease) {
       throw new BadRequestError(
-        `Tệp gói phát hành ${storageKey} đã tồn tại trong kho lưu trữ.`,
-        "RELEASE_STORAGE_CONFLICT",
+        `Phiên bản ${params.version} đã tồn tại.`,
+        "RELEASE_ALREADY_EXISTS",
       );
     }
+
+    // Database `dataset_releases` is the source of truth: any pre-existing `.zip`
+    // in external storage without a matching DB row is treated as a stale orphan
+    // artifact and safely overwritten by `releaseStorage.save()`.
+    const storageKey = `baseline-${params.version}.zip`;
 
     const files: DatasetManifestDto["files"] = {
       "stops.json": { sizeBytes: params.stopsBuf.length, sha256: sha256Hex(params.stopsBuf) },
@@ -431,7 +474,7 @@ export class ReleaseService {
 
     if (this.releaseStorage.publishLatest) {
       const { isActive: _isActive, ...publicDto } = activated;
-      await this.releaseStorage.publishLatest(publicDto);
+      await this.publishLatestWithRetry(publicDto);
     }
 
     return activated;

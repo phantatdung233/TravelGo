@@ -3,15 +3,8 @@ import path from "node:path";
 import type { PublicReleaseDto } from "../domain/types.js";
 
 /**
- * Optional publisher hook for distributing the active release metadata snapshot
- * (e.g., publishing `api/releases/latest` + `CNAME` to GitHub Pages).
- */
-export interface SnapshotPublisher {
-  publishLatest(latest: PublicReleaseDto): Promise<void>;
-}
-
-/**
- * Storage abstraction for immutable release `.zip` packages.
+ * Storage abstraction for immutable release `.zip` packages and optional
+ * public metadata snapshot publishing (e.g., GitHub Releases + `gh-pages`).
  * Swap `LocalDiskReleaseStorage` with `GitHubReleaseStorage` (or S3/R2) in `buildApp`
  * when moving release artifacts to external object storage.
  */

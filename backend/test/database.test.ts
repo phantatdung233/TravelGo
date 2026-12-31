@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openDatabase, resolveDatabaseTarget, withTransaction } from "../src/db/database.js";
+import { openDatabase, resolveDatabaseTarget } from "../src/db/database.js";
+import { TransitService } from "../src/services/transitService.js";
 
 describe("Async libSQL / Turso SqlDatabase seam", () => {
   const tempDirs: string[] = [];
@@ -92,7 +93,7 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
 
       // Failed transaction rolls back cleanly.
       await expect(
-        withTransaction(db, async (tx) => {
+        db.withTransaction(async (tx) => {
           await tx.execute(
             `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
              VALUES (?, ?, ?, ?, ?, ?)`,
@@ -167,6 +168,35 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
         ["Persisted Stop"],
       );
       expect(row?.name).toBe("Persisted Stop");
+
+      // Concurrent transactions & reads on file-backed SQLite serialize safely without collisions.
+      const now = new Date().toISOString();
+      await Promise.all([
+        fileDb2.withTransaction(async (tx) => {
+          await new Promise((r) => setTimeout(r, 15));
+          await tx.execute(
+            `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
+             VALUES (?, '', 10.77, 106.69, 'file-tx1', ?)`,
+            ["FileTx1", now],
+          );
+        }),
+        fileDb2.withTransaction(async (tx) => {
+          await tx.execute(
+            `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
+             VALUES (?, '', 10.77, 106.69, 'file-tx2', ?)`,
+            ["FileTx2", now],
+          );
+        }),
+        fileDb2.queryAll("SELECT * FROM stops"),
+      ]);
+      const persistedNames = await fileDb2.queryAll<{ name: string }>(
+        "SELECT name FROM stops ORDER BY name ASC",
+      );
+      expect(persistedNames.map((s) => s.name)).toEqual([
+        "FileTx1",
+        "FileTx2",
+        "Persisted Stop",
+      ]);
     } finally {
       await fileDb2.close();
     }
@@ -199,6 +229,62 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
       expect(all.map((s) => s.name)).toEqual(["Tx1", "Tx2"]);
     } finally {
       await memDb.close();
+    }
+  });
+
+  it("deleteRoute removes stop_visits and directions explicitly even if PRAGMA foreign_keys = OFF", async () => {
+    const db = await openDatabase(":memory:");
+    try {
+      const transit = new TransitService(db);
+      const stopA = await transit.createStop({
+        name: "Trạm A",
+        address: "Q1",
+        lat: 10.77,
+        lng: 106.69,
+      });
+      const stopB = await transit.createStop({
+        name: "Trạm B",
+        address: "Q3",
+        lat: 10.78,
+        lng: 106.7,
+      });
+      const route = await transit.createRoute({
+        routeNo: "99",
+        name: "Test Route",
+        type: "Phổ thông",
+        operator: "Op",
+        fareVnd: 5000,
+        headwayMin: 10,
+        headwayMax: 15,
+        startMinutes: 300,
+        endMinutes: 1200,
+        timeOfTrip: "30",
+        totalTrip: "50",
+        timetableIn: "",
+        timetableOut: "",
+        status: "DRAFT",
+      });
+      await transit.replaceDirectionVisits(`R${route.id}:0`, [
+        { stopId: stopA.id, pathPoints: "" },
+        { stopId: stopB.id, pathPoints: "106.69,10.77 106.7,10.78" },
+      ]);
+
+      // Simulate stateless remote Hrana stream where foreign_keys defaults OFF.
+      await db.execute("PRAGMA foreign_keys = OFF;");
+      await transit.deleteRoute(route.id);
+
+      const remainingDirs = await db.queryAll(
+        "SELECT id FROM directions WHERE route_id = ?",
+        [route.id],
+      );
+      const remainingVisits = await db.queryAll(
+        "SELECT id FROM stop_visits WHERE direction_id LIKE ?",
+        [`R${route.id}:%`],
+      );
+      expect(remainingDirs).toHaveLength(0);
+      expect(remainingVisits).toHaveLength(0);
+    } finally {
+      await db.close();
     }
   });
 });

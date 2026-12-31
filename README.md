@@ -67,7 +67,7 @@ TravelGo/
 ## Cài đặt & khởi chạy
 
 **Yêu cầu**:
-- **Backend & Web Admin**: Node.js `>= 22.5` (khuyến nghị Node 24/26 có `node:sqlite`), npm.
+- **Backend & Web Admin**: Node.js `>= 22.5`, npm.
 - **Android**: Android Studio hỗ trợ AGP 9.4+, JDK 17+, thiết bị hoặc máy ảo Android 8.0+ (`API 26+`).
 
 ### 1. Khởi chạy Backend & nạp dữ liệu gốc (`1.0.0`)
@@ -85,7 +85,7 @@ Backend mặc định lắng nghe tại `http://localhost:3001` (sẵn sàng ph�
 cd admin-web && npm ci && npm run dev
 ```
 
-Mở `http://localhost:5173` và đăng nhập bằng `ADMIN_PASSWORD` trong `backend/.env`. Xem hướng dẫn vận hành chi tiết (API, Publish/Rollback, sao lưu SQLite, hoán đổi `ReleaseStorage` sang S3/R2) tại [docs/backend-admin.md](./docs/backend-admin.md).
+Mở `http://localhost:5173` và đăng nhập bằng `ADMIN_PASSWORD` trong `backend/.env`. Xem hướng dẫn vận hành chi tiết (API, Publish/Rollback, sao lưu SQLite, `ReleaseStorage` với GitHub Releases / S3 / R2) tại [docs/backend-admin.md](./docs/backend-admin.md).
 
 ### 3. Biên dịch & chạy ứng dụng Android
 
@@ -120,7 +120,7 @@ Hệ thống hỗ trợ triển khai Production **$0/tháng** (không cần th�
   ```
 - **Android** (unit/Compose/Hilt tests, 22 ca nghiệm thu, Android Lint, 3 architecture guards, đóng gói APK & biên dịch `androidTest`):
   ```bash
-  ./gradlew check :app:assembleDebug :app:compileDebugAndroidTestKotlin
+  ./gradlew check :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin
   ```
 - **Kiểm thử tích hợp trên thiết bị/máy ảo kết nối**:
   ```bash

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AppConfig } from "../config.js";
-import { UnauthorizedError } from "../errors.js";
+import { TooManyRequestsError, UnauthorizedError } from "../errors.js";
+import type { LoginRateLimiter } from "./loginRateLimiter.js";
 
 export const ADMIN_SESSION_COOKIE = "tg_admin_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -72,16 +73,30 @@ export function verifySessionToken(
   }
 }
 
+const BEARER_HEADER_REGEX = /^Bearer(?:\s+(.*))?$/i;
+
+function parseBearerAuthHeader(request: FastifyRequest): {
+  present: boolean;
+  token: string;
+} {
+  const authHeader = request.headers.authorization;
+  if (typeof authHeader !== "string") {
+    return { present: false, token: "" };
+  }
+  const match = BEARER_HEADER_REGEX.exec(authHeader.trim());
+  if (!match) {
+    return { present: false, token: "" };
+  }
+  return { present: true, token: (match[1] ?? "").trim() };
+}
+
 export function isAdminAuthenticated(
   request: FastifyRequest,
   config: Pick<AppConfig, "adminPassword" | "sessionSecret">,
 ): boolean {
-  const authHeader = request.headers.authorization;
-  if (typeof authHeader === "string") {
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (match?.[1] && verifyAdminPassword(match[1].trim(), config.adminPassword)) {
-      return true;
-    }
+  const bearer = parseBearerAuthHeader(request);
+  if (bearer.present) {
+    return bearer.token.length > 0 && verifyAdminPassword(bearer.token, config.adminPassword);
   }
 
   const cookieToken = request.cookies?.[ADMIN_SESSION_COOKIE];
@@ -123,8 +138,29 @@ export function clearAdminSessionCookie(
 
 export function createRequireAdminAuth(
   config: Pick<AppConfig, "adminPassword" | "sessionSecret">,
+  loginRateLimiter?: LoginRateLimiter,
 ) {
   return async function requireAdminAuth(request: FastifyRequest): Promise<void> {
+    const bearer = parseBearerAuthHeader(request);
+    if (bearer.present) {
+      const clientKey = request.ip;
+      if (loginRateLimiter) {
+        const rateStatus = loginRateLimiter.check(clientKey);
+        if (!rateStatus.allowed) {
+          throw new TooManyRequestsError(rateStatus.retryAfterSeconds);
+        }
+      }
+      if (
+        bearer.token.length > 0 &&
+        verifyAdminPassword(bearer.token, config.adminPassword)
+      ) {
+        loginRateLimiter?.reset(clientKey);
+        return;
+      }
+      loginRateLimiter?.recordFailure(clientKey);
+      throw new UnauthorizedError();
+    }
+
     if (!isAdminAuthenticated(request, config)) {
       throw new UnauthorizedError();
     }

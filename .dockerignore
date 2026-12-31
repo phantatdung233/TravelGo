@@ -5,10 +5,15 @@ app/
 backend/data
 backend/storage
 backend/.env*
+backend/test/
 .env*
 admin-web/.vite
+keystore.properties
 *.jks
 *.keystore
+*.p12
+*.pk8
 *.apk
+*.aab
 .gradle
 docs/

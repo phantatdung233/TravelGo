@@ -212,65 +212,55 @@ finish() {
 
 run_wizard() {
 
-# Library defaults ENV_FILE to ".env"; keep dev .env untouched and write all
-# production secrets to gitignored .env.production.local (mode 0600) unless
-# the caller explicitly exported a custom ENV_FILE path.
-local repo_root
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-if [[ -z "${ENV_FILE:-}" || "$ENV_FILE" == ".env" ]]; then
-  if [[ "$(pwd)" == "$repo_root" ]]; then
-    ENV_FILE=".env.production.local"
-  else
-    ENV_FILE="${repo_root}/.env.production.local"
-  fi
-fi
+trim() {
+  local v="${1:-}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
+}
 
-TOTAL_STAGES=8
+# Resolve repository root from script location and cd there so `gh secret set` /
+# `gh variable set` always target the repository regardless of invocation CWD.
+# Keep dev .env untouched by writing to gitignored .env.production.local (0600)
+# unless the caller explicitly exported a custom ENV_FILE path.
+local orig_pwd script_dir repo_root
+orig_pwd="$(pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(git -C "$script_dir" rev-parse --show-toplevel 2>/dev/null || (cd "${script_dir}/.." && pwd))"
+if [[ -z "${ENV_FILE:-}" || "$ENV_FILE" == ".env" ]]; then
+  ENV_FILE=".env.production.local"
+elif [[ "$ENV_FILE" != /* ]]; then
+  ENV_FILE="${orig_pwd}/${ENV_FILE}"
+fi
+cd "$repo_root"
+
+TOTAL_STAGES=9
 
 banner 'TravelGo · Thiết lập hạ tầng Production miễn phí ($0)'
 
 # ── Stage 1: Kiểm tra công cụ & Tên miền (DOMAIN) ─────────────────────────
 stage "Kiểm tra công cụ & Tên miền (DOMAIN)"
-say "Kiểm tra công cụ cục bộ và khai báo tên miền riêng cho hạ tầng Production."
-note "Mọi giá trị thu thập sẽ lưu an toàn vào '${ENV_FILE}' (quyền 0600, đã chặn gitignore)."
+note "Lưu cục bộ an toàn vào '${ENV_FILE}' (0600, đã chặn gitignore)."
 
-if command -v gh >/dev/null 2>&1; then
-  if gh auth status >/dev/null 2>&1; then
-    step "gh: đã cài và đã đăng nhập GitHub."
-  else
-    warn "gh đã cài nhưng chưa đăng nhập. Hãy mở terminal khác chạy 'gh auth login' trước Chặng 5 để nạp tự động GitHub Secrets."
-  fi
+local ready_tools=()
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  ready_tools+=("gh")
+elif command -v gh >/dev/null 2>&1; then
+  warn "gh chưa đăng nhập — chạy 'gh auth login' trước Chặng 6 để tự nạp GitHub Secrets."
 else
-  warn "Chưa tìm thấy GitHub CLI (gh). Chặng 5 sẽ ghi nhận danh sách Secret/Variable để bạn nạp tay (hoặc cài gh tại https://cli.github.com/)."
+  warn "Thiếu gh CLI — Chặng 6 sẽ ghi nhận Secrets/Variable để bạn nạp tay."
 fi
+command -v keytool >/dev/null 2>&1 && ready_tools+=("keytool") || warn "Thiếu keytool (JDK 17+/21) — cần để tạo mới .jks ở Chặng 5."
+command -v openssl >/dev/null 2>&1 && ready_tools+=("openssl") || warn "Thiếu openssl — Chặng 4 sẽ nhập tay mật khẩu & khóa phiên."
+command -v base64  >/dev/null 2>&1 && ready_tools+=("base64")  || warn "Thiếu base64 — Chặng 6 không mã hoá tự động keystore."
+(( ${#ready_tools[@]} )) && step "Công cụ sẵn sàng: ${ready_tools[*]}"
 
-if command -v keytool >/dev/null 2>&1; then
-  step "keytool: sẵn sàng (JDK)."
-else
-  warn "Chưa tìm thấy 'keytool' (đi kèm JDK 17+/21). Cần có nếu bạn muốn sinh mới keystore .jks ở Chặng 5."
-fi
-
-if command -v openssl >/dev/null 2>&1; then
-  step "openssl: sẵn sàng (hỗ trợ tự sinh mật khẩu & khóa phiên mạnh ở Chặng 4)."
-else
-  warn "Chưa tìm thấy 'openssl'. Ở Chặng 4 bạn sẽ nhập tay ADMIN_PASSWORD và SESSION_SECRET."
-fi
-
-if command -v base64 >/dev/null 2>&1; then
-  step "base64: sẵn sàng (mã hoá keystore ở Chặng 5)."
-else
-  warn "Chưa tìm thấy 'base64'. Chặng 5 sẽ không mã hoá tự động tệp keystore .jks."
-fi
-
-say ""
-say "Nhập tên miền gốc bạn sở hữu (ví dụ: travelgo.vn — KHÔNG gồm https:// hay admin./data.)."
+say "Nhập tên miền gốc bạn quản lý DNS (ví dụ: travelgo.vn — KHÔNG gồm https:// hay admin./data.)."
 local raw_domain="" norm_domain=""
 DOMAIN=""
 while :; do
   ask DOMAIN "Tên miền gốc (DOMAIN):"
-  raw_domain="${DOMAIN:-}"
-  raw_domain="${raw_domain#"${raw_domain%%[![:space:]]*}"}"
-  raw_domain="${raw_domain%"${raw_domain##*[![:space:]]}"}"
+  raw_domain="$(trim "${DOMAIN:-}")"
   norm_domain="$(printf '%s' "$raw_domain" | tr '[:upper:]' '[:lower:]')"
   norm_domain="${norm_domain#https://}"
   norm_domain="${norm_domain#http://}"
@@ -280,7 +270,7 @@ while :; do
     DOMAIN="$norm_domain"
     break
   fi
-  warn "Tên miền '${raw_domain}' không hợp lệ. Hãy nhập dạng 'travelgo.vn' (chỉ tên miền gốc, không dấu cách)."
+  warn "Tên miền '${raw_domain}' không hợp lệ (cần dạng 'travelgo.vn', không dấu cách)."
 done
 
 ADMIN_HOST="admin.${DOMAIN}"
@@ -290,12 +280,7 @@ GITHUB_PAGES_CNAME="data.${DOMAIN}"
 PROD_DATA_BASE_URL="https://data.${DOMAIN}"
 GITHUB_STORAGE_REPO="phantatdung233/TravelGo"
 
-say ""
-note "Các địa chỉ Production suy ra từ '${DOMAIN}':"
-note "  • Web Admin & CMS API : https://${ADMIN_HOST}"
-note "  • Public Data CDN 24/7: https://${DATA_HOST}"
-note "  • Kho lưu trữ GitHub  : ${GITHUB_STORAGE_REPO}"
-
+note "Suy ra: Admin=https://${ADMIN_HOST} · Data CDN=https://${DATA_HOST} · Repo=${GITHUB_STORAGE_REPO}"
 write_env DOMAIN "$DOMAIN"
 write_env ADMIN_HOST "$ADMIN_HOST"
 write_env DATA_HOST "$DATA_HOST"
@@ -303,45 +288,34 @@ write_env CORS_ORIGIN "$CORS_ORIGIN"
 write_env GITHUB_PAGES_CNAME "$GITHUB_PAGES_CNAME"
 write_env PROD_DATA_BASE_URL "$PROD_DATA_BASE_URL"
 write_env GITHUB_STORAGE_REPO "$GITHUB_STORAGE_REPO"
-pause "Nhấn Enter để sang Chặng 2 (Turso Cloud DB)..."
+pause "Nhấn Enter sang Chặng 2 (Turso Cloud DB)..."
 
 # ── Stage 2: Cơ sở dữ liệu đám mây Turso (libSQL) ─────────────────────────
 stage "Cơ sở dữ liệu đám mây Turso (libSQL)"
-say "Tạo cơ sở dữ liệu SQLite đám mây miễn phí trên Turso để dữ liệu không mất khi Render ngủ."
+say "Tạo SQLite đám mây miễn phí trên Turso để dữ liệu bền vững khi Render ngủ."
 open_url "https://app.turso.tech/"
-step "Đăng nhập Turso Dashboard (gói Starter miễn phí, không cần thẻ tín dụng)."
-step "Tạo DB mới tên 'travelgo-prod' (chọn vùng gần Việt Nam nhất, ví dụ Singapore)."
-step "Mở DB 'travelgo-prod' → sao chép Database URL (bắt đầu bằng 'libsql://...')."
-step "Bấm 'Create Token' → chọn quyền Read & Write → sao chép Auth Token."
-note "Hoặc chạy nhanh bằng Turso CLI:"
-note "  turso db create travelgo-prod"
-note "  turso db show --url travelgo-prod"
-note "  turso db tokens create travelgo-prod"
+step "Đăng nhập Turso Starter ($0) → tạo DB 'travelgo-prod' (chọn vùng Singapore)."
+step "Sao chép Database URL (bắt đầu bằng 'libsql://...')."
+step "Bấm 'Create Token' (Read & Write) → sao chép Auth Token."
+note "Hoặc CLI: turso db create travelgo-prod && turso db show --url travelgo-prod && turso db tokens create travelgo-prod"
 
 local turso_url_trim="" turso_url_lower="" turso_tok_trim=""
 TURSO_DATABASE_URL=""
 while :; do
   ask TURSO_DATABASE_URL "Dán TURSO_DATABASE_URL (libsql://...):"
-  turso_url_trim="${TURSO_DATABASE_URL:-}"
-  turso_url_trim="${turso_url_trim#"${turso_url_trim%%[![:space:]]*}"}"
-  turso_url_trim="${turso_url_trim%"${turso_url_trim##*[![:space:]]}"}"
+  turso_url_trim="$(trim "${TURSO_DATABASE_URL:-}")"
   turso_url_lower="$(printf '%s' "$turso_url_trim" | tr '[:upper:]' '[:lower:]')"
   if [[ "$turso_url_lower" =~ ^(libsql|https|wss)://[^[:space:]]+$ ]]; then
     TURSO_DATABASE_URL="$turso_url_trim"
-    if [[ "$turso_url_lower" != libsql://* ]]; then
-      note "Ghi chú: URL dùng giao thức không phải 'libsql://' vẫn hợp lệ nhưng 'libsql://' là chuẩn khuyến nghị của Turso."
-    fi
     break
   fi
-  warn "TURSO_DATABASE_URL phải bắt đầu bằng 'libsql://' (hoặc https:// / wss://) và không chứa dấu cách."
+  warn "TURSO_DATABASE_URL phải dùng giao thức bảo mật libsql://, https:// hoặc wss:// (không dấu cách)."
 done
 
 TURSO_AUTH_TOKEN=""
 while :; do
-  ask_secret TURSO_AUTH_TOKEN "Dán TURSO_AUTH_TOKEN (ẩn khi nhập):"
-  turso_tok_trim="${TURSO_AUTH_TOKEN:-}"
-  turso_tok_trim="${turso_tok_trim#"${turso_tok_trim%%[![:space:]]*}"}"
-  turso_tok_trim="${turso_tok_trim%"${turso_tok_trim##*[![:space:]]}"}"
+  ask_secret TURSO_AUTH_TOKEN "Dán TURSO_AUTH_TOKEN:"
+  turso_tok_trim="$(trim "${TURSO_AUTH_TOKEN:-}")"
   if [[ -n "$turso_tok_trim" ]]; then
     TURSO_AUTH_TOKEN="$turso_tok_trim"
     break
@@ -351,115 +325,121 @@ done
 
 write_env TURSO_DATABASE_URL "$TURSO_DATABASE_URL"
 write_env TURSO_AUTH_TOKEN "$TURSO_AUTH_TOKEN"
-pause "Nhấn Enter để sang Chặng 3 (GitHub Fine-Grained Token)..."
+pause "Nhấn Enter sang Chặng 3 (GitHub Fine-Grained Token)..."
 
 # ── Stage 3: GitHub Fine-Grained Token (xuất bản snapshot) ────────────────
 stage "GitHub Fine-Grained Token (xuất bản snapshot)"
-say "Tạo token tối thiểu quyền để Backend tải gói .zip lên GitHub Releases (dataset-v*) và cập nhật gh-pages."
+say "Tạo PAT quyền tối thiểu để Backend xuất bản dataset-v* Releases và nhánh gh-pages."
 open_url "https://github.com/settings/personal-access-tokens/new"
-step "Token name: đặt tên dễ nhớ (ví dụ: travelgo-cms-publisher)."
-step "Expiration: chọn thời hạn phù hợp (khuyên dùng 90 days hoặc 1 year; ghi lịch xoay khóa trước khi hết hạn)."
-step "Repository access: chọn 'Only select repositories' → chỉ chọn '${GITHUB_STORAGE_REPO}'."
-step "Repository permissions: mở 'Contents' → chọn 'Read and write' (KHÔNG cấp thêm quyền nào khác)."
+step "Token name: 'travelgo-cms-publisher' · Expiration: 90 days hoặc 1 year."
+step "Repository access: 'Only select repositories' → chỉ chọn '${GITHUB_STORAGE_REPO}'."
+step "Repository permissions: chỉ mở 'Contents' → 'Read and write' (KHÔNG cấp quyền khác)."
 step "Bấm 'Generate token' và sao chép token (thường bắt đầu bằng 'github_pat_')."
 
 local gh_tok_trim=""
 GITHUB_STORAGE_TOKEN=""
 while :; do
-  ask_secret GITHUB_STORAGE_TOKEN "Dán GITHUB_STORAGE_TOKEN (ẩn khi nhập):"
-  gh_tok_trim="${GITHUB_STORAGE_TOKEN:-}"
-  gh_tok_trim="${gh_tok_trim#"${gh_tok_trim%%[![:space:]]*}"}"
-  gh_tok_trim="${gh_tok_trim%"${gh_tok_trim##*[![:space:]]}"}"
+  ask_secret GITHUB_STORAGE_TOKEN "Dán GITHUB_STORAGE_TOKEN:"
+  gh_tok_trim="$(trim "${GITHUB_STORAGE_TOKEN:-}")"
   if [[ -n "$gh_tok_trim" ]]; then
     GITHUB_STORAGE_TOKEN="$gh_tok_trim"
-    if [[ "$GITHUB_STORAGE_TOKEN" != github_pat_* ]]; then
-      note "Lưu ý: Fine-Grained PAT thường bắt đầu bằng 'github_pat_'. Hãy đảm bảo token này có quyền Contents: Read and write trên ${GITHUB_STORAGE_REPO}."
-    fi
     break
   fi
   warn "GITHUB_STORAGE_TOKEN không được để trống."
 done
 
 write_env GITHUB_STORAGE_TOKEN "$GITHUB_STORAGE_TOKEN"
-pause "Nhấn Enter để sang Chặng 4 (Mật khẩu quản trị & khóa phiên)..."
+pause "Nhấn Enter sang Chặng 4 (Mật khẩu quản trị & khóa phiên)..."
 
 # ── Stage 4: Mật khẩu quản trị & khóa phiên Production (>= 16 ký tự) ──────
 stage "Mật khẩu quản trị & khóa phiên Production"
-say "Production (NODE_ENV=production) bắt buộc ADMIN_PASSWORD và SESSION_SECRET >= 16 ký tự và khác giá trị mặc định."
-note "Cả hai giá trị sẽ lưu an toàn vào '${ENV_FILE}' (không in ra màn hình)."
+say "Production bắt buộc ADMIN_PASSWORD và SESSION_SECRET dài >= 16 ký tự và khác giá trị mặc định."
 
 ADMIN_PASSWORD=""
-if command -v openssl >/dev/null 2>&1 && confirm "Tự sinh ADMIN_PASSWORD ngẫu nhiên mạnh bằng openssl? (Chọn N để nhập tay / giữ giá trị cũ)"; then
+if command -v openssl >/dev/null 2>&1 && confirm "Tự sinh ADMIN_PASSWORD ngẫu nhiên mạnh bằng openssl? (N để nhập tay / giữ giá trị cũ)"; then
   ADMIN_PASSWORD="$(openssl rand -base64 24 | tr -d '\r\n')"
-  note "Đã sinh ADMIN_PASSWORD mạnh (${#ADMIN_PASSWORD} ký tự)."
+  note "Đã sinh ADMIN_PASSWORD (${#ADMIN_PASSWORD} ký tự)."
 else
   local admin_pw_trim=""
   while :; do
-    ask_secret ADMIN_PASSWORD "Nhập ADMIN_PASSWORD (tối thiểu 16 ký tự):"
-    admin_pw_trim="${ADMIN_PASSWORD:-}"
-    admin_pw_trim="${admin_pw_trim#"${admin_pw_trim%%[![:space:]]*}"}"
-    admin_pw_trim="${admin_pw_trim%"${admin_pw_trim##*[![:space:]]}"}"
+    ask_secret ADMIN_PASSWORD "Nhập ADMIN_PASSWORD (>= 16 ký tự):"
+    admin_pw_trim="$(trim "${ADMIN_PASSWORD:-}")"
     if [[ ${#admin_pw_trim} -ge 16 && "$admin_pw_trim" != "change-me-admin-password" ]]; then
       ADMIN_PASSWORD="$admin_pw_trim"
       break
     fi
-    warn "ADMIN_PASSWORD phải dài tối thiểu 16 ký tự và không được dùng giá trị mặc định."
+    warn "ADMIN_PASSWORD phải dài >= 16 ký tự và khác 'change-me-admin-password'."
   done
 fi
 
 SESSION_SECRET=""
-if command -v openssl >/dev/null 2>&1 && confirm "Tự sinh SESSION_SECRET ngẫu nhiên 64 ký tự hex bằng openssl? (Chọn N để nhập tay / giữ giá trị cũ)"; then
+if command -v openssl >/dev/null 2>&1 && confirm "Tự sinh SESSION_SECRET 64 ký tự hex bằng openssl? (N để nhập tay / giữ giá trị cũ)"; then
   SESSION_SECRET="$(openssl rand -hex 32 | tr -d '\r\n')"
-  note "Đã sinh SESSION_SECRET mạnh (${#SESSION_SECRET} ký tự)."
+  note "Đã sinh SESSION_SECRET (${#SESSION_SECRET} ký tự)."
 else
   local session_sec_trim=""
   while :; do
-    ask_secret SESSION_SECRET "Nhập SESSION_SECRET (tối thiểu 16 ký tự):"
-    session_sec_trim="${SESSION_SECRET:-}"
-    session_sec_trim="${session_sec_trim#"${session_sec_trim%%[![:space:]]*}"}"
-    session_sec_trim="${session_sec_trim%"${session_sec_trim##*[![:space:]]}"}"
+    ask_secret SESSION_SECRET "Nhập SESSION_SECRET (>= 16 ký tự):"
+    session_sec_trim="$(trim "${SESSION_SECRET:-}")"
     if [[ ${#session_sec_trim} -ge 16 && "$session_sec_trim" != "change-me-session-secret" ]]; then
       SESSION_SECRET="$session_sec_trim"
       break
     fi
-    warn "SESSION_SECRET phải dài tối thiểu 16 ký tự và không được dùng giá trị mặc định."
+    warn "SESSION_SECRET phải dài >= 16 ký tự và khác 'change-me-session-secret'."
   done
 fi
 
 write_env ADMIN_PASSWORD "$ADMIN_PASSWORD"
 write_env SESSION_SECRET "$SESSION_SECRET"
-note "Hãy lưu lại ADMIN_PASSWORD từ '${ENV_FILE}' vào trình quản lý mật khẩu của bạn."
-pause "Nhấn Enter để sang Chặng 5 (Keystore Android & GitHub Actions Secrets)..."
+note "Nhớ sao chép ADMIN_PASSWORD từ '${ENV_FILE}' vào trình quản lý mật khẩu."
+pause "Nhấn Enter sang Chặng 5 (Android Release Keystore)..."
 
-# ── Stage 5: Keystore ký số Android Release & nạp GitHub Actions Secrets ──
-stage "Keystore ký số Android Release & GitHub Actions Secrets"
-say "Quản lý keystore .jks ngoài kho Git và nạp 4 Secrets + 1 Variable khớp 1-1 với .github/workflows/android-release.yml."
+# ── Stage 5: Tạo/chọn Android Release Keystore (.jks) ─────────────────────
+stage "Tạo/chọn Android Release Keystore (.jks)"
+say "Chọn hoặc tạo keystore ký số .jks đặt NGOÀI kho Git."
 
 local default_ks_path="${HOME}/.travelgo-keys/travelgo-release.jks"
-local ks_candidate="" ks_dir=""
+local saved_ks="" ks_candidate="" ks_dir="" force_new_ks_prompt=0
+saved_ks="$(_existing ANDROID_KEYSTORE_PATH || true)"
+if [[ -n "$saved_ks" ]]; then
+  local check_saved="$saved_ks"
+  case "$check_saved" in "~") check_saved="$HOME" ;; "~/"*) check_saved="${HOME}/${check_saved#"~/"}" ;; esac
+  [[ "$check_saved" == /* ]] || check_saved="${repo_root}/${check_saved}"
+  command -v realpath >/dev/null 2>&1 && check_saved="$(realpath -m "$check_saved" 2>/dev/null || printf '%s' "$check_saved")"
+  if [[ "$check_saved" == "$repo_root" || "$check_saved" == "${repo_root}/"* ]]; then
+    warn "Đường dẫn ANDROID_KEYSTORE_PATH đã lưu nằm trong kho Git (${saved_ks}); vui lòng chọn đường dẫn mới ngoài repo."
+    force_new_ks_prompt=1
+  fi
+fi
+
 ANDROID_KEYSTORE_PATH=""
 while :; do
-  note "Đường dẫn mặc định (ngoài kho Git): ${default_ks_path}"
-  ask ANDROID_KEYSTORE_PATH "Đường dẫn tệp keystore .jks [Enter dùng mặc định]:"
-  ks_candidate="${ANDROID_KEYSTORE_PATH:-}"
-  ks_candidate="${ks_candidate#"${ks_candidate%%[![:space:]]*}"}"
-  ks_candidate="${ks_candidate%"${ks_candidate##*[![:space:]]}"}"
-  if [[ -z "$ks_candidate" ]]; then
-    ks_candidate="$default_ks_path"
+  if (( force_new_ks_prompt )); then
+    local ANDROID_KEYSTORE_PATH_NEW=""
+    note "Mặc định ngoài kho Git: ${default_ks_path}"
+    ask ANDROID_KEYSTORE_PATH_NEW "Đường dẫn keystore .jks mới (để trống dùng mặc định):"
+    ks_candidate="$(trim "${ANDROID_KEYSTORE_PATH_NEW:-}")"
+  elif [[ -z "$saved_ks" ]]; then
+    note "Mặc định ngoài kho Git: ${default_ks_path}"
+    ask ANDROID_KEYSTORE_PATH "Đường dẫn keystore .jks (để trống dùng mặc định):"
+    ks_candidate="$(trim "${ANDROID_KEYSTORE_PATH:-}")"
+  else
+    ask ANDROID_KEYSTORE_PATH "Đường dẫn keystore .jks:"
+    ks_candidate="$(trim "${ANDROID_KEYSTORE_PATH:-}")"
   fi
+
+  [[ -n "$ks_candidate" ]] || ks_candidate="$default_ks_path"
   case "$ks_candidate" in
     "~") ks_candidate="$HOME" ;;
     "~/"*) ks_candidate="${HOME}/${ks_candidate#"~/"}" ;;
   esac
-  if [[ "$ks_candidate" != /* ]]; then
-    ks_candidate="$(pwd)/${ks_candidate}"
-  fi
+  [[ "$ks_candidate" == /* ]] || ks_candidate="${repo_root}/${ks_candidate}"
   if command -v realpath >/dev/null 2>&1; then
     ks_candidate="$(realpath -m "$ks_candidate" 2>/dev/null || printf '%s' "$ks_candidate")"
   fi
   if [[ "$ks_candidate" == "$repo_root" || "$ks_candidate" == "${repo_root}/"* ]]; then
-    warn "KHÔNG ĐƯỢC lưu keystore bên trong kho Git (${repo_root})! Hãy chọn đường dẫn bên ngoài (ví dụ: ${default_ks_path})."
-    ANDROID_KEYSTORE_PATH=""
+    warn "KHÔNG lưu keystore trong kho Git (${repo_root})! Hãy nhập đường dẫn bên ngoài."
+    force_new_ks_prompt=1
     continue
   fi
   ANDROID_KEYSTORE_PATH="$ks_candidate"
@@ -467,192 +447,169 @@ while :; do
   break
 done
 
-local should_upload_signing_secrets=0
+local should_upload_signing_secrets=0 saved_alias=""
+saved_alias="$(_existing ANDROID_KEY_ALIAS || true)"
 ANDROID_KEY_ALIAS=""
 ANDROID_KEYSTORE_PASSWORD=""
 ANDROID_KEY_PASSWORD=""
-ANDROID_KEYSTORE_BASE64=""
 
 if [[ ! -f "$ANDROID_KEYSTORE_PATH" ]]; then
-  say "Chưa tìm thấy tệp keystore tại: ${ANDROID_KEYSTORE_PATH}"
+  say "Chưa có keystore tại '${ANDROID_KEYSTORE_PATH}'."
   if ! command -v keytool >/dev/null 2>&1; then
-    warn "Không có 'keytool' trong PATH nên không thể tạo mới keystore tự động."
-    SKIPPED+=("Cài JDK (có keytool) để tạo ${ANDROID_KEYSTORE_PATH}, sau đó chạy lại wizard để nạp 4 GitHub Secrets ký số Android")
+    warn "Thiếu 'keytool' nên không thể tạo mới keystore tự động."
+    SKIPPED+=("Cài JDK (có keytool) để tạo ${ANDROID_KEYSTORE_PATH}, sau đó chạy lại wizard")
   elif confirm "Tạo mới keystore RSA 2048-bit (hạn 10.000 ngày) tại ${ANDROID_KEYSTORE_PATH}?"; then
-    ask ANDROID_KEY_ALIAS "Nhập alias khóa ký [Enter dùng 'travelgo-release']:"
-    ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS#"${ANDROID_KEY_ALIAS%%[![:space:]]*}"}"
-    ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS%"${ANDROID_KEY_ALIAS##*[![:space:]]}"}"
+    if [[ -z "$saved_alias" ]]; then
+      ask ANDROID_KEY_ALIAS "Alias khóa ký (để trống dùng 'travelgo-release'):"
+    else
+      ask ANDROID_KEY_ALIAS "Alias khóa ký:"
+    fi
+    ANDROID_KEY_ALIAS="$(trim "${ANDROID_KEY_ALIAS:-}")"
     [[ -n "$ANDROID_KEY_ALIAS" ]] || ANDROID_KEY_ALIAS="travelgo-release"
 
     while :; do
-      ask_secret ANDROID_KEYSTORE_PASSWORD "Nhập ANDROID_KEYSTORE_PASSWORD (tối thiểu 6 ký tự):"
-      if [[ ${#ANDROID_KEYSTORE_PASSWORD} -ge 6 ]]; then
-        break
-      fi
-      warn "keytool yêu cầu mật khẩu keystore dài tối thiểu 6 ký tự."
+      ask_secret ANDROID_KEYSTORE_PASSWORD "Mật khẩu keystore (>= 6 ký tự):"
+      [[ ${#ANDROID_KEYSTORE_PASSWORD} -ge 6 ]] && break
+      warn "keytool yêu cầu mật khẩu dài tối thiểu 6 ký tự."
     done
 
-    note "Khuyên dùng: nhấn Enter để ANDROID_KEY_PASSWORD trùng với mật khẩu keystore (tương thích hoàn hảo PKCS12/JKS)."
     while :; do
-      ask_secret ANDROID_KEY_PASSWORD "Nhập ANDROID_KEY_PASSWORD [Enter = dùng chung mật khẩu keystore]:"
+      ask_secret ANDROID_KEY_PASSWORD "Mật khẩu key (để trống = giống mật khẩu keystore):"
       if [[ -z "$ANDROID_KEY_PASSWORD" ]]; then
         ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
         break
       fi
-      if [[ ${#ANDROID_KEY_PASSWORD} -ge 6 ]]; then
-        break
-      fi
+      [[ ${#ANDROID_KEY_PASSWORD} -ge 6 ]] && break
       warn "keytool yêu cầu mật khẩu key dài tối thiểu 6 ký tự."
     done
 
-    mkdir -p "$ks_dir"
-    chmod 700 "$ks_dir"
-
+    mkdir -p "$ks_dir" && chmod 700 "$ks_dir"
     local keytool_args=(
-      -genkeypair -v
+      -genkeypair
       -keystore "$ANDROID_KEYSTORE_PATH"
-      -keyalg RSA
-      -keysize 2048
-      -validity 10000
+      -keyalg RSA -keysize 2048 -validity 10000
       -alias "$ANDROID_KEY_ALIAS"
       -storepass:env TRAVELGO_WIZARD_STOREPASS
       -keypass:env TRAVELGO_WIZARD_KEYPASS
       -dname "CN=TravelGo, OU=Mobile, O=TravelGo, L=Ho Chi Minh City, S=Ho Chi Minh, C=VN"
     )
-    if [[ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]]; then
-      keytool_args+=(-storetype JKS)
-    fi
+    [[ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]] && keytool_args+=(-storetype JKS)
 
     TRAVELGO_WIZARD_STOREPASS="$ANDROID_KEYSTORE_PASSWORD" \
     TRAVELGO_WIZARD_KEYPASS="$ANDROID_KEY_PASSWORD" \
     keytool "${keytool_args[@]}"
     chmod 600 "$ANDROID_KEYSTORE_PATH"
 
-    say ""
-    warn "SAO LƯU NGOẠI TUYẾN NGAY BÂY GIỜ: lưu tệp '${ANDROID_KEYSTORE_PATH}', alias '${ANDROID_KEY_ALIAS}' và mật khẩu vào USB/trình quản lý mật khẩu."
-    warn "Nếu mất tệp .jks này, bạn sẽ KHÔNG thể phát hành bản nâng cấp đè lên ứng dụng Android đã cài!"
+    warn "SAO LƯU NGOẠI TUYẾN NGAY: tệp '${ANDROID_KEYSTORE_PATH}', alias '${ANDROID_KEY_ALIAS}' và mật khẩu (mất là không nâng cấp đè APK được!)."
     should_upload_signing_secrets=1
   else
-    warn "Đã bỏ qua bước tạo keystore."
     SKIPPED+=("Tạo keystore Android tại ${ANDROID_KEYSTORE_PATH} và nạp 4 GitHub Secrets ký số")
   fi
 else
-  say "Đã tìm thấy keystore hiện có tại: ${ANDROID_KEYSTORE_PATH}"
-  if confirm "Nạp/cập nhật 4 GitHub Secrets ký số Android từ keystore này lên GitHub Actions?"; then
+  step "Tìm thấy keystore hiện có: ${ANDROID_KEYSTORE_PATH}"
+  if confirm "Mở keystore này để nạp/cập nhật 4 GitHub Secrets ký số ở Chặng 6?"; then
     while :; do
-      ask ANDROID_KEY_ALIAS "Nhập alias khóa ký [Enter dùng 'travelgo-release']:"
-      ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS#"${ANDROID_KEY_ALIAS%%[![:space:]]*}"}"
-      ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS%"${ANDROID_KEY_ALIAS##*[![:space:]]}"}"
+      if [[ -z "$saved_alias" ]]; then
+        ask ANDROID_KEY_ALIAS "Alias khóa ký (để trống dùng 'travelgo-release'):"
+      else
+        ask ANDROID_KEY_ALIAS "Alias khóa ký:"
+      fi
+      ANDROID_KEY_ALIAS="$(trim "${ANDROID_KEY_ALIAS:-}")"
       [[ -n "$ANDROID_KEY_ALIAS" ]] || ANDROID_KEY_ALIAS="travelgo-release"
 
-      ask_secret ANDROID_KEYSTORE_PASSWORD "Nhập ANDROID_KEYSTORE_PASSWORD:"
+      ask_secret ANDROID_KEYSTORE_PASSWORD "Mật khẩu keystore (ANDROID_KEYSTORE_PASSWORD):"
       while [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]]; do
-        warn "ANDROID_KEYSTORE_PASSWORD không được để trống."
-        ask_secret ANDROID_KEYSTORE_PASSWORD "Nhập ANDROID_KEYSTORE_PASSWORD:"
+        warn "Mật khẩu keystore không được để trống."
+        ask_secret ANDROID_KEYSTORE_PASSWORD "Mật khẩu keystore (ANDROID_KEYSTORE_PASSWORD):"
       done
 
-      ask_secret ANDROID_KEY_PASSWORD "Nhập ANDROID_KEY_PASSWORD [Enter = dùng chung mật khẩu keystore]:"
+      ask_secret ANDROID_KEY_PASSWORD "Mật khẩu key (để trống = giống mật khẩu keystore):"
       [[ -n "$ANDROID_KEY_PASSWORD" ]] || ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
 
       if command -v keytool >/dev/null 2>&1; then
         if TRAVELGO_WIZARD_STOREPASS="$ANDROID_KEYSTORE_PASSWORD" \
           keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" \
           -storepass:env TRAVELGO_WIZARD_STOREPASS >/dev/null 2>&1; then
-          step "Đã xác minh keystore và alias '${ANDROID_KEY_ALIAS}' hợp lệ."
+          step "Xác minh keystore & alias '${ANDROID_KEY_ALIAS}' hợp lệ."
           break
         fi
-        warn "Không mở được keystore với alias '${ANDROID_KEY_ALIAS}' và mật khẩu vừa nhập."
-        if confirm "Bạn muốn nhập lại alias/mật khẩu keystore?"; then
-          continue
-        fi
+        warn "Sai mật khẩu hoặc alias '${ANDROID_KEY_ALIAS}' không tồn tại trong keystore."
+        confirm "Nhập lại alias và mật khẩu?" && continue
       fi
       break
     done
     should_upload_signing_secrets=1
   else
-    note "Giữ nguyên các GitHub Secrets ký số Android hiện có."
+    note "Giữ nguyên các GitHub Secrets ký số hiện có."
   fi
 fi
 
 write_env ANDROID_KEYSTORE_PATH "$ANDROID_KEYSTORE_PATH"
+[[ -n "$ANDROID_KEY_ALIAS" ]] && write_env ANDROID_KEY_ALIAS "$ANDROID_KEY_ALIAS"
+pause "Nhấn Enter sang Chặng 6 (Nạp 4 GitHub Secrets & biến PROD_DATA_BASE_URL)..."
+
+# ── Stage 6: Nạp 4 GitHub Secrets & biến PROD_DATA_BASE_URL ───────────────
+stage "Nạp 4 GitHub Secrets & biến PROD_DATA_BASE_URL"
+say "Đồng bộ cấu hình ký số Android & URL dữ liệu khớp 1-1 với .github/workflows/android-release.yml."
 
 if [[ "$should_upload_signing_secrets" -eq 1 ]]; then
-  write_env ANDROID_KEY_ALIAS "$ANDROID_KEY_ALIAS"
   if command -v base64 >/dev/null 2>&1; then
-    ANDROID_KEYSTORE_BASE64="$(base64 < "$ANDROID_KEYSTORE_PATH" | tr -d '\r\n')"
-    set_secret ANDROID_KEYSTORE_BASE64 "$ANDROID_KEYSTORE_BASE64"
+    local keystore_b64=""
+    keystore_b64="$(base64 < "$ANDROID_KEYSTORE_PATH" | tr -d '\r\n')"
+    set_secret ANDROID_KEYSTORE_BASE64 "$keystore_b64"
     set_secret ANDROID_KEYSTORE_PASSWORD "$ANDROID_KEYSTORE_PASSWORD"
     set_secret ANDROID_KEY_ALIAS "$ANDROID_KEY_ALIAS"
     set_secret ANDROID_KEY_PASSWORD "$ANDROID_KEY_PASSWORD"
+    keystore_b64=""
   else
-    warn "Không tìm thấy lệnh 'base64' để mã hoá keystore."
+    warn "Thiếu lệnh 'base64' — không thể mã hoá keystore tự động."
     SKIPPED+=("GitHub secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD")
   fi
-  ANDROID_KEYSTORE_BASE64=""
   ANDROID_KEYSTORE_PASSWORD=""
   ANDROID_KEY_PASSWORD=""
+else
+  note "Không cập nhật 4 GitHub Secrets ký số trong lượt chạy này."
 fi
 
 set_var PROD_DATA_BASE_URL "$PROD_DATA_BASE_URL"
-pause "Nhấn Enter để sang Chặng 6 (GitHub Pages & DNS cho ${DATA_HOST})..."
+pause "Nhấn Enter sang Chặng 7 (Render Free Blueprint & DNS ${ADMIN_HOST})..."
 
-# ── Stage 6: Bật GitHub Pages (gh-pages) & trỏ DNS cho data.<domain> ──────
-stage "Bật GitHub Pages (gh-pages) & DNS cho ${DATA_HOST}"
-local github_owner="${GITHUB_STORAGE_REPO%%/*}"
-
-say "1) Tạo bản ghi DNS CNAME tại nhà cung cấp tên miền '${DOMAIN}':"
-step "Type : CNAME"
-step "Host : data   (trỏ cho ${DATA_HOST})"
-step "Value: ${github_owner}.github.io"
-step "TTL  : Auto hoặc 300 giây"
-say ""
-say "2) Cấu hình GitHub Pages phục vụ dữ liệu công khai 24/7:"
-open_url "https://github.com/${GITHUB_STORAGE_REPO}/settings/pages"
-step "Mục Build and deployment → Source: chọn 'Deploy from a branch'."
-step "Branch: chọn 'gh-pages' và thư mục '/ (root)', rồi bấm Save."
-note "Lưu ý: nhánh 'gh-pages' sẽ được Backend tự động tạo khi Render khởi động lần đầu (AUTO_SEED_ON_START=true) ở Chặng 7."
-note "Nếu hiện tại chưa thấy nhánh 'gh-pages', hãy tạo bản ghi DNS CNAME trước rồi quay lại trang này ngay sau Chặng 7."
-step "Mục Custom domain: nhập '${DATA_HOST}' → bấm Save → đợi kiểm tra DNS xanh rồi tích 'Enforce HTTPS'."
-pause "Đã cấu hình DNS (và/hoặc GitHub Pages) xong? Nhấn Enter để sang Chặng 7..."
-
-# ── Stage 7: Triển khai Render Free (Blueprint) & trỏ DNS cho admin.<domain> ─
-stage "Triển khai Render Free (Blueprint) & DNS cho ${ADMIN_HOST}"
-say "Triển khai 1 Docker container gộp Backend CMS + Web Admin từ 'render.yaml' (nhánh main)."
+# ── Stage 7: Triển khai Render Free Blueprint & trỏ DNS admin.<domain> ────
+stage "Triển khai Render Free Blueprint & DNS ${ADMIN_HOST}"
+say "Triển khai container Docker gộp Backend CMS + Web Admin từ 'render.yaml' (nhánh main) TRƯỚC GitHub Pages."
 open_url "https://dashboard.render.com/blueprints"
-step "Bấm 'New Blueprint Instance' → kết nối kho GitHub '${GITHUB_STORAGE_REPO}' (nhánh 'main')."
-step "Render tự đọc 'render.yaml' và khởi tạo dịch vụ 'travelgo-cms' (gói Free, runtime Docker)."
-step "Mở tệp '${ENV_FILE}' trên máy bạn (KHÔNG in giá trị bí mật ra terminal) và điền đủ 8 biến 'sync: false' sau vào Render:"
-note "  • ADMIN_PASSWORD       (mật khẩu quản trị >= 16 ký tự)"
-note "  • SESSION_SECRET       (khóa ký cookie phiên >= 16 ký tự)"
-note "  • CORS_ORIGIN          (https://${ADMIN_HOST})"
-note "  • TURSO_DATABASE_URL   (URL libsql://... của Turso)"
-note "  • TURSO_AUTH_TOKEN     (token đọc/ghi Turso)"
-note "  • GITHUB_STORAGE_REPO  (${GITHUB_STORAGE_REPO})"
-note "  • GITHUB_STORAGE_TOKEN (Fine-Grained PAT quyền Contents: Read and write)"
-note "  • GITHUB_PAGES_CNAME   (${DATA_HOST})"
-note "Các biến cố định (NODE_ENV, AUTO_SEED_ON_START, COOKIE_SECURE, TRUST_PROXY, GITHUB_PAGES_BRANCH) đã khai báo sẵn trong render.yaml."
-step "Bấm 'Apply' và đợi deploy xanh (lần đầu khởi động Backend sẽ tự seed bản 1.0.0 lên Turso, GitHub Releases dataset-v1.0.0 và nhánh gh-pages)."
-step "Trong dịch vụ 'travelgo-cms' → Settings → Custom Domains → thêm '${ADMIN_HOST}'."
-step "Tại nhà cung cấp DNS của '${DOMAIN}', tạo bản ghi CNAME: Host = 'admin' → Value = '<ten-service>.onrender.com' theo đúng hướng dẫn của Render và chờ chứng chỉ TLS xanh."
-note "Nếu ở Chặng 6 chưa có nhánh 'gh-pages', hãy quay lại https://github.com/${GITHUB_STORAGE_REPO}/settings/pages sau khi Render deploy xanh để chọn nhánh 'gh-pages' và bật 'Enforce HTTPS'."
-pause "Đã triển khai Render Blueprint & trỏ DNS cho ${ADMIN_HOST}? Nhấn Enter để sang Chặng 8..."
+step "Bấm 'New Blueprint Instance' → chọn repo '${GITHUB_STORAGE_REPO}' (nhánh 'main')."
+step "Mở '${ENV_FILE}' trên máy bạn và điền đủ 8 biến 'sync: false' vào Render:"
+note "  • ADMIN_PASSWORD, SESSION_SECRET          (từ ${ENV_FILE})"
+note "  • TURSO_DATABASE_URL, TURSO_AUTH_TOKEN    (từ ${ENV_FILE})"
+note "  • GITHUB_STORAGE_REPO=${GITHUB_STORAGE_REPO} · GITHUB_STORAGE_TOKEN"
+note "  • CORS_ORIGIN=${CORS_ORIGIN} · GITHUB_PAGES_CNAME=${DATA_HOST}"
+step "Bấm 'Apply' và CHỜ deploy xanh (Backend tự seed bản 1.0.0 lên Turso, dataset-v1.0.0 và tạo nhánh gh-pages)."
+step "Vào Settings → Custom Domains → thêm '${ADMIN_HOST}', rồi tạo DNS CNAME 'admin' → '<service>.onrender.com'."
+pause "Render đã deploy xanh (đã tạo nhánh gh-pages) và trỏ DNS ${ADMIN_HOST}? Nhấn Enter sang Chặng 8..."
 
-# ── Stage 8: Kiểm tra vận hành & phát hành APK Release đầu tiên ───────────
-stage "Kiểm tra vận hành & phát hành APK Release đầu tiên"
-say "Sau khi HTTPS cho '${ADMIN_HOST}' và '${DATA_HOST}' đã hoạt động, chạy các bước xác minh sau:"
-step "1. Kiểm tra sức khỏe Backend CMS (trả về status: ok và activeVersion: 1.0.0):"
-note "   curl -fsS https://${ADMIN_HOST}/health"
-step "2. Kiểm tra Public Data CDN 24/7 (0 ms cold-start cho ứng dụng Android):"
-note "   curl -fsS https://${DATA_HOST}/api/releases/latest"
-step "3. Mở Web Admin tại https://${ADMIN_HOST} và đăng nhập bằng ADMIN_PASSWORD trong '${ENV_FILE}'."
-step "4. Đảm bảo mã nguồn đã merge từ 'develop' sang 'main', sau đó gắn tag phát hành APK Release đầu tiên:"
-note "   git checkout main && git pull --ff-only origin main"
-note "   git tag app-v1.0.0 && git push origin app-v1.0.0"
-step "5. Theo dõi workflow 'Android Release APK' và tải TravelGo-v1.0.0.apk + .sha256 tại:"
-note "   https://github.com/${GITHUB_STORAGE_REPO}/actions"
-note "   https://github.com/${GITHUB_STORAGE_REPO}/releases"
-note "Tài liệu vận hành chi tiết (Publish/Rollback, build cục bộ, xoay khóa, sao lưu): docs/production-deploy.md"
-pause "Nhấn Enter để hoàn tất và xem tổng kết cấu hình..."
+# ── Stage 8: Bật GitHub Pages (gh-pages) & trỏ DNS data.<domain> ──────────
+stage "Bật GitHub Pages (gh-pages) & DNS ${DATA_HOST}"
+local github_owner="${GITHUB_STORAGE_REPO%%/*}"
+say "Kích hoạt Public Data CDN 24/7 (0 ms cold-start) từ nhánh 'gh-pages' vừa được Render khởi tạo."
+step "Tại nhà cung cấp DNS của '${DOMAIN}', tạo bản ghi: CNAME  Host='data' → Value='${github_owner}.github.io'."
+open_url "https://github.com/${GITHUB_STORAGE_REPO}/settings/pages"
+step "Build and deployment → Source: 'Deploy from a branch' → Branch: 'gh-pages' · '/ (root)' → Save."
+step "Custom domain: nhập '${DATA_HOST}' → Save → đợi kiểm tra DNS xanh → tích 'Enforce HTTPS'."
+pause "GitHub Pages cho ${DATA_HOST} đã bật HTTPS xong? Nhấn Enter sang Chặng 9..."
+
+# ── Stage 9: Kiểm tra Smoke Test & gắn tag app-v1.0.0 ─────────────────────
+stage "Kiểm tra Smoke Test & gắn tag app-v1.0.0"
+say "Chạy kiểm tra trực tiếp hai đầu HTTPS rồi phát hành bản Android APK Release đầu tiên:"
+step "Backend CMS health : curl -fsS https://${ADMIN_HOST}/health"
+step "Public Data CDN    : curl -fsS https://${DATA_HOST}/api/releases/latest"
+step "Web Admin login    : mở https://${ADMIN_HOST} với ADMIN_PASSWORD trong '${ENV_FILE}'."
+step "Gắn tag APK Release trên nhánh 'main':"
+note "  git checkout main && git pull --ff-only origin main"
+note "  git tag app-v1.0.0 && git push origin app-v1.0.0"
+step "Theo dõi workflow & tải TravelGo-v1.0.0.apk + .sha256: https://github.com/${GITHUB_STORAGE_REPO}/releases"
+note "Chi tiết vận hành Day-2 (Publish/Rollback, xoay khóa, sao lưu): docs/production-deploy.md"
+pause "Nhấn Enter để hoàn tất và xem tổng kết..."
 
 finish
 }

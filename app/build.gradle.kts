@@ -32,12 +32,23 @@ fun resolveConfigProperty(
             fallbackProps?.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
         }
 
-val configuredApiBaseUrl: String? = resolveConfigProperty(
+val explicitApiBaseUrl: String? = resolveConfigProperty(
     gradleProperty = "TRAVELGO_API_BASE_URL",
-    envVar = "TRAVELGO_API_BASE_URL",
-    fallbackProps = localProps,
-    fallbackKey = "api.base.url"
+    envVar = "TRAVELGO_API_BASE_URL"
 )
+val localPropsApiBaseUrl: String? = localProps.getProperty("api.base.url")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+val debugApiBaseUrl: String = explicitApiBaseUrl
+    ?: localPropsApiBaseUrl
+    ?: "http://10.0.2.2:3001"
+
+// Never leak cleartext local.properties (e.g. http://192.168.x.x:3001) into Release builds.
+// Only pass local.properties api.base.url to Release when it uses HTTPS.
+val releaseApiBaseUrl: String = explicitApiBaseUrl
+    ?: localPropsApiBaseUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+    ?: "https://api.travelgo.app"
 
 val configuredVersionCode: Int = resolveConfigProperty(
     gradleProperty = "TRAVELGO_VERSION_CODE",
@@ -77,12 +88,38 @@ val releaseKeyPassword: String? = resolveConfigProperty(
     fallbackKey = "keyPassword"
 )
 
-val resolvedReleaseKeystoreFile = releaseKeystoreFilePath?.let { rootProject.file(it) }
-val hasReleaseSigningConfig: Boolean = resolvedReleaseKeystoreFile != null &&
-    resolvedReleaseKeystoreFile.isFile &&
-    releaseKeystorePassword != null &&
-    releaseKeyAlias != null &&
-    releaseKeyPassword != null
+fun expandUserHome(rawPath: String): String = when {
+    rawPath == "~" -> System.getProperty("user.home")
+    rawPath.startsWith("~/") -> "${System.getProperty("user.home")}/${rawPath.removePrefix("~/")}"
+    else -> rawPath
+}
+
+val signingInputs = linkedMapOf(
+    "TRAVELGO_KEYSTORE_FILE (storeFile)" to releaseKeystoreFilePath,
+    "TRAVELGO_KEYSTORE_PASSWORD (storePassword)" to releaseKeystorePassword,
+    "TRAVELGO_KEY_ALIAS (keyAlias)" to releaseKeyAlias,
+    "TRAVELGO_KEY_PASSWORD (keyPassword)" to releaseKeyPassword
+)
+val configuredSigningCount = signingInputs.values.count { it != null }
+if (configuredSigningCount in 1..3) {
+    val missing = signingInputs.filterValues { it == null }.keys.joinToString(", ")
+    throw GradleException(
+        "Incomplete Android release signing configuration ($configuredSigningCount/4 set). " +
+            "Missing: $missing. Configure all 4 signing properties or omit all 4 for an unsigned build."
+    )
+}
+
+val resolvedReleaseKeystoreFile = releaseKeystoreFilePath?.let { rawPath ->
+    val expandedPath = expandUserHome(rawPath)
+    val file = rootProject.file(expandedPath)
+    if (!file.isFile) {
+        throw GradleException(
+            "Configured Android release keystore file does not exist: ${file.absolutePath} (from '$rawPath')"
+        )
+    }
+    file
+}
+val hasReleaseSigningConfig: Boolean = configuredSigningCount == 4 && resolvedReleaseKeystoreFile != null
 
 fun String.toBuildConfigStringLiteral(): String {
     val normalized = trim().trimEnd('/')
@@ -120,11 +157,9 @@ android {
 
     buildTypes {
         debug {
-            val debugApiBaseUrl = configuredApiBaseUrl ?: "http://10.0.2.2:3001"
             buildConfigField("String", "API_BASE_URL", debugApiBaseUrl.toBuildConfigStringLiteral())
         }
         release {
-            val releaseApiBaseUrl = configuredApiBaseUrl ?: "https://api.travelgo.app"
             buildConfigField("String", "API_BASE_URL", releaseApiBaseUrl.toBuildConfigStringLiteral())
             isMinifyEnabled = true
             isShrinkResources = true
@@ -430,6 +465,29 @@ val verifyFeatureIsolation = tasks.register("verifyFeatureIsolation") {
             )
         }
     }
+}
+
+val verifyReleaseApiBaseUrl = tasks.register("verifyReleaseApiBaseUrl") {
+    group = "verification"
+    description = "Fails Release builds if BuildConfig.API_BASE_URL does not start with https://"
+
+    val resolvedReleaseUrl = releaseApiBaseUrl
+    inputs.property("releaseApiBaseUrl", resolvedReleaseUrl)
+
+    doLast {
+        if (!resolvedReleaseUrl.startsWith("https://", ignoreCase = true)) {
+            throw GradleException(
+                "Release builds require an HTTPS API base URL (got '$resolvedReleaseUrl'). " +
+                    "Pass -PTRAVELGO_API_BASE_URL=https://... or omit non-HTTPS overrides when building release tasks."
+            )
+        }
+    }
+}
+
+tasks.matching {
+    it.name == "preReleaseBuild" || it.name == "generateReleaseBuildConfig"
+}.configureEach {
+    dependsOn(verifyReleaseApiBaseUrl)
 }
 
 tasks.named("check") {

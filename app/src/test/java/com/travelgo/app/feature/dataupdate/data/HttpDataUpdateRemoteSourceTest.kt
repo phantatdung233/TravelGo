@@ -223,6 +223,43 @@ class HttpDataUpdateRemoteSourceTest {
         } catch (_: IllegalArgumentException) {
             // Expected
         }
+
+        // Release defaultClient disables HTTPS -> HTTP SSL redirect downgrades.
+        val releaseClient = HttpDataUpdateRemoteSource.defaultClient(allowCleartext = false)
+        assertTrue(
+            "Release client must not follow cross-protocol HTTPS -> HTTP redirects",
+            !releaseClient.followSslRedirects
+        )
+        val debugClient = HttpDataUpdateRemoteSource.defaultClient(allowCleartext = true)
+        assertTrue(
+            "Debug client may follow cross-protocol redirects for local testing",
+            debugClient.followSslRedirects
+        )
+
+        // When OkHttp refuses a 302 downgrade redirect, remote source surfaces HttpStatusException(302).
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", "http://downgraded.example.com/baseline-1.0.0.zip")
+        )
+        val noRedirectClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val redirectGuardRemote = HttpDataUpdateRemoteSource(
+            endpointStore = inMemoryEndpointStore(),
+            allowCleartext = true,
+            client = noRedirectClient
+        )
+        try {
+            redirectGuardRemote.downloadPackage(
+                "/api/releases/1.0.0/package.zip",
+                tempFolder.newFile("redirect-blocked.zip")
+            )
+            fail("Expected unfollowed 302 downgrade redirect to throw HttpStatusException")
+        } catch (error: HttpStatusException) {
+            assertEquals(302, error.code)
+        }
     }
 
     @Test

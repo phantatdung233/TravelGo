@@ -1,19 +1,19 @@
+import { GITHUB_REPO_REGEX, parseSemVer } from "../domain/text.js";
 import type { PublicReleaseDto } from "../domain/types.js";
 import {
   assertSafeStorageKey,
   type ReleaseStorage,
-  type SnapshotPublisher,
 } from "./releaseStorage.js";
 
 const DEFAULT_API_BASE_URL = "https://api.github.com";
 const DEFAULT_UPLOADS_BASE_URL = "https://uploads.github.com";
 const DEFAULT_PAGES_BRANCH = "gh-pages";
+export const DEFAULT_GITHUB_TIMEOUT_MS = 30_000;
 const GITHUB_API_VERSION = "2022-11-28";
 const USER_AGENT = "TravelGo-Backend-CMS";
 
-const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const DATASET_KEY_REGEX =
-  /^baseline-((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\.zip$/;
+const DATASET_KEY_PREFIX = "baseline-";
+const DATASET_KEY_SUFFIX = ".zip";
 
 export interface ParsedDatasetStorageKey {
   safeKey: string;
@@ -27,13 +27,23 @@ export function parseDatasetStorageKey(key: string): ParsedDatasetStorageKey {
   if (safeKey.includes("/")) {
     throw new Error(`Invalid dataset release storage key (must not contain path separators): "${key}"`);
   }
-  const match = DATASET_KEY_REGEX.exec(safeKey);
-  if (!match?.[1]) {
+  if (
+    !safeKey.startsWith(DATASET_KEY_PREFIX) ||
+    !safeKey.endsWith(DATASET_KEY_SUFFIX)
+  ) {
     throw new Error(
       `Invalid dataset release storage key (expected "baseline-<semver>.zip"): "${key}"`,
     );
   }
-  const version = match[1];
+  const version = safeKey.slice(
+    DATASET_KEY_PREFIX.length,
+    safeKey.length - DATASET_KEY_SUFFIX.length,
+  );
+  if (!parseSemVer(version)) {
+    throw new Error(
+      `Invalid dataset release storage key (expected "baseline-<semver>.zip"): "${key}"`,
+    );
+  }
   return {
     safeKey,
     version,
@@ -69,6 +79,7 @@ export interface GitHubReleaseStorageOptions {
   pagesCname?: string;
   apiBaseUrl?: string;
   uploadsBaseUrl?: string;
+  timeoutMs?: number;
   fetchFn?: typeof fetch;
 }
 
@@ -99,13 +110,14 @@ async function formatGitHubError(operation: string, res: Response): Promise<stri
     : `GitHub API error during ${operation}: HTTP ${res.status}`;
 }
 
-export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
+export class GitHubReleaseStorage implements ReleaseStorage {
   private readonly repo: string;
   private readonly token: string;
   private readonly pagesBranch: string;
   private readonly pagesCname: string | undefined;
   private readonly apiBaseUrl: string;
   private readonly uploadsBaseUrl: string;
+  private readonly timeoutMs: number;
   private readonly fetchFn: typeof fetch;
 
   constructor(options: GitHubReleaseStorageOptions) {
@@ -124,7 +136,18 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     this.pagesCname = cname ? cname : undefined;
     this.apiBaseUrl = (options.apiBaseUrl ?? DEFAULT_API_BASE_URL).replace(/\/+$/, "");
     this.uploadsBaseUrl = (options.uploadsBaseUrl ?? DEFAULT_UPLOADS_BASE_URL).replace(/\/+$/, "");
+    this.timeoutMs =
+      options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+        ? options.timeoutMs
+        : DEFAULT_GITHUB_TIMEOUT_MS;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
+  }
+
+  private requestFetch(url: string, init: RequestInit): Promise<Response> {
+    return this.fetchFn(url, {
+      ...init,
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
   }
 
   private apiHeaders(extra: Record<string, string> = {}): Record<string, string> {
@@ -164,7 +187,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
 
     const assetUrl =
       asset.url ?? `${this.apiBaseUrl}/repos/${this.repo}/releases/assets/${asset.id}`;
-    const res = await this.fetchFn(assetUrl, {
+    const res = await this.requestFetch(assetUrl, {
       method: "GET",
       headers: this.apiHeaders({ Accept: "application/octet-stream" }),
     });
@@ -195,7 +218,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     const uploadUrl = `${baseUploadUrl}${separator}name=${encodeURIComponent(assetName)}`;
 
     const payload = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    const uploadRes = await this.fetchFn(uploadUrl, {
+    const uploadRes = await this.requestFetch(uploadUrl, {
       method: "POST",
       headers: this.apiHeaders({
         "Content-Type": "application/zip",
@@ -218,7 +241,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
       "api/releases/latest",
       latestJson,
       `Publish dataset snapshot v${latest.version}`,
-      { skipIfUnchanged: false },
+      { skipIfUnchanged: true },
     );
 
     if (this.pagesCname) {
@@ -233,7 +256,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
 
   private async findReleaseByTag(tag: string): Promise<GitHubReleaseDto | null> {
     const url = `${this.apiBaseUrl}/repos/${this.repo}/releases/tags/${encodeURIComponent(tag)}`;
-    const res = await this.fetchFn(url, {
+    const res = await this.requestFetch(url, {
       method: "GET",
       headers: this.apiHeaders(),
     });
@@ -248,7 +271,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
 
   private async createRelease(version: string, tag: string): Promise<GitHubReleaseDto> {
     const url = `${this.apiBaseUrl}/repos/${this.repo}/releases`;
-    const res = await this.fetchFn(url, {
+    const res = await this.requestFetch(url, {
       method: "POST",
       headers: this.apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
@@ -268,7 +291,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
 
   private async deleteAsset(assetId: number, assetName: string): Promise<void> {
     const url = `${this.apiBaseUrl}/repos/${this.repo}/releases/assets/${assetId}`;
-    const res = await this.fetchFn(url, {
+    const res = await this.requestFetch(url, {
       method: "DELETE",
       headers: this.apiHeaders(),
     });
@@ -284,7 +307,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     const refUrl = `${this.apiBaseUrl}/repos/${this.repo}/git/ref/heads/${encodeContentPath(
       this.pagesBranch,
     )}`;
-    const checkRes = await this.fetchFn(refUrl, {
+    const checkRes = await this.requestFetch(refUrl, {
       method: "GET",
       headers: this.apiHeaders(),
     });
@@ -298,7 +321,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
 
     // Bootstrap an isolated orphan branch containing `.nojekyll` via Git Data API.
-    const blobRes = await this.fetchFn(`${this.apiBaseUrl}/repos/${this.repo}/git/blobs`, {
+    const blobRes = await this.requestFetch(`${this.apiBaseUrl}/repos/${this.repo}/git/blobs`, {
       method: "POST",
       headers: this.apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ content: "", encoding: "utf-8" }),
@@ -310,7 +333,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
     const { sha: blobSha } = (await blobRes.json()) as { sha: string };
 
-    const treeRes = await this.fetchFn(`${this.apiBaseUrl}/repos/${this.repo}/git/trees`, {
+    const treeRes = await this.requestFetch(`${this.apiBaseUrl}/repos/${this.repo}/git/trees`, {
       method: "POST",
       headers: this.apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
@@ -331,7 +354,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
     const { sha: treeSha } = (await treeRes.json()) as { sha: string };
 
-    const commitRes = await this.fetchFn(
+    const commitRes = await this.requestFetch(
       `${this.apiBaseUrl}/repos/${this.repo}/git/commits`,
       {
         method: "POST",
@@ -350,7 +373,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
     const { sha: commitSha } = (await commitRes.json()) as { sha: string };
 
-    const createRefRes = await this.fetchFn(
+    const createRefRes = await this.requestFetch(
       `${this.apiBaseUrl}/repos/${this.repo}/git/refs`,
       {
         method: "POST",
@@ -366,7 +389,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
     // Handle concurrent creation cleanly if another instance created the branch first.
     if (createRefRes.status === 422) {
-      const recheck = await this.fetchFn(refUrl, {
+      const recheck = await this.requestFetch(refUrl, {
         method: "GET",
         headers: this.apiHeaders(),
       });
@@ -389,7 +412,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     const getUrl = `${this.apiBaseUrl}/repos/${this.repo}/contents/${encodedPath}?ref=${encodeURIComponent(
       this.pagesBranch,
     )}`;
-    const getRes = await this.fetchFn(getUrl, {
+    const getRes = await this.requestFetch(getUrl, {
       method: "GET",
       headers: this.apiHeaders(),
     });
@@ -418,7 +441,7 @@ export class GitHubReleaseStorage implements ReleaseStorage, SnapshotPublisher {
     }
 
     const putUrl = `${this.apiBaseUrl}/repos/${this.repo}/contents/${encodedPath}`;
-    const putRes = await this.fetchFn(putUrl, {
+    const putRes = await this.requestFetch(putUrl, {
       method: "PUT",
       headers: this.apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({

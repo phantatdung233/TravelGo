@@ -39,8 +39,30 @@ describe("Config fail-closed secrets & CORS hardening", () => {
         {},
         {
           NODE_ENV: "production",
+          ADMIN_PASSWORD: `  ${DEFAULT_ADMIN_PASSWORD}  `,
+          SESSION_SECRET: "strong-prod-secret",
+        },
+      ),
+    ).toThrow(/ADMIN_PASSWORD/);
+
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
           ADMIN_PASSWORD: "strong-prod-password",
           SESSION_SECRET: DEFAULT_SESSION_SECRET,
+        },
+      ),
+    ).toThrow(/SESSION_SECRET/);
+
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: `  ${DEFAULT_SESSION_SECRET}  `,
         },
       ),
     ).toThrow(/SESSION_SECRET/);
@@ -136,6 +158,45 @@ describe("Config fail-closed secrets & CORS hardening", () => {
         },
       ),
     ).toThrow(/TURSO_AUTH_TOKEN/);
+
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: "strong-prod-secret",
+          TURSO_DATABASE_URL: "wss://travelgo-prod.turso.io",
+        },
+      ),
+    ).toThrow(/TURSO_AUTH_TOKEN/);
+
+    // Insecure http:// and ws:// remote DB URLs are rejected in production even with a token.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: "strong-prod-secret",
+          TURSO_DATABASE_URL: "http://travelgo-prod.turso.io",
+          TURSO_AUTH_TOKEN: "turso-jwt-token",
+        },
+      ),
+    ).toThrow(/TURSO_DATABASE_URL/);
+
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: "strong-prod-secret",
+          TURSO_DATABASE_URL: "ws://travelgo-prod.turso.io",
+          TURSO_AUTH_TOKEN: "turso-jwt-token",
+        },
+      ),
+    ).toThrow(/TURSO_DATABASE_URL/);
 
     // Valid Turso production config passes.
     const tursoProd = loadConfig(
@@ -284,7 +345,29 @@ describe("Config fail-closed secrets & CORS hardening", () => {
         SESSION_SECRET: "strong-prod-secret",
       },
     );
-    expect(prodDefaults.trustProxy).toBe(true);
+    expect(prodDefaults.trustProxy).toBe(1);
+
+    const prodExplicitHops = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "strong-prod-password",
+        SESSION_SECRET: "strong-prod-secret",
+        TRUST_PROXY: "2",
+      },
+    );
+    expect(prodExplicitHops.trustProxy).toBe(2);
+
+    const prodExplicitCidr = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "strong-prod-password",
+        SESSION_SECRET: "strong-prod-secret",
+        TRUST_PROXY: "127.0.0.1",
+      },
+    );
+    expect(prodExplicitCidr.trustProxy).toBe("127.0.0.1");
 
     const prodExplicitTrustFalse = loadConfig(
       {},

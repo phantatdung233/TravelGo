@@ -37,8 +37,8 @@ private data class LatestReleaseDto(
 
 class HttpDataUpdateRemoteSource(
     private val endpointStore: ServerEndpointStore,
-    private val client: OkHttpClient = defaultClient(),
     private val allowCleartext: Boolean = BuildConfig.DEBUG,
+    private val client: OkHttpClient = defaultClient(allowCleartext),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val userAgent: String = DEFAULT_USER_AGENT,
     private val maxPackageBytes: Long = MAX_PACKAGE_BYTES
@@ -171,11 +171,13 @@ class HttpDataUpdateRemoteSource(
         const val DEFAULT_USER_AGENT = "TravelGo/1.0 (Android; github.com/phantatdung233/TravelGo)"
         const val MAX_PACKAGE_BYTES = 25L * 1024L * 1024L
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .build()
+        fun defaultClient(allowCleartext: Boolean = BuildConfig.DEBUG): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .followSslRedirects(allowCleartext)
+                .build()
 
         internal fun resolveRequestUrl(
             baseUrl: String,

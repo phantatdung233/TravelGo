@@ -29,7 +29,7 @@ COPY --from=backend-builder /build/backend/dist ./dist
 COPY backend/seed/raw ./seed/raw
 COPY --from=web-builder /build/admin-web/dist ./public
 
-RUN mkdir -p /app/data /app/storage/releases && chown -R node:node /app
+RUN mkdir -p /app/data /app/storage/releases && chown -R node:node /app/data /app/storage/releases
 
 USER node
 

@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  isInsecureRemoteDatabaseUrl,
+  isRemoteDatabaseUrl,
+} from "./db/database.js";
+import { GITHUB_REPO_REGEX } from "./domain/text.js";
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const BACKEND_ROOT = path.resolve(MODULE_DIR, "..");
@@ -9,8 +14,7 @@ export const DEFAULT_SESSION_SECRET = "change-me-session-secret";
 export const DEFAULT_GITHUB_PAGES_BRANCH = "gh-pages";
 export const MIN_PRODUCTION_SECRET_LENGTH = 16;
 
-const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const REMOTE_TURSO_URL_REGEX = /^(?:libsql|https|wss):\/\//i;
+export type TrustProxyConfig = boolean | number | string;
 
 export interface AppConfig {
   port: number;
@@ -25,7 +29,7 @@ export interface AppConfig {
   githubPagesCname?: string;
   autoSeedOnStart: boolean;
   adminWebDistDir?: string;
-  trustProxy: boolean;
+  trustProxy: TrustProxyConfig;
   adminPassword: string;
   sessionSecret: string;
   routingSnapUrl: string;
@@ -40,6 +44,38 @@ function optionalNonEmpty(value: string | undefined): string | undefined {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function parseBooleanFlag(
+  raw: string | undefined,
+  defaultValue: boolean,
+): boolean {
+  const normalized = optionalNonEmpty(raw)?.toLowerCase();
+  if (normalized === undefined) {
+    return defaultValue;
+  }
+  return normalized === "true";
+}
+
+function parseTrustProxy(
+  raw: string | undefined,
+  defaultValue: TrustProxyConfig,
+): TrustProxyConfig {
+  const trimmed = optionalNonEmpty(raw);
+  if (trimmed === undefined) {
+    return defaultValue;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === "true") {
+    return true;
+  }
+  if (lower === "false") {
+    return false;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    return Number.parseInt(trimmed, 10);
+  }
+  return trimmed;
 }
 
 function loadDotEnvIfPresent(envPath: string): void {
@@ -116,7 +152,7 @@ export function loadConfig(
   }
 
   if (isProduction) {
-    if (!rawAdminPassword || rawAdminPassword === DEFAULT_ADMIN_PASSWORD) {
+    if (!rawAdminPassword || rawAdminPassword.trim() === DEFAULT_ADMIN_PASSWORD) {
       throw new Error(
         "Môi trường production yêu cầu cấu hình ADMIN_PASSWORD hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
       );
@@ -126,7 +162,7 @@ export function loadConfig(
         `Môi trường production yêu cầu ADMIN_PASSWORD dài tối thiểu ${MIN_PRODUCTION_SECRET_LENGTH} ký tự.`,
       );
     }
-    if (!rawSessionSecret || rawSessionSecret === DEFAULT_SESSION_SECRET) {
+    if (!rawSessionSecret || rawSessionSecret.trim() === DEFAULT_SESSION_SECRET) {
       throw new Error(
         "Môi trường production yêu cầu cấu hình SESSION_SECRET hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
       );
@@ -141,14 +177,10 @@ export function loadConfig(
   const adminPassword = rawAdminPassword ?? DEFAULT_ADMIN_PASSWORD;
   const sessionSecret = rawSessionSecret ?? DEFAULT_SESSION_SECRET;
 
-  let cookieSecure: boolean;
-  if (overrides.cookieSecure !== undefined) {
-    cookieSecure = overrides.cookieSecure;
-  } else if (env.COOKIE_SECURE !== undefined && env.COOKIE_SECURE.trim() !== "") {
-    cookieSecure = env.COOKIE_SECURE.trim().toLowerCase() === "true";
-  } else {
-    cookieSecure = isProduction;
-  }
+  const cookieSecure =
+    overrides.cookieSecure !== undefined
+      ? overrides.cookieSecure
+      : parseBooleanFlag(env.COOKIE_SECURE, isProduction);
 
   const tursoDatabaseUrl = optionalNonEmpty(
     overrides.tursoDatabaseUrl !== undefined
@@ -160,15 +192,17 @@ export function loadConfig(
       ? overrides.tursoAuthToken
       : env.TURSO_AUTH_TOKEN,
   );
-  if (
-    isProduction &&
-    tursoDatabaseUrl &&
-    REMOTE_TURSO_URL_REGEX.test(tursoDatabaseUrl) &&
-    !tursoAuthToken
-  ) {
-    throw new Error(
-      "Môi trường production yêu cầu TURSO_AUTH_TOKEN khi cấu hình TURSO_DATABASE_URL từ xa.",
-    );
+  if (isProduction && tursoDatabaseUrl && isRemoteDatabaseUrl(tursoDatabaseUrl)) {
+    if (isInsecureRemoteDatabaseUrl(tursoDatabaseUrl)) {
+      throw new Error(
+        "Môi trường production không cho phép TURSO_DATABASE_URL không mã hóa (http:// hoặc ws://); hãy dùng libsql://, https:// hoặc wss://.",
+      );
+    }
+    if (!tursoAuthToken) {
+      throw new Error(
+        "Môi trường production yêu cầu TURSO_AUTH_TOKEN khi cấu hình TURSO_DATABASE_URL từ xa.",
+      );
+    }
   }
 
   const githubStorageRepo = optionalNonEmpty(
@@ -213,7 +247,7 @@ export function loadConfig(
   const autoSeedOnStart =
     overrides.autoSeedOnStart !== undefined
       ? overrides.autoSeedOnStart
-      : (env.AUTO_SEED_ON_START ?? "").trim().toLowerCase() === "true";
+      : parseBooleanFlag(env.AUTO_SEED_ON_START, false);
 
   const rawAdminWebDistDir = optionalNonEmpty(
     overrides.adminWebDistDir !== undefined
@@ -226,14 +260,10 @@ export function loadConfig(
       : path.resolve(BACKEND_ROOT, rawAdminWebDistDir)
     : undefined;
 
-  let trustProxy: boolean;
-  if (overrides.trustProxy !== undefined) {
-    trustProxy = overrides.trustProxy;
-  } else if (env.TRUST_PROXY !== undefined && env.TRUST_PROXY.trim() !== "") {
-    trustProxy = env.TRUST_PROXY.trim().toLowerCase() === "true";
-  } else {
-    trustProxy = isProduction;
-  }
+  const trustProxy: TrustProxyConfig =
+    overrides.trustProxy !== undefined
+      ? overrides.trustProxy
+      : parseTrustProxy(env.TRUST_PROXY, isProduction ? 1 : false);
 
   return {
     port: overrides.port ?? port,

@@ -9,6 +9,7 @@ export const HCMC_BOUNDS = {
 
 export const SEMVER_REGEX = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 export const TRIP_TIME_REGEX = /^\d+(?:\s*-\s*\d+)?$/;
+export const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 const EARTH_DIAMETER_METERS = 12_742_000;
 

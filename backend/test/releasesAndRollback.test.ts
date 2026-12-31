@@ -294,4 +294,86 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       await ctx.close();
     }
   });
+
+  it("recovers cleanly when an orphaned zip exists in storage without a matching DB release row", async () => {
+    const ctx = await createTestContext();
+    try {
+      await seedMinimalRoute(ctx.db);
+
+      // Simulate an orphaned/stale baseline-1.0.0.zip left in external storage after
+      // a failed DB transaction or fresh DB re-seed.
+      const stalePayload = Buffer.from("stale-orphan-zip-bytes");
+      await ctx.storage.save("baseline-1.0.0.zip", stalePayload);
+      expect(await ctx.storage.exists("baseline-1.0.0.zip")).toBe(true);
+
+      const pubRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/publish",
+        headers: ctx.authHeader,
+        payload: { bump: "patch", notes: "Recover over stale orphan asset" },
+      });
+      expect(pubRes.statusCode).toBe(201);
+      const published = pubRes.json();
+      expect(published.version).toBe("1.0.0");
+
+      const storedAfter = await ctx.storage.read("baseline-1.0.0.zip");
+      expect(storedAfter).not.toBeNull();
+      expect(storedAfter!.equals(stalePayload)).toBe(false);
+      expect(sha256(storedAfter!)).toBe(published.sha256);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("rejects rollbackRelease before unzipping when the stored archive fails SHA-256 verification", async () => {
+    const ctx = await createTestContext();
+    try {
+      await seedMinimalRoute(ctx.db);
+
+      const pub100 = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/publish",
+        headers: ctx.authHeader,
+        payload: { bump: "patch", notes: "Initial 1.0.0" },
+      });
+      expect(pub100.statusCode).toBe(201);
+
+      const pub101 = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/publish",
+        headers: ctx.authHeader,
+        payload: { bump: "patch", notes: "Second 1.0.1" },
+      });
+      expect(pub101.statusCode).toBe(201);
+
+      // Tamper with the stored 1.0.0 package bytes.
+      const tamperedZip = new JSZip();
+      tamperedZip.file("stops.json", "[]");
+      tamperedZip.file("directions.json", "[]");
+      tamperedZip.file("routes.json", "[]");
+      const tamperedBuf = await tamperedZip.generateAsync({ type: "nodebuffer" });
+      await ctx.storage.save("baseline-1.0.0.zip", tamperedBuf);
+
+      const rollbackRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/1.0.0/rollback",
+        headers: ctx.authHeader,
+        payload: { notes: "Attempt rollback on tampered archive" },
+      });
+      expect(rollbackRes.statusCode).toBe(500);
+      expect(rollbackRes.json()).toMatchObject({
+        error: "RELEASE_PACKAGE_CORRUPTED",
+      });
+
+      // Active release must remain 1.0.1 untouched.
+      const latestRes = await ctx.app.inject({
+        method: "GET",
+        url: "/api/releases/latest",
+      });
+      expect(latestRes.statusCode).toBe(200);
+      expect(latestRes.json().version).toBe("1.0.1");
+    } finally {
+      await ctx.close();
+    }
+  });
 });

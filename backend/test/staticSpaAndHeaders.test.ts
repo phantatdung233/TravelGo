@@ -35,10 +35,20 @@ function createFixtureWebDist(): { dir: string; cleanup: () => void } {
   };
 }
 
-function expectSecurityHeaders(headers: Record<string, unknown>): void {
+function expectSecurityHeaders(
+  headers: Record<string, unknown>,
+  options: { expectHsts?: boolean } = {},
+): void {
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");
-  expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  if (options.expectHsts) {
+    expect(headers["strict-transport-security"]).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+  } else {
+    expect(headers["strict-transport-security"]).toBeUndefined();
+  }
 }
 
 describe("Same-origin static SPA serving & security headers seam", () => {
@@ -216,6 +226,30 @@ describe("Same-origin static SPA serving & security headers seam", () => {
       expect(String(spaPath.headers["content-type"])).toContain("application/json");
       expect(spaPath.json()).toMatchObject({ error: "NOT_FOUND" });
       expectSecurityHeaders(spaPath.headers);
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
+
+  it("emits Strict-Transport-Security when cookieSecure is true", async () => {
+    const db = await openDatabase(":memory:");
+    const app = await buildApp({
+      config: {
+        databasePath: ":memory:",
+        adminPassword: TEST_ADMIN_PASSWORD,
+        sessionSecret: TEST_SESSION_SECRET,
+        corsOrigin: "https://admin.travelgo.app",
+        cookieSecure: true,
+      },
+      db,
+      releaseStorage: new InMemoryReleaseStorage(),
+    });
+
+    try {
+      const health = await app.inject({ method: "GET", url: "/health" });
+      expect(health.statusCode).toBe(200);
+      expectSecurityHeaders(health.headers, { expectHsts: true });
     } finally {
       await app.close();
       await db.close();

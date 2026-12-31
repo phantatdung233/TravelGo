@@ -15,7 +15,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: TRUST_PROXY
-        value: "true"
+        value: "1"
       - key: GITHUB_PAGES_BRANCH
         value: gh-pages
       - key: ADMIN_PASSWORD

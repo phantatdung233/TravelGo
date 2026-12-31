@@ -43,6 +43,7 @@ interface RecordedRequest {
   method: string;
   url: string;
   headers: Record<string, string>;
+  hasSignal: boolean;
 }
 
 /**
@@ -121,7 +122,12 @@ class FakeGitHubServer {
     rawHeaders.forEach((value, key) => {
       headersObj[key.toLowerCase()] = value;
     });
-    this.requests.push({ method, url: urlStr, headers: headersObj });
+    this.requests.push({
+      method,
+      url: urlStr,
+      headers: headersObj,
+      hasSignal: init?.signal instanceof AbortSignal,
+    });
 
     if (headersObj.authorization !== `Bearer ${this.expectedToken}`) {
       return new Response(JSON.stringify({ message: "Bad credentials" }), {
@@ -760,7 +766,7 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       await firstBoot.app.close();
     }
 
-    // Second boot against the same persisted DB skips seeding/publishing completely & preserves admin edits.
+    // Second boot against the same persisted DB skips seeding/publishing & creates zero GitHub write requests.
     const requestsBeforeSecondBoot = fake.requests.length;
     const secondBoot = await bootstrapServer({
       config: { ...baseConfig, autoSeedOnStart: true },
@@ -778,7 +784,11 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
           stopVisits: 9888,
         },
       });
-      expect(fake.requests.length).toBe(requestsBeforeSecondBoot);
+      const secondBootWrites = fake.requests
+        .slice(requestsBeforeSecondBoot)
+        .filter((r) => r.method !== "GET");
+      expect(secondBootWrites).toHaveLength(0);
+      expect(fake.requests.every((r) => r.hasSignal)).toBe(true);
 
       const routeAfterRestart = await secondBoot.app.inject({
         method: "GET",
@@ -789,6 +799,94 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       expect(routeAfterRestart.json().fareVnd).toBe(12345);
     } finally {
       await secondBoot.app.close();
+    }
+
+    // Simulate prior transient gh-pages failure: api/releases/latest missing on gh-pages while DB already has 1.0.0.
+    fake.branches.get("gh-pages")!.files.delete("api/releases/latest");
+    expect(fake.branches.get("gh-pages")!.files.has("api/releases/latest")).toBe(false);
+
+    const thirdBoot = await bootstrapServer({
+      config: { ...baseConfig, autoSeedOnStart: true },
+      releaseStorage: ghStorage,
+    });
+    try {
+      expect(thirdBoot.seedResult?.seededData).toBe(false);
+      expect(thirdBoot.seedResult?.publishedInitialRelease).toBe(false);
+      expect(thirdBoot.seedResult?.activeVersion).toBe("1.0.0");
+
+      // Self-healed: api/releases/latest was restored on gh-pages!
+      const healedRaw = fake.branches
+        .get("gh-pages")
+        ?.files.get("api/releases/latest")
+        ?.content.toString("utf8");
+      expect(healedRaw).toBeDefined();
+      expect(JSON.parse(healedRaw!).version).toBe("1.0.0");
+    } finally {
+      await thirdBoot.app.close();
+    }
+  });
+
+  it("passes AbortSignal.timeout on every fetch call and aborts hung requests cleanly", async () => {
+    let observedSignal: AbortSignal | null | undefined;
+    const hangingFetch: typeof fetch = (_input, init) => {
+      observedSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(init.signal.reason ?? new Error("Aborted"));
+          return;
+        }
+        init?.signal?.addEventListener("abort", () => {
+          reject(init.signal?.reason ?? new Error("Aborted"));
+        });
+      });
+    };
+
+    const storage = new GitHubReleaseStorage({
+      repo: REPO,
+      token: TOKEN,
+      timeoutMs: 25,
+      fetchFn: hangingFetch,
+    });
+
+    await expect(storage.exists("baseline-1.0.0.zip")).rejects.toThrow();
+    expect(observedSignal).toBeInstanceOf(AbortSignal);
+    expect(observedSignal?.aborted).toBe(true);
+  });
+
+  it("retries publishLatest once automatically on transient publisher failure", async () => {
+    const fake = new FakeGitHubServer(REPO, TOKEN);
+    const ghStorage = new GitHubReleaseStorage({
+      repo: REPO,
+      token: TOKEN,
+      pagesBranch: "gh-pages",
+      fetchFn: fake.fetch,
+    });
+
+    let publishAttempts = 0;
+    const origPublishLatest = ghStorage.publishLatest.bind(ghStorage);
+    ghStorage.publishLatest = async (latest) => {
+      publishAttempts += 1;
+      if (publishAttempts === 1) {
+        throw new Error("Transient GitHub 502 Bad Gateway");
+      }
+      await origPublishLatest(latest);
+    };
+
+    const ctx = await createTestContext({ storage: ghStorage });
+    try {
+      await seedMinimalRoute(ctx.db);
+
+      const pubRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/publish",
+        headers: ctx.authHeader,
+        payload: { bump: "patch", notes: "Transient retry test" },
+      });
+      expect(pubRes.statusCode).toBe(201);
+      expect(publishAttempts).toBe(2);
+      expect(fake.branches.get("gh-pages")?.files.has("api/releases/latest")).toBe(true);
+    } finally {
+      await ctx.close();
     }
   });
 });

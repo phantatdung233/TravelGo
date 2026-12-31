@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -92,5 +92,5 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Android check, Debug APK & AndroidTest compile
-        run: ./gradlew check :app:assembleDebug :app:compileDebugAndroidTestKotlin
+      - name: Run Android check, Debug & Release APKs & AndroidTest compile
+        run: ./gradlew check :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin

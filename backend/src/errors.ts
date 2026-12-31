@@ -31,6 +31,19 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  readonly retryAfterSeconds: number;
+
+  constructor(
+    retryAfterSeconds: number,
+    message = "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau.",
+    code = "TOO_MANY_REQUESTS",
+  ) {
+    super(429, code, message);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message: string, code = "NOT_FOUND") {
     super(404, code, message);

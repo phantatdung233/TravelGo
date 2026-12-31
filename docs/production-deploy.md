@@ -45,7 +45,7 @@ Quản trị viên ──HTTPS──▶│   • "/"            → Web Admin SP
 | **Cơ sở dữ liệu bền vững** | Turso Cloud Starter (libSQL) | Lưu nguồn chân lý **Bộ dữ liệu nền** và lịch sử phát hành; không mất dữ liệu khi container Render ngủ sau 15 phút hoặc deploy bản mới. |
 | **Public Data CDN 24/7** (`data.<domain>`) | GitHub Pages (`gh-pages`) + GitHub Releases (`dataset-v*`) | Phục vụ `GET /api/releases/latest` tĩnh kèm URL tuyệt đối trỏ trực tiếp gói `baseline-<version>.zip` trên CDN GitHub Releases. |
 | **Phát hành Android APK** | GitHub Actions (`.github/workflows/android-release.yml`) | Khi đẩy tag `app-vX.Y.Z`: chạy `./gradlew check`, build APK Release bật R8 (`isMinifyEnabled = true`, `isShrinkResources = true`), ký số keystore, xác minh bằng `apksigner verify`, tạo `.sha256` và đăng GitHub Releases. |
-| **Bảo mật Production** | Tích hợp sẵn trong Backend & Android Release | Fail-fast khi `ADMIN_PASSWORD` / `SESSION_SECRET` mặc định hoặc `< 16` ký tự; giới hạn đăng nhập 10 lần sai / 15 phút / IP (`429` + `Retry-After`, bật `trustProxy`); header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; bản Android Release bắt buộc HTTPS và ẩn thẻ đổi máy chủ Debug. |
+| **Bảo mật Production** | Tích hợp sẵn trong Backend & Android Release | Fail-fast khi `ADMIN_PASSWORD` / `SESSION_SECRET` mặc định hoặc `< 16` ký tự, hoặc dùng `TURSO_DATABASE_URL` `http://`/`ws://`; giới hạn 10 lần xác thực sai / 15 phút / IP (`429` + `Retry-After`) cho cả `/api/admin/auth/login` lẫn `Authorization: Bearer`, với `TRUST_PROXY=1` (1 hop sau Render TLS proxy); header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (tương thích tile OpenStreetMap) và `Strict-Transport-Security` khi bật `COOKIE_SECURE=true`; bản Android Release đặt `usesCleartextTraffic="false"`, chặn chuyển hướng hạ cấp HTTPS → HTTP (`followSslRedirects = false`) và ẩn thẻ đổi máy chủ Debug. |
 
 ---
 
@@ -64,16 +64,17 @@ Thay vì cấu hình tay từng dịch vụ, hãy chạy script wizard chuẩn t
   - `data.<domain>` → `CNAME` tới `phantatdung233.github.io` (GitHub Pages)
   - `admin.<domain>` → `CNAME` tới `<ten-service>.onrender.com` (Render Custom Domain)
 
-### 8 chặng trong Wizard
+### 9 chặng trong Wizard
 
 1. **Kiểm tra công cụ & Tên miền (`DOMAIN`)**: kiểm tra `gh`, `keytool`, `openssl`, `base64`; nhập tên miền gốc và tự suy ra `ADMIN_HOST`, `DATA_HOST`, `CORS_ORIGIN`, `GITHUB_PAGES_CNAME`, `PROD_DATA_BASE_URL`, `GITHUB_STORAGE_REPO`.
 2. **Turso Cloud (libSQL)**: mở Turso Dashboard, tạo DB `travelgo-prod` và thu thập `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`.
 3. **GitHub Fine-Grained Token**: mở trang tạo PAT với phạm vi tối thiểu (`Only select repositories: phantatdung233/TravelGo`, quyền duy nhất `Contents: Read and write`) và lưu `GITHUB_STORAGE_TOKEN`.
 4. **Mật khẩu quản trị & khóa phiên**: tự sinh bằng `openssl` (hoặc nhập tay) `ADMIN_PASSWORD` và `SESSION_SECRET` dài tối thiểu `16` ký tự.
-5. **Keystore Android Release & GitHub Actions Secrets**: sinh mới (hoặc dùng lại) keystore tại `~/.travelgo-keys/travelgo-release.jks` (**ngoài kho Git**), mã hoá base64 và nạp trực tiếp 4 Secrets + 1 Variable khớp 1-1 với `.github/workflows/android-release.yml`.
-6. **GitHub Pages (`gh-pages`) & DNS `data.<domain>`**: hiển thị chính xác bản ghi DNS `CNAME` và mở trang cài đặt Pages (bật `Enforce HTTPS`).
-7. **Render Free Blueprint & DNS `admin.<domain>`**: mở Render Blueprints kết nối `render.yaml` trên nhánh `main`, liệt kê đúng 8 biến `sync: false` cần dán từ `.env.production.local` và hướng dẫn trỏ DNS `CNAME` cho `admin.<domain>`.
-8. **Smoke-test & phát hành APK đầu tiên**: in sẵn lệnh `curl` kiểm tra `/health`, `/api/releases/latest` và lệnh gắn tag `app-v1.0.0`.
+5. **Tạo/chọn Android Release Keystore (`.jks`)**: sinh mới (hoặc xác minh lại) keystore tại `~/.travelgo-keys/travelgo-release.jks` (**ngoài kho Git**).
+6. **Nạp 4 GitHub Secrets & biến `PROD_DATA_BASE_URL`**: mã hoá base64 keystore và nạp trực tiếp 4 Secrets + 1 Variable khớp 1-1 với `.github/workflows/android-release.yml`.
+7. **Triển khai Render Free Blueprint & DNS `admin.<domain>`**: mở Render Blueprints kết nối `render.yaml` trên nhánh `main`, điền đủ 8 biến `sync: false` từ `.env.production.local`, đợi deploy xanh để Backend tự seed Turso + tạo `dataset-v1.0.0` + khởi tạo nhánh `gh-pages`, sau đó trỏ DNS `CNAME` cho `admin.<domain>`.
+8. **Bật GitHub Pages (`gh-pages`) & DNS `data.<domain>`**: tạo bản ghi DNS `CNAME` `data → <owner>.github.io` và mở trang cài đặt Pages chọn nhánh `gh-pages` (đã có sẵn sau Chặng 7) rồi bật `Enforce HTTPS`.
+9. **Smoke-test & phát hành APK đầu tiên**: in sẵn lệnh `curl` kiểm tra `/health`, `/api/releases/latest` và lệnh gắn tag `app-v1.0.0` trên nhánh `main`.
 
 > **An toàn tệp cấu hình:** Wizard lưu toàn bộ giá trị cục bộ vào `.env.production.local` với quyền `0600` (đã chặn trong `.gitignore`), **không bao giờ** ghi đè tệp `.env` phát triển cục bộ hay commit bí mật vào Git. Có thể dừng bất kỳ lúc nào bằng `Ctrl-C` và chạy lại để tiếp tục.
 
@@ -87,8 +88,8 @@ Thay vì cấu hình tay từng dịch vụ, hãy chạy script wizard chuẩn t
 | --- | --- | --- | --- |
 | `NODE_ENV` | Cố định trong `render.yaml` | `production` | Bật kiểm tra fail-fast secret mạnh, `cookieSecure` và `trustProxy` mặc định |
 | `AUTO_SEED_ON_START` | Cố định trong `render.yaml` | `"true"` | Tự nạp luỹ đẳng bản nền `1.0.0` (118 tuyến phổ thông) nếu DB Turso còn trống |
-| `COOKIE_SECURE` | Cố định trong `render.yaml` | `"true"` | Đặt cờ `Secure` cho cookie phiên `tg_admin_session` qua HTTPS |
-| `TRUST_PROXY` | Cố định trong `render.yaml` | `"true"` | Tin cậy `X-Forwarded-For` sau proxy TLS của Render để giới hạn đăng nhập đúng IP thực |
+| `COOKIE_SECURE` | Cố định trong `render.yaml` | `"true"` | Đặt cờ `Secure` cho cookie phiên `tg_admin_session` qua HTTPS và bật header `Strict-Transport-Security` |
+| `TRUST_PROXY` | Cố định trong `render.yaml` | `"1"` | Tin cậy đúng 1 hop reverse proxy TLS của Render để chống giả mạo `X-Forwarded-For` khi giới hạn đăng nhập |
 | `GITHUB_PAGES_BRANCH` | Cố định trong `render.yaml` | `gh-pages` | Nhánh xuất bản tệp tĩnh `api/releases/latest` và `CNAME` |
 | `ADMIN_PASSWORD` | `sync: false` (nhập trên Render) | Chuỗi ngẫu nhiên `>= 16` ký tự | Mật khẩu đăng nhập Web Admin và Bearer API (khác mặc định) |
 | `SESSION_SECRET` | `sync: false` (nhập trên Render) | 64 ký tự hex (`>= 16` ký tự) | Khóa ký HMAC-SHA256 cho cookie phiên `tg_admin_session` |
@@ -122,7 +123,7 @@ Thay vì cấu hình tay từng dịch vụ, hãy chạy script wizard chuẩn t
 2. Workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) tự chạy trên cả `develop` và `main` với 3 job song song:
    - **Backend (Node 22)**: `npm ci && npm run typecheck && npm test && npm run build`
    - **Web Admin (Node 22)**: `npm ci && npm run typecheck && npm test && npm run build`
-   - **Android (JDK 21)**: `./gradlew check :app:assembleDebug :app:compileDebugAndroidTestKotlin`
+   - **Android (JDK 21)**: `./gradlew check :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin`
 3. Khi sẵn sàng đưa mã Backend / Web Admin mới lên Production, mở PR từ `develop` sang `main` và merge sau khi CI xanh. Render (`autoDeploy: true`, nhánh `main`) sẽ tự build Docker image mới và deploy không gián đoạn dữ liệu Turso.
 
 ### 4.2 Phát hành & Rollback Bộ dữ liệu nền (`dataset-v*`)
@@ -158,7 +159,7 @@ curl -fsS https://data.<domain>/api/releases/latest
    git push origin app-v1.0.0
    ```
    *(Hoặc chạy thủ công trong tab **Actions → Android Release APK → Run workflow** và nhập `version_name`, tuỳ chọn ghi đè `version_code`.)*
-2. Workflow tự tính `versionCode` đơn điệu tăng (`major * 10000 + minor * 100 + patch`, ví dụ `1.0.0` → `10000`, `1.2.3` → `10203`), chạy `./gradlew check`, biên dịch APK Release trỏ về `PROD_DATA_BASE_URL`, xác minh chữ ký bằng `apksigner verify` và đăng lên GitHub Releases 2 tệp:
+2. Workflow tự xác minh commit được gắn tag nằm trên `origin/main` (khi chạy theo `push` tag), tính `versionCode` đơn điệu tăng (`(major * 10000 + minor * 100 + patch) * 100 + offset`, với `minor, patch < 100`, bản chính thức `offset = 99` như `1.0.0` → `1000099`, bản prerelease `app-v1.1.0-rc.1` → `1010001` kèm cờ `--prerelease`), chạy `./gradlew check` với chính các tham số bản phát hành, truyền thông tin ký số qua biến môi trường (`env:`) khi build APK Release trỏ về `PROD_DATA_BASE_URL`, xác minh chữ ký bằng `apksigner verify` và đăng lên GitHub Releases 2 tệp:
    - `TravelGo-vX.Y.Z.apk`
    - `TravelGo-vX.Y.Z.apk.sha256`
 3. Người dùng có thể xác minh toàn vẹn tệp trước khi cài đặt:
@@ -216,4 +217,4 @@ curl -fsS https://data.<domain>/api/releases/latest
 - **Render báo lỗi ngay khi khởi động**: kiểm tra log Render — `backend/src/config.ts` sẽ chặn khởi động nếu `ADMIN_PASSWORD` hoặc `SESSION_SECRET` ngắn hơn 16 ký tự, còn giá trị mặc định, hoặc thiếu `TURSO_AUTH_TOKEN` / `GITHUB_STORAGE_TOKEN` khi đã khai báo URL/repo tương ứng.
 - **Đăng nhập Web Admin bị `429 Too Many Requests`**: cơ chế chống brute-force khóa tạm IP sau 10 lần nhập sai mật khẩu trong cửa sổ 15 phút; đợi hết thời gian trong header `Retry-After` rồi đăng nhập lại (đăng nhập thành công tự xóa bộ đếm).
 - **Mở Web Admin lần đầu mất ~30–50 giây**: bình thường trên Render Free sau 15 phút không có truy cập; ứng dụng Android hoàn toàn không bị ảnh hưởng vì đọc trực tiếp từ `https://data.<domain>`.
-- **Chưa thấy nhánh `gh-pages` khi cấu hình GitHub Pages**: đợi Render hoàn tất lần deploy đầu tiên (`AUTO_SEED_ON_START=true` sẽ tự khởi tạo nhánh `gh-pages` cùng `api/releases/latest` và `CNAME`), sau đó mở lại trang GitHub Pages Settings để chọn nhánh `gh-pages` và tích **Enforce HTTPS**.
+- **Chưa thấy nhánh `gh-pages` khi cấu hình GitHub Pages**: luôn hoàn tất Chặng 7 (deploy Render xanh với `AUTO_SEED_ON_START=true`) trước Chặng 8 để Backend tự khởi tạo nhánh `gh-pages` cùng `api/releases/latest` và `CNAME`. Nếu lần khởi tạo trước từng gặp lỗi mạng tạm thời tới GitHub, chỉ cần khởi động lại (Manual Deploy / Restart) trên Render — Backend sẽ tự đồng bộ phục hồi `api/releases/latest` lên `gh-pages`.

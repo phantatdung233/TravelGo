@@ -58,6 +58,15 @@ export interface ResolvedDatabaseTarget {
 }
 
 const REMOTE_URL_SCHEME_REGEX = /^(?:libsql|https|http|ws|wss):\/\//i;
+const INSECURE_REMOTE_URL_SCHEME_REGEX = /^(?:http|ws):\/\//i;
+
+export function isRemoteDatabaseUrl(url: string): boolean {
+  return REMOTE_URL_SCHEME_REGEX.test(url.trim());
+}
+
+export function isInsecureRemoteDatabaseUrl(url: string): boolean {
+  return INSECURE_REMOTE_URL_SCHEME_REGEX.test(url.trim());
+}
 
 function toPlainRow<T>(row: Row): T {
   return { ...row } as unknown as T;
@@ -99,7 +108,7 @@ export function resolveDatabaseTarget(
     };
   }
 
-  if (REMOTE_URL_SCHEME_REGEX.test(rawSource)) {
+  if (isRemoteDatabaseUrl(rawSource)) {
     return {
       url: rawSource,
       ...(authToken ? { authToken } : {}),
@@ -197,19 +206,17 @@ class LibsqlTransactionExecutor implements SqlExecutor {
 
 class LibsqlDatabase implements SqlDatabase {
   readonly isRemote: boolean;
-  private readonly isInMemory: boolean;
   private exclusiveQueue: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly client: Client,
-    options: { isRemote: boolean; isInMemory: boolean },
+    options: { isRemote: boolean },
   ) {
     this.isRemote = options.isRemote;
-    this.isInMemory = options.isInMemory;
   }
 
-  private async runQueuedIfInMemory<T>(fn: () => Promise<T>): Promise<T> {
-    if (!this.isInMemory) {
+  private async runQueuedIfLocal<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.isRemote) {
       return fn();
     }
     const previous = this.exclusiveQueue;
@@ -229,7 +236,7 @@ class LibsqlDatabase implements SqlDatabase {
     sql: string,
     args?: readonly SqlParam[],
   ): Promise<T[]> {
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       const rs = await this.client.execute(toInStatement(sql, args));
       return rs.rows.map((row) => toPlainRow<T>(row));
     });
@@ -239,7 +246,7 @@ class LibsqlDatabase implements SqlDatabase {
     sql: string,
     args?: readonly SqlParam[],
   ): Promise<T | undefined> {
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       const rs = await this.client.execute(toInStatement(sql, args));
       const first = rs.rows[0];
       return first ? toPlainRow<T>(first) : undefined;
@@ -247,7 +254,7 @@ class LibsqlDatabase implements SqlDatabase {
   }
 
   async execute(sql: string, args?: readonly SqlParam[]): Promise<SqlRunResult> {
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       const rs = await this.client.execute(toInStatement(sql, args));
       return toRunResult(rs);
     });
@@ -257,7 +264,7 @@ class LibsqlDatabase implements SqlDatabase {
     if (statements.length === 0) {
       return [];
     }
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       const results = await this.client.batch(
         statements.map((stmt) => toInStatement(stmt.sql, stmt.args)),
         "write",
@@ -267,13 +274,13 @@ class LibsqlDatabase implements SqlDatabase {
   }
 
   async executeMultiple(sql: string): Promise<void> {
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       await this.client.executeMultiple(sql);
     });
   }
 
   async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
-    return this.runQueuedIfInMemory(async () => {
+    return this.runQueuedIfLocal(async () => {
       const tx = await this.client.transaction("write");
       const executor = new LibsqlTransactionExecutor(tx, 0);
       try {
@@ -318,7 +325,6 @@ export async function openDatabase(
 
   const db = new LibsqlDatabase(client, {
     isRemote: resolved.isRemote,
-    isInMemory: resolved.isInMemory,
   });
 
   try {
@@ -407,11 +413,4 @@ export async function initSchema(db: SqlDatabase): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_releases_active ON dataset_releases(is_active);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_dataset_releases_single_active ON dataset_releases(is_active) WHERE is_active = 1;
   `);
-}
-
-export async function withTransaction<T>(
-  db: SqlExecutor,
-  fn: (tx: SqlExecutor) => Promise<T>,
-): Promise<T> {
-  return db.withTransaction(fn);
 }

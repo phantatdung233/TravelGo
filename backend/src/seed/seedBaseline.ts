@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { SqlDatabase, SqlExecutor, SqlStatement } from "../db/database.js";
+import type { SqlDatabase, SqlParam, SqlStatement } from "../db/database.js";
 import {
   computePolylineLengthMeters,
   parsePathPoints,
@@ -14,7 +14,12 @@ import type { ReleaseStorage } from "../storage/releaseStorage.js";
 const REGULAR_TYPE_PREFIXES = ["Phổ thông", "Công nhân"] as const;
 const INITIAL_VERSION = "1.0.0";
 const INITIAL_RELEASE_NOTES = "Initial baseline release";
-const SEED_BATCH_SIZE = 250;
+const STOP_ROWS_PER_INSERT = 100;
+const ROUTE_ROWS_PER_INSERT = 50;
+const DIRECTION_ROWS_PER_INSERT = 100;
+const VISIT_ROWS_PER_INSERT = 100;
+const MAX_STATEMENTS_PER_BATCH = 50;
+const MAX_VISIT_STATEMENTS_PER_BATCH = 35;
 
 interface RawStationRow {
   StationId: number;
@@ -132,12 +137,35 @@ function hasCompletePath(pathText: string): boolean {
   return trimmed.split(/\s+/).length >= 2;
 }
 
-async function executeChunkedBatch(
-  tx: SqlExecutor,
+function buildMultiRowInsertStatements(
+  insertPrefix: string,
+  rowPlaceholder: string,
+  rows: readonly (readonly SqlParam[])[],
+  rowsPerStatement: number,
+): SqlStatement[] {
+  const statements: SqlStatement[] = [];
+  for (let i = 0; i < rows.length; i += rowsPerStatement) {
+    const chunk = rows.slice(i, i + rowsPerStatement);
+    const placeholders = chunk.map(() => rowPlaceholder).join(", ");
+    const args: SqlParam[] = [];
+    for (const row of chunk) {
+      args.push(...row);
+    }
+    statements.push({
+      sql: `${insertPrefix} VALUES ${placeholders}`,
+      args,
+    });
+  }
+  return statements;
+}
+
+async function executeNonInteractiveBatches(
+  db: SqlDatabase,
   statements: readonly SqlStatement[],
+  maxStatementsPerBatch: number,
 ): Promise<void> {
-  for (let i = 0; i < statements.length; i += SEED_BATCH_SIZE) {
-    await tx.batch(statements.slice(i, i + SEED_BATCH_SIZE));
+  for (let i = 0; i < statements.length; i += maxStatementsPerBatch) {
+    await db.batch(statements.slice(i, i + maxStatementsPerBatch));
   }
 }
 
@@ -366,73 +394,97 @@ export async function seedBaseline(
     const normalized = normalizeRawBaseline(rawDir);
     const now = new Date().toISOString();
 
-    await db.withTransaction(async (tx) => {
-      const stopStmts: SqlStatement[] = normalized.stops.map((stop) => ({
-        sql: `INSERT INTO stops (id, name, address, lat, lng, search_key, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        args: [stop.id, stop.name, stop.address, stop.lat, stop.lng, stop.searchKey, now],
-      }));
-      await executeChunkedBatch(tx, stopStmts);
+    // Use multi-row INSERT OR IGNORE statements in concise non-interactive
+    // db.batch(..., "write") calls (~5 network round-trips total) so remote
+    // Turso/libSQL instances seed in <1s without risking interactive tx timeouts.
+    const stopStmts = buildMultiRowInsertStatements(
+      "INSERT OR IGNORE INTO stops (id, name, address, lat, lng, search_key, updated_at)",
+      "(?, ?, ?, ?, ?, ?, ?)",
+      normalized.stops.map((stop) => [
+        stop.id,
+        stop.name,
+        stop.address,
+        stop.lat,
+        stop.lng,
+        stop.searchKey,
+        now,
+      ]),
+      STOP_ROWS_PER_INSERT,
+    );
+    await executeNonInteractiveBatches(db, stopStmts, MAX_STATEMENTS_PER_BATCH);
 
-      const routeStmts: SqlStatement[] = normalized.routes.map((route) => ({
-        sql: `INSERT INTO routes (
-          id, route_no, name, type, operator, fare_vnd,
-          headway_min, headway_max, start_minutes, end_minutes,
-          time_of_trip, total_trip, timetable_in, timetable_out, status, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PUBLISHED', ?)`,
-        args: [
-          route.id,
-          route.routeNo,
-          route.name,
-          route.type,
-          route.operator,
-          route.fareVnd,
-          route.headwayMin,
-          route.headwayMax,
-          route.startMinutes,
-          route.endMinutes,
-          route.timeOfTrip,
-          route.totalTrip,
-          route.timetableIn,
-          route.timetableOut,
-          now,
-        ],
-      }));
-      await executeChunkedBatch(tx, routeStmts);
+    const routeStmts = buildMultiRowInsertStatements(
+      `INSERT OR IGNORE INTO routes (
+        id, route_no, name, type, operator, fare_vnd,
+        headway_min, headway_max, start_minutes, end_minutes,
+        time_of_trip, total_trip, timetable_in, timetable_out, status, updated_at
+      )`,
+      "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PUBLISHED', ?)",
+      normalized.routes.map((route) => [
+        route.id,
+        route.routeNo,
+        route.name,
+        route.type,
+        route.operator,
+        route.fareVnd,
+        route.headwayMin,
+        route.headwayMax,
+        route.startMinutes,
+        route.endMinutes,
+        route.timeOfTrip,
+        route.totalTrip,
+        route.timetableIn,
+        route.timetableOut,
+        now,
+      ]),
+      ROUTE_ROWS_PER_INSERT,
+    );
 
-      const directionStmts: SqlStatement[] = normalized.directions.map((dir) => ({
-        sql: `INSERT INTO directions (id, route_id, direction, name)
-              VALUES (?, ?, ?, ?)`,
-        args: [dir.id, dir.routeId, dir.direction, dir.name],
-      }));
-      await executeChunkedBatch(tx, directionStmts);
+    const directionStmts = buildMultiRowInsertStatements(
+      "INSERT OR IGNORE INTO directions (id, route_id, direction, name)",
+      "(?, ?, ?, ?)",
+      normalized.directions.map((dir) => [
+        dir.id,
+        dir.routeId,
+        dir.direction,
+        dir.name,
+      ]),
+      DIRECTION_ROWS_PER_INSERT,
+    );
 
-      const visitStmts: SqlStatement[] = [];
-      for (const dir of normalized.directions) {
-        for (let i = 0; i < dir.stopIds.length; i += 1) {
-          const pathPoints = dir.segments[i]!.pathPoints;
-          let lengthMeters = 0;
-          if (i > 0 && pathPoints) {
-            const parsed = parsePathPoints(pathPoints);
-            if (parsed.valid && parsed.points.length >= 2) {
-              lengthMeters = computePolylineLengthMeters(parsed.points);
-            }
+    await executeNonInteractiveBatches(
+      db,
+      [...routeStmts, ...directionStmts],
+      MAX_STATEMENTS_PER_BATCH,
+    );
+
+    const visitRows: SqlParam[][] = [];
+    for (const dir of normalized.directions) {
+      for (let i = 0; i < dir.stopIds.length; i += 1) {
+        const pathPoints = dir.segments[i]!.pathPoints;
+        let lengthMeters = 0;
+        if (i > 0 && pathPoints) {
+          const parsed = parsePathPoints(pathPoints);
+          if (parsed.valid && parsed.points.length >= 2) {
+            lengthMeters = computePolylineLengthMeters(parsed.points);
           }
-          visitStmts.push({
-            sql: `INSERT INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)
-                  VALUES (?, ?, ?, ?, ?)`,
-            args: [
-              dir.id,
-              dir.stationOrders[i]!,
-              dir.stopIds[i]!,
-              pathPoints,
-              lengthMeters,
-            ],
-          });
         }
+        visitRows.push([
+          dir.id,
+          dir.stationOrders[i]!,
+          dir.stopIds[i]!,
+          pathPoints,
+          lengthMeters,
+        ]);
       }
-      await executeChunkedBatch(tx, visitStmts);
-    });
+    }
+    const visitStmts = buildMultiRowInsertStatements(
+      "INSERT OR IGNORE INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)",
+      "(?, ?, ?, ?, ?)",
+      visitRows,
+      VISIT_ROWS_PER_INSERT,
+    );
+    await executeNonInteractiveBatches(db, visitStmts, MAX_VISIT_STATEMENTS_PER_BATCH);
 
     seededData = true;
   }
@@ -451,6 +503,10 @@ export async function seedBaseline(
       versionOverride: INITIAL_VERSION,
     });
     publishedInitialRelease = true;
+  } else {
+    // Self-heal external snapshot publisher (e.g. gh-pages) if a prior boot or
+    // publish hit a transient network failure after committing the DB release.
+    await releaseService.syncActiveReleaseToPublisher();
   }
 
   const [routesRow, directionsRow, stopsRow, visitsRow, activeVersion] =

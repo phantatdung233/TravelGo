@@ -7,10 +7,10 @@ Tài liệu này hướng dẫn cài đặt, nạp dữ liệu khởi tạo, ch�
 ## 1. Kiến trúc tổng quan
 
 ```
-Web Admin (React + Leaflet) ──(Cookie/Bearer)──▶ Backend API (Fastify + node:sqlite)
+Web Admin (React + Leaflet) ──(Cookie/Bearer)──▶ Backend API (Fastify + @libsql/client)
                                                         │
-                                                        ├─ SQLite DB (Source of Truth: WAL + FK)
-                                                        └─ ReleaseStorage (ổ đĩa / S3 / R2)
+                                                        ├─ SQLite / Turso Cloud (Source of Truth: WAL + FK)
+                                                        └─ ReleaseStorage (ổ đĩa / GitHub Releases + gh-pages / S3 / R2)
                                                                │  baseline-<version>.zip + SHA-256
                                                                ▼
 Android App (com.travelgo.app) ◀──(HTTP public)── GET /api/releases/latest & package.zip
@@ -41,7 +41,8 @@ cp backend/.env.example backend/.env
 | `SESSION_SECRET` | `change-me-session-secret` | Khoá ký HMAC cho cookie phiên `tg_admin_session` (bắt buộc đổi trên prod) |
 | `ROUTING_SNAP_URL` | `https://valhalla1.openstreetmap.de/route` | Endpoint định tuyến đường bộ dùng cho tính năng Auto-snap |
 | `CORS_ORIGIN` | `http://localhost:5173` | Origin được phép gửi credential cookie (có thể liệt kê nhiều origin cách nhau bởi dấu phẩy) |
-| `COOKIE_SECURE` | `false` | Đặt `true` khi chạy sau HTTPS trên production |
+| `COOKIE_SECURE` | `false` (`true` trên prod) | Đặt `true` khi chạy sau HTTPS trên production (đồng thời bật header HSTS) |
+| `TRUST_PROXY` | `false` (`1` trên prod) | Số hop proxy tin cậy (`1` sau TLS proxy của Render), `true`/`false` hoặc IP/CIDR |
 | `SEED_RAW_DIR` | `./seed/raw` | Thư mục chứa 3 tệp nguồn `.xyz` dùng cho lệnh `npm run seed` |
 
 > **Lưu ý bảo mật:** Không commit `backend/.env`, tệp SQLite `backend/data/` hay kho gói `backend/storage/` (đều đã chặn trong `backend/.gitignore`).
@@ -131,8 +132,8 @@ Mọi yêu cầu chưa xác thực vào `/api/admin/*` (trừ `/api/admin/auth/l
 1. Thuộc tính Gradle: `-PTRAVELGO_API_BASE_URL=https://api.example.com`
 2. Khoá `api.base.url` trong `local.properties`
 3. Giá trị mặc định theo build type:
-   - **Debug**: `http://10.0.2.2:3001` (địa chỉ loopback host máy tính từ Android Emulator). Kết nối HTTP không mã hoá (`usesCleartextTraffic="true"`) chỉ được bật trong `app/src/debug/AndroidManifest.xml`.
-   - **Release**: `https://api.travelgo.app` (bắt buộc HTTPS cả trong manifest lẫn `HttpDataUpdateRemoteSource`).
+   - **Debug**: `http://10.0.2.2:3001` (địa chỉ loopback host máy tính từ Android Emulator). Kết nối HTTP không mã hoá (`usesCleartextTraffic="true"`) chỉ được bật trong `app/src/debug/AndroidManifest.xml` (ghi đè `usesCleartextTraffic="false"` trong `app/src/main/AndroidManifest.xml`).
+   - **Release**: `https://api.travelgo.app` (bắt buộc HTTPS cả trong manifest, `app/build.gradle.kts`, lẫn `HttpDataUpdateRemoteSource` với `followSslRedirects = false`; giá trị `api.base.url=http://...` trong `local.properties` không bao giờ rò sang bản Release).
 
 ### Đổi địa chỉ máy chủ ngay trong bản Debug (không cần build lại APK)
 
@@ -140,7 +141,7 @@ Khi chạy trên điện thoại thật cùng mạng Wi-Fi với máy chạy Bac
 - Màn hình khởi tạo đồng bộ `InitialSyncScreen` (khi đồng bộ lần đầu gặp lỗi kết nối), hoặc
 - **Cài đặt → Phiên bản dữ liệu** (lưu vào DataStore Preferences qua `ServerEndpointStore`, bấm **Mặc định** để quay về `BuildConfig.API_BASE_URL`).
 
-## 7. Sao lưu SQLite & chuyển đổi `ReleaseStorage` sang S3 / Cloudflare R2
+## 7. Sao lưu SQLite & chuyển đổi `ReleaseStorage` (GitHub Releases / S3 / R2)
 
 ### Sao lưu nhất quán SQLite + gói phát hành
 
@@ -164,6 +165,7 @@ export interface ReleaseStorage {
   read(key: string): Promise<Buffer | null>;
   exists(key: string): Promise<boolean>;
   getPublicUrl?(key: string): string | null;
+  publishLatest?(latest: PublicReleaseDto): Promise<void>;
 }
 ```
 

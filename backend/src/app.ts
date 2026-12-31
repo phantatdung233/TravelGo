@@ -7,9 +7,9 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { createRequireAdminAuth } from "./auth/adminAuth.js";
 import { LoginRateLimiter } from "./auth/loginRateLimiter.js";
-import { loadConfig, type AppConfig } from "./config.js";
+import { loadConfig, type AppConfig, type TrustProxyConfig } from "./config.js";
 import { openDatabase, type SqlDatabase } from "./db/database.js";
-import { AppError } from "./errors.js";
+import { AppError, TooManyRequestsError } from "./errors.js";
 import { registerAdminAuthRoutes } from "./routes/adminAuthRoutes.js";
 import { registerAdminDirectionsRoutes } from "./routes/adminDirectionsRoutes.js";
 import { registerAdminReleasesRoutes } from "./routes/adminReleasesRoutes.js";
@@ -81,6 +81,18 @@ function isSpaFallbackRequest(method: string, rawUrl: string): boolean {
   return path.posix.extname(lastSegment) === "";
 }
 
+export function resolveFastifyTrustProxy(
+  trustProxy: TrustProxyConfig,
+): boolean | string | ((address: string, hop: number) => boolean) {
+  if (typeof trustProxy === "number") {
+    if (trustProxy <= 0) {
+      return false;
+    }
+    return (_address: string, hop: number) => hop < trustProxy;
+  }
+  return trustProxy;
+}
+
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const config = loadConfig(options.config);
   const ownsDb = !options.db;
@@ -94,12 +106,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const releaseService = new ReleaseService(db, releaseStorage, validationService);
   const transitService = new TransitService(db);
   const routingSnapService = new RoutingSnapService(roadRoutingClient);
-  const requireAdminAuth = createRequireAdminAuth(config);
   const loginRateLimiter = options.loginRateLimiter ?? new LoginRateLimiter();
+  const requireAdminAuth = createRequireAdminAuth(config, loginRateLimiter);
 
   const app = Fastify({
     logger: options.logger ?? false,
-    trustProxy: config.trustProxy,
+    trustProxy: resolveFastifyTrustProxy(config.trustProxy),
   });
 
   // Allow empty JSON request bodies cleanly (e.g., POST /logout or POST /rollback without payload).
@@ -130,12 +142,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook("onSend", async (_request, reply, payload) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("X-Frame-Options", "DENY");
-    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (config.cookieSecure) {
+      reply.header(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
+    }
     return payload;
   });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof AppError) {
+      if (error instanceof TooManyRequestsError) {
+        reply.header("Retry-After", String(error.retryAfterSeconds));
+      }
       return reply.status(error.statusCode).send({
         error: error.code,
         message: error.message,

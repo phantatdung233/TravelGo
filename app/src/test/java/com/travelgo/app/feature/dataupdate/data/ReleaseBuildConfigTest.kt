@@ -37,6 +37,11 @@ class ReleaseBuildConfigTest {
                 baseUrl.startsWith("https://")
             )
         }
+        assertEquals(
+            "defaultClient().followSslRedirects must match BuildConfig.DEBUG to block HTTPS->HTTP downgrades in Release",
+            BuildConfig.DEBUG,
+            HttpDataUpdateRemoteSource.defaultClient().followSslRedirects
+        )
     }
 
     @Test

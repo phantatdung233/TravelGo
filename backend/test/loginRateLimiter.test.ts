@@ -242,4 +242,151 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       await db.close();
     }
   });
+
+  it("keys off proxy-appended rightmost IP with trustProxy: 1 so spoofed X-Forwarded-For rotation cannot bypass rate limiting", async () => {
+    let now = 30_000_000;
+    const limiter = new LoginRateLimiter({
+      maxAttempts: 3,
+      windowMs: 60_000,
+      nowMs: () => now,
+    });
+    const db = await openDatabase(":memory:");
+    const app = await buildApp({
+      config: {
+        databasePath: ":memory:",
+        adminPassword: TEST_ADMIN_PASSWORD,
+        sessionSecret: TEST_SESSION_SECRET,
+        corsOrigin: "http://localhost:5173",
+        trustProxy: 1,
+      },
+      db,
+      releaseStorage: new InMemoryReleaseStorage(),
+      loginRateLimiter: limiter,
+    });
+
+    try {
+      // Attacker rotates spoofed leftmost X-Forwarded-For values while real client IP
+      // appended by the single Render TLS proxy remains 203.0.113.9.
+      for (const spoofedLeft of ["1.2.3.4", "5.6.7.8", "9.10.11.12"]) {
+        const res = await app.inject({
+          method: "POST",
+          url: "/api/admin/auth/login",
+          remoteAddress: "10.0.0.1",
+          headers: { "x-forwarded-for": `${spoofedLeft}, 203.0.113.9` },
+          payload: { password: "wrong" },
+        });
+        expect(res.statusCode).toBe(401);
+      }
+
+      // 4th attempt with yet another spoofed leftmost IP is still blocked on 203.0.113.9!
+      const blocked = await app.inject({
+        method: "POST",
+        url: "/api/admin/auth/login",
+        remoteAddress: "10.0.0.1",
+        headers: { "x-forwarded-for": "198.51.100.77, 203.0.113.9" },
+        payload: { password: TEST_ADMIN_PASSWORD },
+      });
+      expect(blocked.statusCode).toBe(429);
+      expect(blocked.json()).toMatchObject({ error: "TOO_MANY_REQUESTS" });
+      expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+
+      // A genuine different client IP behind the same proxy succeeds.
+      const otherClient = await app.inject({
+        method: "POST",
+        url: "/api/admin/auth/login",
+        remoteAddress: "10.0.0.1",
+        headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.55" },
+        payload: { password: TEST_ADMIN_PASSWORD },
+      });
+      expect(otherClient.statusCode).toBe(200);
+      expect(otherClient.json()).toEqual({ authenticated: true });
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
+
+  it("rate-limits Authorization: Bearer brute-force attempts on /api/admin/auth/me with 429 + Retry-After after 10 failures", async () => {
+    let now = 40_000_000;
+    const limiter = new LoginRateLimiter({ nowMs: () => now });
+    const db = await openDatabase(":memory:");
+    const app = await buildApp({
+      config: {
+        databasePath: ":memory:",
+        adminPassword: TEST_ADMIN_PASSWORD,
+        sessionSecret: TEST_SESSION_SECRET,
+        corsOrigin: "http://localhost:5173",
+        trustProxy: false,
+      },
+      db,
+      releaseStorage: new InMemoryReleaseStorage(),
+      loginRateLimiter: limiter,
+    });
+
+    try {
+      for (let attempt = 1; attempt <= DEFAULT_LOGIN_MAX_ATTEMPTS; attempt += 1) {
+        const res = await app.inject({
+          method: "GET",
+          url: "/api/admin/auth/me",
+          remoteAddress: "198.51.100.88",
+          headers: { authorization: `Bearer wrong-${attempt}` },
+        });
+        expect(res.statusCode, `bearer attempt ${attempt}`).toBe(401);
+        expect(res.json()).toMatchObject({ error: "UNAUTHORIZED" });
+      }
+
+      // 11th attempt is blocked with 429 + Retry-After even with the valid Bearer token.
+      const blocked = await app.inject({
+        method: "GET",
+        url: "/api/admin/auth/me",
+        remoteAddress: "198.51.100.88",
+        headers: { authorization: `Bearer ${TEST_ADMIN_PASSWORD}` },
+      });
+      expect(blocked.statusCode).toBe(429);
+      expect(blocked.json()).toMatchObject({ error: "TOO_MANY_REQUESTS" });
+      const retryAfter = Number(blocked.headers["retry-after"]);
+      expect(Number.isInteger(retryAfter)).toBe(true);
+      expect(retryAfter).toBeGreaterThan(0);
+
+      // Different IP with valid Bearer succeeds and resets its own bucket cleanly.
+      for (let i = 0; i < 3; i += 1) {
+        const bad = await app.inject({
+          method: "GET",
+          url: "/api/admin/auth/me",
+          remoteAddress: "198.51.100.89",
+          headers: { authorization: "Bearer nope" },
+        });
+        expect(bad.statusCode).toBe(401);
+      }
+      const validBearer = await app.inject({
+        method: "GET",
+        url: "/api/admin/auth/me",
+        remoteAddress: "198.51.100.89",
+        headers: { authorization: `Bearer ${TEST_ADMIN_PASSWORD}` },
+      });
+      expect(validBearer.statusCode).toBe(200);
+      expect(validBearer.json()).toEqual({ authenticated: true });
+
+      // After reset, IP 198.51.100.89 gets a full fresh 10-attempt window before 429.
+      for (let i = 0; i < DEFAULT_LOGIN_MAX_ATTEMPTS; i += 1) {
+        const failRes = await app.inject({
+          method: "GET",
+          url: "/api/admin/auth/me",
+          remoteAddress: "198.51.100.89",
+          headers: { authorization: "Bearer still-wrong" },
+        });
+        expect(failRes.statusCode).toBe(401);
+      }
+      const blockedAfterReset = await app.inject({
+        method: "GET",
+        url: "/api/admin/auth/me",
+        remoteAddress: "198.51.100.89",
+        headers: { authorization: "Bearer still-wrong" },
+      });
+      expect(blockedAfterReset.statusCode).toBe(429);
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
 });

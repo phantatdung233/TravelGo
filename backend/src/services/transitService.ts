@@ -254,8 +254,24 @@ export class TransitService {
   }
 
   async deleteRoute(id: number): Promise<void> {
-    const result = await this.db.execute("DELETE FROM routes WHERE id = ?", [id]);
-    if (result.changes === 0) {
+    const deletedChanges = await this.db.withTransaction(async (tx) => {
+      const results = await tx.batch([
+        {
+          sql: "DELETE FROM stop_visits WHERE direction_id IN (SELECT id FROM directions WHERE route_id = ?)",
+          args: [id],
+        },
+        {
+          sql: "DELETE FROM directions WHERE route_id = ?",
+          args: [id],
+        },
+        {
+          sql: "DELETE FROM routes WHERE id = ?",
+          args: [id],
+        },
+      ]);
+      return results[2]?.changes ?? 0;
+    });
+    if (deletedChanges === 0) {
       throw new NotFoundError(`Không tìm thấy tuyến #${id}`, "ROUTE_NOT_FOUND");
     }
   }

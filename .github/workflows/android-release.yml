@@ -29,6 +29,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit is on origin/main
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' (${GITHUB_SHA}) is not on origin/main. Merge into main before tagging an Android release."
+            exit 1
+          fi
 
       - name: Validate release secrets and PROD_DATA_BASE_URL
         env:
@@ -63,19 +75,18 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
-          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             raw_version="${INPUT_VERSION_NAME#app-v}"
             raw_version="${raw_version#v}"
             if ! [[ "${raw_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Input version_name must match SemVer X.Y.Z (got '${INPUT_VERSION_NAME}')"
+              echo "::error::Input version_name must match SemVer X.Y.Z[-prerelease] (got '${INPUT_VERSION_NAME}')"
               exit 1
             fi
           else
             if ! [[ "${REF_NAME}" =~ ^app-v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Tag '${REF_NAME}' must match app-vX.Y.Z (dataset-v* tags are never released by this workflow)"
+              echo "::error::Tag '${REF_NAME}' must match app-vX.Y.Z[-prerelease] (dataset-v* tags are never released by this workflow)"
               exit 1
             fi
             raw_version="${REF_NAME#app-v}"
@@ -84,8 +95,18 @@ jobs:
           major="${BASH_REMATCH[1]}"
           minor="${BASH_REMATCH[2]}"
           patch="${BASH_REMATCH[3]}"
+          prerelease="${BASH_REMATCH[4]:-}"
           version_name="${raw_version}"
           release_tag="app-v${version_name}"
+          is_prerelease="false"
+          if [ -n "${prerelease}" ]; then
+            is_prerelease="true"
+          fi
+
+          if [ "$((10#${minor}))" -ge 100 ] || [ "$((10#${patch}))" -ge 100 ]; then
+            echo "::error::Version minor (${minor}) and patch (${patch}) must both be < 100 to guarantee monotonic versionCode ordering"
+            exit 1
+          fi
 
           if [ -n "${INPUT_VERSION_CODE:-}" ]; then
             if ! [[ "${INPUT_VERSION_CODE}" =~ ^[1-9][0-9]*$ ]]; then
@@ -93,22 +114,35 @@ jobs:
               exit 1
             fi
             version_code="${INPUT_VERSION_CODE}"
-          elif [ "$((10#${minor}))" -lt 100 ] && [ "$((10#${patch}))" -lt 100 ]; then
-            computed="$((10#${major} * 10000 + 10#${minor} * 100 + 10#${patch}))"
-            if [ "${computed}" -gt 0 ]; then
-              version_code="${computed}"
-            else
-              version_code="${RUN_NUMBER}"
-            fi
           else
-            version_code="${RUN_NUMBER}"
+            base_code="$((10#${major} * 10000 + 10#${minor} * 100 + 10#${patch}))"
+            if [ "${base_code}" -le 0 ]; then
+              echo "::error::Release version must be greater than 0.0.0 (got '${version_name}')"
+              exit 1
+            fi
+            if [ "${is_prerelease}" = "true" ]; then
+              if [[ "${prerelease}" =~ ([0-9]+)$ ]]; then
+                pre_num="$((10#${BASH_REMATCH[1]}))"
+              else
+                pre_num=1
+              fi
+              if [ "${pre_num}" -lt 1 ] || [ "${pre_num}" -gt 98 ]; then
+                echo "::error::Prerelease numeric suffix must be between 1 and 98 (got '${prerelease}')"
+                exit 1
+              fi
+              channel_offset="${pre_num}"
+            else
+              channel_offset=99
+            fi
+            version_code="$((base_code * 100 + channel_offset))"
           fi
 
-          echo "Resolved release: tag=${release_tag}, versionName=${version_name}, versionCode=${version_code}"
+          echo "Resolved release: tag=${release_tag}, versionName=${version_name}, versionCode=${version_code}, prerelease=${is_prerelease}"
           {
             echo "version_name=${version_name}"
             echo "version_code=${version_code}"
             echo "release_tag=${release_tag}"
+            echo "is_prerelease=${is_prerelease}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Setup JDK 21
@@ -121,7 +155,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run Android verification suite
-        run: ./gradlew check
+        env:
+          PROD_DATA_BASE_URL: ${{ vars.PROD_DATA_BASE_URL }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          ./gradlew check \
+            "-PTRAVELGO_API_BASE_URL=${PROD_DATA_BASE_URL}" \
+            "-PTRAVELGO_VERSION_NAME=${VERSION_NAME}" \
+            "-PTRAVELGO_VERSION_CODE=${VERSION_CODE}"
 
       - name: Decode release keystore
         env:
@@ -139,21 +182,18 @@ jobs:
       - name: Build signed Release APK
         env:
           PROD_DATA_BASE_URL: ${{ vars.PROD_DATA_BASE_URL }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          TRAVELGO_KEYSTORE_FILE: ${{ runner.temp }}/travelgo-release.jks
+          TRAVELGO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TRAVELGO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TRAVELGO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew :app:assembleRelease \
             "-PTRAVELGO_API_BASE_URL=${PROD_DATA_BASE_URL}" \
             "-PTRAVELGO_VERSION_NAME=${VERSION_NAME}" \
-            "-PTRAVELGO_VERSION_CODE=${VERSION_CODE}" \
-            "-PTRAVELGO_KEYSTORE_FILE=${RUNNER_TEMP}/travelgo-release.jks" \
-            "-PTRAVELGO_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" \
-            "-PTRAVELGO_KEY_ALIAS=${ANDROID_KEY_ALIAS}" \
-            "-PTRAVELGO_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+            "-PTRAVELGO_VERSION_CODE=${VERSION_CODE}"
 
       - name: Verify APK signature with apksigner
         run: |
@@ -201,6 +241,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
         run: |
           set -euo pipefail
           if [[ "${RELEASE_TAG}" != app-v* ]]; then
@@ -229,11 +270,17 @@ jobs:
           EOF
           )"
 
+          release_flags=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            release_flags+=(--prerelease)
+          fi
+
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" "${apk_file}" "${sha_file}" --clobber
-            gh release edit "${RELEASE_TAG}" --title "TravelGo v${VERSION_NAME}" --notes "${notes}"
+            gh release edit "${RELEASE_TAG}" "${release_flags[@]}" --title "TravelGo v${VERSION_NAME}" --notes "${notes}"
           else
             gh release create "${RELEASE_TAG}" "${apk_file}" "${sha_file}" \
+              "${release_flags[@]}" \
               --target "${GITHUB_SHA}" \
               --title "TravelGo v${VERSION_NAME}" \
               --notes "${notes}"
