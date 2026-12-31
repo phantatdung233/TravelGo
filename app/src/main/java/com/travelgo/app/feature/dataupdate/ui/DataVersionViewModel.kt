@@ -18,10 +18,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -84,8 +83,8 @@ class DataVersionViewModel internal constructor(
     private val dataRepository: DataRepository,
     private val dataUpdater: DataUpdater,
     private val stateStore: DataUpdateStateStore,
-    private val serverEndpointStore: ServerEndpointStore,
-    private val isDebugBuild: Boolean
+    serverEndpointStore: ServerEndpointStore,
+    isDebugBuild: Boolean
 ) : ViewModel() {
 
     @Inject
@@ -105,23 +104,17 @@ class DataVersionViewModel internal constructor(
     private val mutableState = MutableStateFlow<DataVersionUiState>(DataVersionUiState.Loading)
     val state = mutableState.asStateFlow()
 
-    private val mutableServerEndpointState = MutableStateFlow(
-        DebugServerEndpointUiState(
-            currentBaseUrl = serverEndpointStore.defaultBaseUrl(),
-            defaultBaseUrl = serverEndpointStore.defaultBaseUrl()
-        )
+    private val endpointController = DebugServerEndpointController(
+        store = serverEndpointStore,
+        scope = viewModelScope,
+        isDebugBuild = isDebugBuild
     )
-    val serverEndpointState = mutableServerEndpointState.asStateFlow()
+    val serverEndpointState: StateFlow<DebugServerEndpointUiState> = endpointController.state
 
     private var loading: Job? = null
     private var updateJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            serverEndpointStore.observeBaseUrl().collect { baseUrl ->
-                mutableServerEndpointState.update { it.copy(currentBaseUrl = baseUrl) }
-            }
-        }
         retry()
     }
 
@@ -254,63 +247,11 @@ class DataVersionViewModel internal constructor(
     }
 
     fun updateServerUrl(rawUrl: String) {
-        if (!isDebugBuild) return
-        viewModelScope.launch {
-            try {
-                serverEndpointStore.saveOverrideBaseUrl(rawUrl.trim().ifBlank { null })
-                val updated = serverEndpointStore.readBaseUrl()
-                mutableServerEndpointState.update {
-                    it.copy(
-                        currentBaseUrl = updated,
-                        errorMessage = null,
-                        savedMessage = "Đã lưu địa chỉ máy chủ"
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: IllegalArgumentException) {
-                mutableServerEndpointState.update {
-                    it.copy(
-                        errorMessage = error.message
-                            ?: "Địa chỉ máy chủ không hợp lệ (cần bắt đầu bằng http:// hoặc https://)",
-                        savedMessage = null
-                    )
-                }
-            } catch (_: IOException) {
-                mutableServerEndpointState.update {
-                    it.copy(
-                        errorMessage = "Không thể lưu địa chỉ máy chủ vào bộ nhớ thiết bị",
-                        savedMessage = null
-                    )
-                }
-            }
-        }
+        endpointController.save(rawUrl)
     }
 
     fun resetServerUrl() {
-        if (!isDebugBuild) return
-        viewModelScope.launch {
-            try {
-                serverEndpointStore.saveOverrideBaseUrl(null)
-                val updated = serverEndpointStore.readBaseUrl()
-                mutableServerEndpointState.update {
-                    it.copy(
-                        currentBaseUrl = updated,
-                        errorMessage = null,
-                        savedMessage = "Đã đặt lại địa chỉ mặc định"
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: IOException) {
-                mutableServerEndpointState.update {
-                    it.copy(
-                        errorMessage = "Không thể đặt lại địa chỉ máy chủ mặc định",
-                        savedMessage = null
-                    )
-                }
-            }
-        }
+        endpointController.reset()
     }
 
     private suspend fun readLastChecked(): Long? = try {

@@ -338,7 +338,6 @@ abstract class RouteDetailChecks {
             }
         }
 
-        // Advance simulation clock -> buses move in-place without recreating polylines
         currentTime = 108_000L
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -360,7 +359,6 @@ abstract class RouteDetailChecks {
             assertTrue("Expected at least one moving bus to advance after clock tick", anyMoved)
         }
 
-        // Switch to Chiều về -> mini-map immediately swaps to direction 1 buses
         compose.runOnUiThread { state = state.copy(selected = 1) }
         compose.settleImmediateFrames()
 

@@ -37,11 +37,6 @@ private data class OsrmRouteItem(
     val duration: Double? = null
 )
 
-/**
- * Adapter mạng gọi máy chủ định tuyến đi bộ FOSSGIS OSM (`routed-foot`, hồ sơ đi bộ thực thụ,
- * trả hình dạng `polyline6`, khoảng cách mét và thời gian giây).
- * Không tự retry khi gặp HTTP `429` và không trả đường thẳng giả lập khi lỗi.
- */
 class OsrmFootWalkRouteProvider(
     private val client: OkHttpClient = defaultClient(),
     private val baseUrl: String = DEFAULT_BASE_URL,

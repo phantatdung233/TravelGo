@@ -35,9 +35,6 @@ import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Stop
 
-/**
- * Bộ chọn điểm đi / điểm đến: hỗ trợ vị trí hiện tại, tìm kiếm địa chỉ và các trạm đã lưu.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlacePickerSheet(

@@ -22,13 +22,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 
-/**
- * Bộ điều khiển thống nhất để xoá focus khỏi mọi ô nhập liệu và ẩn bàn phím ảo.
- *
- * Khi có [focusSink] (một vùng chứa không chỉnh sửa nằm ở gốc màn hình), việc chuyển focus sang
- * [focusSink] trước khi `clearFocus` ngăn Android/Compose tự đẩy focus quay ngược lại ô nhập
- * đầu tiên trong cây (nguyên nhân khiến bàn phím không tự ẩn sau khi bấm Search/chọn kết quả).
- */
 @Stable
 class KeyboardDismissController(
     private val focusManager: FocusManager,
@@ -59,13 +52,6 @@ fun rememberKeyboardDismissController(): KeyboardDismissController {
     }
 }
 
-/**
- * Khung chứa gốc quản lý hành vi ẩn bàn phím thống nhất cho một màn hình hoặc sheet:
- * - Cung cấp [KeyboardDismissController] có vùng nhận focus trung tính (không mở bàn phím).
- * - Tự ẩn bàn phím khi chạm vùng trống ngoài ô nhập liệu (`detectTapGestures`).
- * - Tự ẩn bàn phím khi người dùng chủ động kéo cuộn danh sách (`NestedScrollSource.UserInput`),
- *   không bị kích hoạt bởi cuộn lập trình (`scrollToItem`).
- */
 @Composable
 fun KeyboardDismissContainer(
     modifier: Modifier = Modifier,

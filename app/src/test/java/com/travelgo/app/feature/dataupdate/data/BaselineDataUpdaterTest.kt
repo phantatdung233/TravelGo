@@ -209,7 +209,6 @@ class BaselineDataUpdaterTest {
         assertEquals(nowMillis, store.read().lastCheckedAtEpochMillis)
         assertFalse(repo.storageLayout.pendingDir.exists())
 
-        // Rollback published as monotonically bumped 1.0.2 adopts smoothly
         nowMillis += 1_000L
         currentMetadata = metadataFor(zip102, "1.0.2")
         currentZip = zip102

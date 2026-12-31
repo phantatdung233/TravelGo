@@ -48,7 +48,6 @@ class ThemeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ nguyên giá trị trên UI nếu lưu tạm thất bại.
             }
         }
     }

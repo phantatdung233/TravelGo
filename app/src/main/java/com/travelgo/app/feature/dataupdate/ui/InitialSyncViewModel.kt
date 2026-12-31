@@ -8,6 +8,7 @@ import com.travelgo.app.core.domain.DataUpdater
 import com.travelgo.app.core.domain.ServerEndpointStore
 import com.travelgo.app.core.model.DataUpdateFailureReason
 import com.travelgo.app.core.model.DataUpdateResult
+import com.travelgo.app.core.model.toUserMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -39,8 +40,8 @@ data class InitialSyncUiState(
 class InitialSyncViewModel internal constructor(
     private val dataRepository: DataRepository,
     private val dataUpdater: DataUpdater,
-    private val serverEndpointStore: ServerEndpointStore,
-    private val isDebugBuild: Boolean
+    serverEndpointStore: ServerEndpointStore,
+    isDebugBuild: Boolean
 ) : ViewModel() {
 
     @Inject
@@ -53,6 +54,12 @@ class InitialSyncViewModel internal constructor(
         dataUpdater = dataUpdater,
         serverEndpointStore = serverEndpointStore,
         isDebugBuild = BuildConfig.DEBUG
+    )
+
+    private val endpointController = DebugServerEndpointController(
+        store = serverEndpointStore,
+        scope = viewModelScope,
+        isDebugBuild = isDebugBuild
     )
 
     private val mutableState = MutableStateFlow(
@@ -69,8 +76,14 @@ class InitialSyncViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            serverEndpointStore.observeBaseUrl().collect { baseUrl ->
-                mutableState.update { it.copy(serverBaseUrl = baseUrl) }
+            endpointController.state.collect { endpoint ->
+                mutableState.update {
+                    it.copy(
+                        serverBaseUrl = endpoint.currentBaseUrl,
+                        defaultServerBaseUrl = endpoint.defaultBaseUrl,
+                        serverUrlError = endpoint.errorMessage
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -94,39 +107,26 @@ class InitialSyncViewModel internal constructor(
     }
 
     fun updateServerUrl(url: String) {
-        if (!isDebugBuild) return
-        viewModelScope.launch {
-            try {
-                serverEndpointStore.saveOverrideBaseUrl(url.trim().ifBlank { null })
-                val updatedBaseUrl = serverEndpointStore.readBaseUrl()
-                mutableState.update {
-                    it.copy(
-                        serverBaseUrl = updatedBaseUrl,
-                        serverUrlError = null
-                    )
-                }
-                syncJob?.cancel()
-                syncJob = null
-                syncNow()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: IllegalArgumentException) {
-                mutableState.update {
-                    it.copy(
-                        serverUrlError = error.message
-                            ?: "Địa chỉ máy chủ không hợp lệ (cần bắt đầu bằng http:// hoặc https://)"
-                    )
-                }
-            }
+        endpointController.save(url) {
+            restartSync()
         }
     }
 
     fun resetServerUrl() {
-        updateServerUrl("")
+        endpointController.reset {
+            restartSync()
+        }
+    }
+
+    private fun restartSync() {
+        syncJob?.cancel()
+        syncJob = null
+        syncNow()
     }
 
     private fun syncNow() {
         if (syncJob?.isActive == true) return
+        endpointController.clearError()
         syncJob = viewModelScope.launch {
             mutableState.update {
                 it.copy(
@@ -149,7 +149,7 @@ class InitialSyncViewModel internal constructor(
                                 it.copy(
                                     status = InitialSyncStatus.Failed(
                                         reason = DataUpdateFailureReason.INVALID_METADATA,
-                                        message = initialSyncFailureMessage(DataUpdateFailureReason.INVALID_METADATA)
+                                        message = DataUpdateFailureReason.INVALID_METADATA.toUserMessage()
                                     )
                                 )
                             }
@@ -162,7 +162,7 @@ class InitialSyncViewModel internal constructor(
                         ) {
                             result.message
                         } else {
-                            initialSyncFailureMessage(result.reason)
+                            result.reason.toUserMessage()
                         }
                         mutableState.update {
                             it.copy(
@@ -181,30 +181,11 @@ class InitialSyncViewModel internal constructor(
                     it.copy(
                         status = InitialSyncStatus.Failed(
                             reason = DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                            message = initialSyncFailureMessage(DataUpdateFailureReason.NETWORK_OR_TIMEOUT)
+                            message = DataUpdateFailureReason.NETWORK_OR_TIMEOUT.toUserMessage()
                         )
                     )
                 }
             }
         }
     }
-}
-
-internal fun initialSyncFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {
-    DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
-        "Không thể kết nối tới máy chủ dữ liệu. Vui lòng kiểm tra kết nối mạng và thử lại."
-    DataUpdateFailureReason.SERVER_ERROR ->
-        "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi."
-    DataUpdateFailureReason.DOWNLOAD_FAILED ->
-        "Không tải được gói dữ liệu xe buýt từ máy chủ. Vui lòng thử lại."
-    DataUpdateFailureReason.INVALID_METADATA ->
-        "Dữ liệu phiên bản trên máy chủ không hợp lệ hoặc chưa sẵn sàng."
-    DataUpdateFailureReason.CHECKSUM_MISMATCH ->
-        "Gói dữ liệu tải về không khớp mã kiểm tra SHA-256."
-    DataUpdateFailureReason.EXTRACT_FAILED ->
-        "Không thể giải nén gói dữ liệu xe buýt tải về."
-    DataUpdateFailureReason.VALIDATION_FAILED ->
-        "Gói dữ liệu tải về bị thiếu tệp hoặc không hợp lệ."
-    DataUpdateFailureReason.ACTIVATION_FAILED ->
-        "Không thể lưu bộ dữ liệu xe buýt vào thiết bị."
 }

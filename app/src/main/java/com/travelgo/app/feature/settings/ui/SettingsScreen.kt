@@ -72,10 +72,7 @@ fun SettingsScreen(
     onFareGuide: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    dataVersionSummary: DataUpdateSummary = DataUpdateSummary(
-        version = "1.0.0",
-        datasetSummary = "118 tuyến, 4.279 trạm"
-    ),
+    dataVersionSummary: DataUpdateSummary = DataUpdateSummary(),
     modifier: Modifier = Modifier
 ) {
     var showAboutDialog by remember { mutableStateOf(false) }

@@ -56,7 +56,6 @@ class BaselineDataRepositoryTest {
             repo.loadBaseline()
             fail("Expected BaselineNotSyncedException when no local release is present")
         } catch (_: BaselineNotSyncedException) {
-            // Expected in production mode without fallback
         }
     }
 
@@ -128,7 +127,6 @@ class BaselineDataRepositoryTest {
             repo.loadBaseline()
             fail("Expected BaselineNotSyncedException after corrupted remote state was cleared")
         } catch (_: BaselineNotSyncedException) {
-            // Expected
         }
     }
 
@@ -164,7 +162,6 @@ class BaselineDataRepositoryTest {
             repo.loadFrom(badManifestJson)
             fail("Expected malformed JSON to be rejected")
         } catch (_: kotlinx.serialization.SerializationException) {
-            // Expected
         }
     }
 

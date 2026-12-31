@@ -1,6 +1,5 @@
 package com.travelgo.app.feature.journey.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
+import com.travelgo.app.core.designsystem.components.MapPreviewOpenButton
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
@@ -44,6 +43,8 @@ import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.TravelGoMapCamera
+import com.travelgo.app.core.designsystem.map.TravelGoMapContent
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.formatFare
@@ -170,46 +171,24 @@ fun PlanMapDetailScreen(
                             planMapContent(overlay, Modifier.fillMaxSize())
                         } else {
                             TravelGoMap(
-                                polylines = focusOverlay.polylines,
-                                styledMarkers = focusOverlay.markers,
-                                cameraPoints = focusOverlay.cameraPoints,
-                                myLocation = myLocation,
-                                mode = MapMode.Full,
+                                content = TravelGoMapContent(
+                                    polylines = focusOverlay.polylines,
+                                    styledMarkers = focusOverlay.markers,
+                                    myLocation = myLocation
+                                ),
+                                camera = TravelGoMapCamera(
+                                    mode = MapMode.Full,
+                                    cameraPoints = focusOverlay.cameraPoints
+                                ),
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                         if (onOpenOnMap != null) {
-                            Surface(
+                            MapPreviewOpenButton(
                                 onClick = { onOpenOnMap(focusOverlay) },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                shadowElevation = 2.dp,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(Spacing.xs)
-                                    .testTag("plan-detail-open-map")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(
-                                        horizontal = Spacing.sm,
-                                        vertical = Spacing.xs
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                                ) {
-                                    Text(
-                                        text = "Mở bản đồ",
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Outlined.NorthEast,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
+                                buttonTag = "plan-detail-open-map",
+                                modifier = Modifier.align(Alignment.TopEnd)
+                            )
                         }
                     }
                 }

@@ -100,7 +100,6 @@ class RouteDetailTest {
         )
         assertEquals(2, overlay.cameraPoints.size)
 
-        // Tuyến chỉ có 1 trạm: chỉ có 1 marker điểm bắt đầu, không trùng lặp
         val singleOverlay = DirectionDetail(
             visits = listOf(DetailVisit(s1)),
             segments = emptyList(),
@@ -110,7 +109,6 @@ class RouteDetailTest {
         assertEquals(listOf(MapMarkerRole.Secondary), singleOverlay.markers.map { it.role })
         assertEquals(listOf("Bến Thành"), singleOverlay.markers.map { it.label })
 
-        // Mở trên bản đồ chính cho tuyến 2 chiều: đủ 3 lớp Chiều đi (xanh dương), Chiều về (vàng), Cả 2
         val inbound = DirectionDetail(
             visits = listOf(DetailVisit(s4), DetailVisit(s3), DetailVisit(s1)),
             segments = listOf(
@@ -131,13 +129,11 @@ class RouteDetailTest {
         assertTrue(multi.layers[1].polylines.all { it.role == MapLineRole.Return })
         assertTrue(multi.layers[2].polylines.any { it.role == MapLineRole.Outbound })
         assertTrue(multi.layers[2].polylines.any { it.role == MapLineRole.Return })
-        // Chiều đi và Chiều về có cờ đích (Neutral), còn chế độ Cả 2 không hiện cờ đích
         assertEquals(1, multi.layers[0].markers.count { it.role == MapMarkerRole.Neutral })
         assertEquals(1, multi.layers[1].markers.count { it.role == MapMarkerRole.Neutral })
         assertEquals(0, multi.layers[2].markers.count { it.role == MapMarkerRole.Neutral })
         assertEquals(2, multi.layers[2].markers.count { it.role == MapMarkerRole.Secondary })
 
-        // Tham chiếu mô phỏng gắn chính xác cho từng lớp: Chiều đi (0), Chiều về (1), Cả 2 (null)
         assertEquals(MapSimulatedRouteRef(route.id, 0), overlay.simulatedRoute)
         assertEquals(MapSimulatedRouteRef(route.id, 0), overlay.activeSimulatedRoute)
         assertEquals(MapSimulatedRouteRef(route.id, 1), singleOverlay.simulatedRoute)
@@ -196,7 +192,6 @@ class RouteDetailTest {
         assertEquals(270f, markers[1].bearingDegrees, 0.01f)
         assertEquals(s2.location, markers[1].point)
 
-        // Multi-layer overlay with explicit null simulatedRoute on a layer must NOT fall back to root
         val explicitNullLayer = com.travelgo.app.core.designsystem.map.MapFocusOverlay(
             title = "Test",
             simulatedRoute = MapSimulatedRouteRef(42, 0),
@@ -211,7 +206,6 @@ class RouteDetailTest {
         )
         assertEquals(null, explicitNullLayer.activeSimulatedRoute)
 
-        // Single direction=1 route: title matches "Chiều về" (not hardcoded index 0)
         assertEquals("Tuyến 42 · Chiều về", singleMulti.title)
         assertEquals(MapSimulatedRouteRef(42, 1), singleMulti.simulatedRoute)
     }

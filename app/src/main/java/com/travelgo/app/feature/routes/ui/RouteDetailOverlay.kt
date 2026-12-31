@@ -140,7 +140,6 @@ private fun buildCombinedMarkers(
     outboundMarkers: List<MapMarker>,
     inboundMarkers: List<MapMarker>
 ): List<MapMarker> {
-    // Khi xem cả 2 chiều cùng lúc, hai đầu tuyến đều là bến đầu/cuối hai chiều nên không hiển thị cờ đích (Neutral).
     val terminals = (outboundMarkers + inboundMarkers)
         .filter { it.role != MapMarkerRole.Intermediate }
         .distinctBy { it.point.latitude to it.point.longitude }

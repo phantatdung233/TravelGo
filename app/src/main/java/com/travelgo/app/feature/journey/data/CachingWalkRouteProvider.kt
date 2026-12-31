@@ -25,13 +25,6 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 
-/**
- * Triển khai cache-aside theo `ADR-0002`:
- * - Khoảng cách `< 1 m`: trả ngay `0 m / 0 s`, không gọi mạng hay DB.
- * - Tra cache theo bộ khoá làm tròn 4 chữ số (±1 ô để không trượt qua ranh làm tròn), lọc haversine `≤ 8 m`
- *   ở cả hai đầu mút và còn hạn 30 ngày, ưu tiên bản mới nhất.
- * - Cache miss: dọn nền bản ghi quá hạn rồi gọi mạng; chỉ lưu Room khi có kết quả `Ok` với hình dạng khác rỗng.
- */
 class CachingWalkRouteProvider(
     private val cacheDao: WalkRouteCacheDao,
     private val remote: WalkRouteProvider,
@@ -156,7 +149,6 @@ class CachingWalkRouteProvider(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                // Dọn nền lỗi không được làm hỏng luồng tra cứu chính
             }
         }
         if (cleanupScope != null) {
@@ -167,7 +159,6 @@ class CachingWalkRouteProvider(
     }
 
     companion object {
-        // 0.0001° vĩ độ ≈ 11.132 m
         private const val METERS_PER_LAT_BUCKET = 11.132
     }
 }

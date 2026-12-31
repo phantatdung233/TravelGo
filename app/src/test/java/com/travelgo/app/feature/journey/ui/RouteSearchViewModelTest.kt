@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.travelgo.app.core.domain.CURRENT_LOCATION_MAX_AGE_MS
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.ElapsedClock
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
@@ -146,7 +147,7 @@ class RouteSearchViewModelTest {
         initialOriginPoint = initialOriginPoint,
         initialDestinationPoint = initialDestinationPoint,
         savedStateHandle = savedStateHandle,
-        clockMillis = clockMillis,
+        clock = ElapsedClock(clockMillis),
         computeDispatcher = Dispatchers.Unconfined
     )
 
@@ -223,7 +224,6 @@ class RouteSearchViewModelTest {
         idleMain()
         vm.setOrigin(pointA)
         vm.setDestination(pointB)
-        // Khi đang ở Idle, đổi số tuyến tối đa không tự gọi planner; giá trị vượt 2 bị kẹp về 2
         vm.setMaxRoutes(3)
         idleMain()
         assertEquals(2, vm.state.value.maxRoutes)
@@ -239,7 +239,6 @@ class RouteSearchViewModelTest {
         assertEquals(listOf(0), receivedMaxTransfers)
         assertEquals(listOf(direct), (vm.state.value.status as RouteSearchStatus.Ready).plans)
 
-        // Khi đã có kết quả, đổi sang tối đa 2 tuyến sẽ tự tìm lại với maxTransfers = 1
         vm.setMaxRoutes(2)
         idleMain()
         assertEquals(listOf(0, 1), receivedMaxTransfers)
@@ -662,6 +661,7 @@ class RouteSearchViewModelTest {
             walkRouteProvider = noOpWalkProvider,
             currentLocationProvider = FakeLocationProvider(permission = false),
             searchHistoryRepository = noOpHistory,
+            clock = ElapsedClock { 1_000_000L },
             savedStateHandle = handle
         )
 

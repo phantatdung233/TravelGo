@@ -4,7 +4,6 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Bóng đổ mềm phía dưới biểu tượng TravelGo (an toàn trong vùng 66dp trung tâm) -->
     <group
         android:translateX="20.4"
         android:translateY="21.0"
@@ -15,13 +14,11 @@
             android:pathData="M11,13C11,10.8 12.8,9 15,9H25C33.3,9 39,15.2 39,23.5C39,31.8 33.3,38 25,38H15C12.8,38 11,36.2 11,34V13Z" />
     </group>
 
-    <!-- Biểu tượng xe buýt chữ D kết hợp ghim định vị TravelGo -->
     <group
         android:translateX="19.6"
         android:translateY="19.2"
         android:scaleX="1.36"
         android:scaleY="1.36">
-        <!-- Khung xe buýt chữ D bo tròn màu trắng -->
         <path
             android:fillColor="#00000000"
             android:pathData="M11,13C11,10.8 12.8,9 15,9H25C33.3,9 39,15.2 39,23.5C39,31.8 33.3,38 25,38H15C12.8,38 11,36.2 11,34V13Z"
@@ -30,7 +27,6 @@
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
 
-        <!-- Đường kính chắn gió bên trong -->
         <path
             android:fillColor="#00000000"
             android:pathData="M11,14.5H24.5C29.8,14.5 34,18.4 34,23.5C34,28.6 29.8,32.5 24.5,32.5H11"
@@ -39,7 +35,6 @@
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
 
-        <!-- Đèn trước và bánh xe buýt -->
         <path
             android:fillColor="#FFFFFF"
             android:pathData="M16.2,35.2m-1.8,0a1.8,1.8 0,1 1,3.6 0a1.8,1.8 0,1 1,-3.6 0" />
@@ -47,7 +42,6 @@
             android:fillColor="#FFFFFF"
             android:pathData="M13.4,38.4H18.8V40.6C18.8,41.7 17.9,42.6 16.8,42.6H15.4C14.3,42.6 13.4,41.7 13.4,40.6V38.4Z" />
 
-        <!-- Ghim định vị màu cam vàng nổi bật -->
         <path
             android:fillColor="#FF8A24"
             android:pathData="M24.2,17.0C20.8,17.0 18.0,19.7 18.0,23.1C18.0,27.3 24.2,32.6 24.2,32.6C24.2,32.6 30.4,27.3 30.4,23.1C30.4,19.7 27.6,17.0 24.2,17.0Z" />

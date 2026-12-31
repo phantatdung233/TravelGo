@@ -5,7 +5,7 @@ import com.travelgo.app.core.domain.NearbyStop
 import com.travelgo.app.core.domain.SearchIndex
 import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationIndex
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.domain.nearbyStops
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.LatLng

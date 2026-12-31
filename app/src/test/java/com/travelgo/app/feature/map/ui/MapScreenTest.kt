@@ -34,6 +34,10 @@ import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.TravelGoMapCallbacks
+import com.travelgo.app.core.designsystem.map.TravelGoMapCamera
+import com.travelgo.app.core.designsystem.map.TravelGoMapContent
+import com.travelgo.app.core.designsystem.map.TravelGoMapNetwork
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.StationIndex
@@ -79,11 +83,7 @@ abstract class MapScreenChecks {
             TravelGoTheme {
                 StationMap(
                     state = state.value,
-                    onOpenSettings = { settings++ },
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {}
+                    actions = StationMapActions(onOpenSettings = { settings++ })
                 )
             }
         }
@@ -176,7 +176,12 @@ abstract class MapScreenChecks {
         var selected by mutableIntStateOf(0)
         val points = listOf(LatLng(10.77, 106.70), LatLng(10.78, 106.71))
         compose.setContent {
-            TravelGoTheme { TravelGoMap(points = points, highlightedIndex = selected, offline = true) }
+            TravelGoTheme {
+                TravelGoMap(
+                    content = TravelGoMapContent(points = points, highlightedIndex = selected),
+                    network = TravelGoMapNetwork(offline = true)
+                )
+            }
         }
         val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
         fun markers() = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().filter { it.isEnabled }
@@ -191,7 +196,12 @@ abstract class MapScreenChecks {
     @Test fun restoresCameraAndPreservesEmptyPoints() {
         val restore = StateRestorationTester(compose)
         restore.setContent {
-            TravelGoTheme { TravelGoMap(offline = true, modifier = Modifier.testTag("native-map")) }
+            TravelGoTheme {
+                TravelGoMap(
+                    network = TravelGoMapNetwork(offline = true),
+                    modifier = Modifier.testTag("native-map")
+                )
+            }
         }
         compose.runOnIdle {
             val map = findMap(compose.activity.window.decorView)!!
@@ -213,7 +223,12 @@ abstract class MapScreenChecks {
 
     @Test fun previewLocksDragAndHidesOsmBadge() {
         compose.setContent {
-            TravelGoTheme { TravelGoMap(mode = MapMode.Preview, offline = true) }
+            TravelGoTheme {
+                TravelGoMap(
+                    camera = TravelGoMapCamera(mode = MapMode.Preview),
+                    network = TravelGoMapNetwork(offline = true)
+                )
+            }
         }
         compose.runOnIdle {
             val map = findMap(compose.activity.window.decorView)!!
@@ -240,10 +255,9 @@ abstract class MapScreenChecks {
         compose.setContent {
             TravelGoTheme {
                 TravelGoMap(
-                    myLocation = myLoc,
-                    initialCenter = target,
-                    initialZoom = 15.0,
-                    offline = true
+                    content = TravelGoMapContent(myLocation = myLoc),
+                    camera = TravelGoMapCamera(initialCenter = target, initialZoom = 15.0),
+                    network = TravelGoMapNetwork(offline = true)
                 )
             }
         }
@@ -262,25 +276,27 @@ abstract class MapScreenChecks {
         compose.setContent {
             TravelGoTheme {
                 TravelGoMap(
-                    polylines = listOf(
-                        MapPolyline(
-                            listOf(origin, board),
-                            MapLineRole.Walking,
-                            dashed = true
+                    content = TravelGoMapContent(
+                        polylines = listOf(
+                            MapPolyline(
+                                listOf(origin, board),
+                                MapLineRole.Walking,
+                                dashed = true
+                            ),
+                            MapPolyline(
+                                listOf(board, alight),
+                                MapLineRole.Primary,
+                                dashed = false
+                            )
                         ),
-                        MapPolyline(
-                            listOf(board, alight),
-                            MapLineRole.Primary,
-                            dashed = false
+                        styledMarkers = listOf(
+                            MapMarker(origin, MapMarkerRole.Secondary, "Điểm đi"),
+                            MapMarker(board, MapMarkerRole.Primary, "Trạm lên"),
+                            MapMarker(alight, MapMarkerRole.Error, "Trạm xuống")
                         )
                     ),
-                    styledMarkers = listOf(
-                        MapMarker(origin, MapMarkerRole.Secondary, "Điểm đi"),
-                        MapMarker(board, MapMarkerRole.Primary, "Trạm lên"),
-                        MapMarker(alight, MapMarkerRole.Error, "Trạm xuống")
-                    ),
-                    cameraPoints = listOf(origin, alight),
-                    offline = true
+                    camera = TravelGoMapCamera(cameraPoints = listOf(origin, alight)),
+                    network = TravelGoMapNetwork(offline = true)
                 )
             }
         }
@@ -343,11 +359,13 @@ abstract class MapScreenChecks {
         compose.setContent {
             TravelGoTheme {
                 TravelGoMap(
-                    points = points,
-                    myLocation = myLoc,
-                    highlightedIndex = 0,
-                    onPointClick = {},
-                    offline = true
+                    content = TravelGoMapContent(
+                        points = points,
+                        myLocation = myLoc,
+                        highlightedIndex = 0
+                    ),
+                    network = TravelGoMapNetwork(offline = true),
+                    callbacks = TravelGoMapCallbacks(onPointClick = {})
                 )
             }
         }
@@ -408,12 +426,9 @@ abstract class MapScreenChecks {
             TravelGoTheme {
                 StationMap(
                     state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {},
-                    onSelectStop = { state = state.copy(selectedStopId = it) }
+                    actions = StationMapActions(
+                        onSelectStop = { state = state.copy(selectedStopId = it) }
+                    )
                 )
             }
         }
@@ -455,7 +470,7 @@ abstract class MapScreenChecks {
         val index = StationIndex(baseline)
         val stop35 = index.stops.getValue(35)
         val myLoc = LatLng(stop35.location.latitude + 0.001, stop35.location.longitude + 0.001)
-        val farArea = LatLng(10.866, 106.803) // Khu vực Suối Tiên (~15 km từ Bến Thành)
+        val farArea = LatLng(10.866, 106.803)
 
         var state by mutableStateOf(
             MapUiState(
@@ -470,12 +485,9 @@ abstract class MapScreenChecks {
             TravelGoTheme {
                 StationMap(
                     state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {},
-                    onSelectStop = { state = state.copy(selectedStopId = it) }
+                    actions = StationMapActions(
+                        onSelectStop = { state = state.copy(selectedStopId = it) }
+                    )
                 )
             }
         }
@@ -491,7 +503,7 @@ abstract class MapScreenChecks {
                 .filterIsInstance<org.osmdroid.views.overlay.Marker>()
                 .filter { it.isEnabled }
             val hasNearFarArea = stopMarkers.any { marker ->
-                com.travelgo.app.core.domain.haversineMeters(
+                com.travelgo.app.core.model.haversineMeters(
                     LatLng(marker.position.latitude, marker.position.longitude),
                     farArea
                 ) <= 1_500.0
@@ -501,7 +513,7 @@ abstract class MapScreenChecks {
                     stopMarkers.take(5).map { "${it.position.latitude},${it.position.longitude}" },
                 hasNearFarArea
             )
-            val centerDistance = com.travelgo.app.core.domain.haversineMeters(
+            val centerDistance = com.travelgo.app.core.model.haversineMeters(
                 LatLng(map.mapCenter.latitude, map.mapCenter.longitude),
                 farArea
             )
@@ -528,14 +540,7 @@ abstract class MapScreenChecks {
         )
         compose.setContent {
             TravelGoTheme {
-                StationMap(
-                    state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {}
-                )
+                StationMap(state = state)
             }
         }
 
@@ -593,15 +598,17 @@ abstract class MapScreenChecks {
         compose.setContent {
             TravelGoTheme {
                 TravelGoMap(
-                    polylines = polylines,
-                    styledMarkers = listOf(
-                        MapMarker(start, MapMarkerRole.Secondary, "Đầu tuyến"),
-                        MapMarker(end, MapMarkerRole.Neutral, "Cuối tuyến")
+                    content = TravelGoMapContent(
+                        polylines = polylines,
+                        styledMarkers = listOf(
+                            MapMarker(start, MapMarkerRole.Secondary, "Đầu tuyến"),
+                            MapMarker(end, MapMarkerRole.Neutral, "Cuối tuyến")
+                        ),
+                        busMarkers = buses,
+                        myLocation = myLoc
                     ),
-                    busMarkers = buses,
-                    myLocation = myLoc,
-                    cameraPoints = listOf(start, end),
-                    offline = true
+                    camera = TravelGoMapCamera(cameraPoints = listOf(start, end)),
+                    network = TravelGoMapNetwork(offline = true)
                 )
             }
         }
@@ -633,7 +640,6 @@ abstract class MapScreenChecks {
             initialBus1 = busOverlayById("sim-bus-1-1-0")!!
             initialBus0Icon = initialBus0.icon!!
 
-            // Z-order: polylines < styled markers < moving buses < user location marker
             val polyIdx = map.overlays.indexOf(initialPolyline)
             val endIdx = map.overlays.indexOf(endMarker)
             val bus0Idx = map.overlays.indexOf(initialBus0)
@@ -645,7 +651,6 @@ abstract class MapScreenChecks {
             assertTrue("Bus 0 must be below user location marker", bus0Idx < locIdx)
             assertTrue("Bus 1 must be below user location marker", bus1Idx < locIdx)
 
-            // Zero InfoWindow and zero tap popup
             assertEquals(null, initialBus0.infoWindow)
             assertEquals(null, initialBus1.infoWindow)
             val screenPoint = android.graphics.Point()
@@ -662,7 +667,6 @@ abstract class MapScreenChecks {
             }
         }
 
-        // Tick 2: update bus positions & bearings -> MUST update in-place without rebuilding polylines/markers
         compose.runOnIdle {
             buses = listOf(
                 MapBusMarker("sim-bus-1-0-0", bus0Pos2, bearingDegrees = 90f, direction = MapBusDirection.Outbound),
@@ -685,7 +689,6 @@ abstract class MapScreenChecks {
             assertNotSame("Rotating bearing by 90° should update bus icon drawable", initialBus0Icon, currentBus0.icon)
         }
 
-        // Rebuilding polylines must preserve active bus markers above styled markers and below locationMarker
         compose.runOnIdle {
             polylines = listOf(MapPolyline(listOf(start, end), MapLineRole.Return, dashed = false))
         }
@@ -703,7 +706,6 @@ abstract class MapScreenChecks {
             assertTrue(map.overlays.indexOf(currentBus0) < map.overlays.indexOf(locationMarker))
         }
 
-        // Removing a bus or clearing all buses cleans up map.overlays
         compose.runOnIdle {
             buses = listOf(
                 MapBusMarker("sim-bus-1-1-0", bus1Pos2, bearingDegrees = 270f, direction = MapBusDirection.Return)
@@ -737,9 +739,11 @@ abstract class MapScreenChecks {
         compose.setContent {
             TravelGoTheme(darkTheme = true) {
                 TravelGoMap(
-                    polylines = polylines,
-                    busMarkers = buses,
-                    offline = true
+                    content = TravelGoMapContent(
+                        polylines = polylines,
+                        busMarkers = buses
+                    ),
+                    network = TravelGoMapNetwork(offline = true)
                 )
             }
         }
@@ -762,7 +766,6 @@ abstract class MapScreenChecks {
             assertNotSame(outMarker.icon, retMarker.icon)
         }
 
-        // Simultaneously rebuild polylines and switch direction buses -> stale bus IDs must be pruned during rebuild
         compose.runOnIdle {
             polylines = listOf(MapPolyline(listOf(end, start), MapLineRole.Return, dashed = false))
             buses = listOf(
@@ -773,7 +776,6 @@ abstract class MapScreenChecks {
             assertEquals(setOf("sim-bus-dark-1-0"), busIds())
         }
 
-        // Simultaneously clear polylines and buses -> zero stale bus markers remain attached
         compose.runOnIdle {
             polylines = emptyList()
             buses = emptyList()

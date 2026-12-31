@@ -14,6 +14,7 @@ import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
 import com.travelgo.app.core.model.bytesToHex
+import com.travelgo.app.core.model.haversineMeters
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -25,11 +26,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import java.io.File
 import java.security.MessageDigest
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 internal val REQUIRED_BASELINE_FILES = setOf(
     "manifest.json",
@@ -102,7 +98,7 @@ internal object BaselineDataParser {
                 StopVisit(
                     ids[index].jsonPrimitive.int,
                     orders[index].jsonPrimitive.int,
-                    ShapeSegment(path, path.zipWithNext().sumOf { (a, b) -> distanceMeters(a, b) })
+                    ShapeSegment(path, path.zipWithNext().sumOf { (a, b) -> haversineMeters(a, b) })
                 )
             }
             require(visits.zipWithNext().all { (a, b) -> b.stationOrder == a.stationOrder + 1 }) {
@@ -165,11 +161,3 @@ private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
 private fun JsonObject.int(key: String) = getValue(key).jsonPrimitive.int
 private fun JsonObject.long(key: String) = getValue(key).jsonPrimitive.long
 private fun JsonObject.double(key: String) = getValue(key).jsonPrimitive.double
-
-private fun distanceMeters(a: LatLng, b: LatLng): Double {
-    val latitude = Math.toRadians(b.latitude - a.latitude)
-    val longitude = Math.toRadians(b.longitude - a.longitude)
-    val value = sin(latitude / 2).pow(2) +
-        cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(longitude / 2).pow(2)
-    return 12_742_000 * asin(sqrt(value.coerceIn(0.0, 1.0)))
-}

@@ -18,7 +18,6 @@ class AssetDataRepositoryTest {
             repository.loadBaseline()
             fail("Expected malformed JSON to be rejected")
         } catch (_: kotlinx.serialization.SerializationException) {
-            // JSON syntax errors must propagate to the ViewModel error state.
         }
     }
 
@@ -72,7 +71,6 @@ class AssetDataRepositoryTest {
             repository.loadBaseline()
             fail("Expected single-direction route to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Strict completeness invariant enforced.
         }
     }
 
@@ -87,7 +85,6 @@ class AssetDataRepositoryTest {
             repository.loadBaseline()
             fail("Expected load failure")
         } catch (_: IllegalStateException) {
-            // A failed result must not enter the cache.
         }
         broken = false
         assertEquals(118, repository.loadBaseline().routes.size)

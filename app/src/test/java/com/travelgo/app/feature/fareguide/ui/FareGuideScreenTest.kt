@@ -76,7 +76,6 @@ abstract class FareGuideScreenChecks {
         list.performScrollToNode(hasText("VinBus"))
         compose.onNodeWithText("VinBus").assertIsDisplayed()
 
-        // Lọc riêng mục Đi buýt
         list.performScrollToNode(hasTestTag("fare-guide-filter-row"))
         compose.onNodeWithTag("fare-guide-filter-row")
             .performScrollToNode(hasTestTag("fare-guide-filter-riding"))
@@ -85,7 +84,6 @@ abstract class FareGuideScreenChecks {
         compose.onNodeWithText("4 bước đi xe buýt dễ dàng").assertIsDisplayed()
         compose.onNodeWithText("Tuyến có trợ giá").assertDoesNotExist()
 
-        // Lọc riêng mục Tính năng
         list.performScrollToNode(hasTestTag("fare-guide-filter-row"))
         compose.onNodeWithTag("fare-guide-filter-row")
             .performScrollToNode(hasTestTag("fare-guide-filter-app"))
@@ -94,7 +92,6 @@ abstract class FareGuideScreenChecks {
         compose.onNodeWithText("Mẹo dùng TravelGo hiệu quả").assertIsDisplayed()
         compose.onNodeWithText("4 bước đi xe buýt dễ dàng").assertDoesNotExist()
 
-        // Lọc riêng mục Giá vé
         list.performScrollToNode(hasTestTag("fare-guide-filter-row"))
         compose.onNodeWithTag("fare-guide-filter-row")
             .performScrollToNode(hasTestTag("fare-guide-filter-fares"))

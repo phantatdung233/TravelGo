@@ -3,17 +3,15 @@ package com.travelgo.app.feature.map.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
+import com.travelgo.app.core.domain.DEFAULT_ADDRESS_DEBOUNCE_MS
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.DebouncedGeocoder
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.GeocodingProvider
 import com.travelgo.app.core.domain.SearchIndex
 import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.model.AddressSearchState
-import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
-import com.travelgo.app.core.model.GEOCODE_MIN_QUERY_LENGTH
-import com.travelgo.app.core.model.GeocodeErrorKind
-import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,8 +19,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -30,16 +26,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-const val DEFAULT_MAP_ADDRESS_DEBOUNCE_MS = 500L
-
 @HiltViewModel
 class MapViewModel internal constructor(
     private val dataRepository: DataRepository,
     private val computeDispatcher: CoroutineDispatcher,
     private val favoriteStopsRepository: FavoriteStopsRepository? = null,
-    private val geocodingProvider: GeocodingProvider? = null,
-    private val addressDebounceMillis: Long = DEFAULT_MAP_ADDRESS_DEBOUNCE_MS,
-    private val geocodeDispatcher: CoroutineDispatcher = Dispatchers.IO
+    geocodingProvider: GeocodingProvider? = null,
+    addressDebounceMillis: Long = DEFAULT_ADDRESS_DEBOUNCE_MS,
+    geocodeDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     @Inject
@@ -52,7 +46,7 @@ class MapViewModel internal constructor(
         computeDispatcher = Dispatchers.Default,
         favoriteStopsRepository = favoriteStopsRepository,
         geocodingProvider = geocodingProvider,
-        addressDebounceMillis = DEFAULT_MAP_ADDRESS_DEBOUNCE_MS,
+        addressDebounceMillis = DEFAULT_ADDRESS_DEBOUNCE_MS,
         geocodeDispatcher = Dispatchers.IO
     )
 
@@ -60,7 +54,14 @@ class MapViewModel internal constructor(
     val state = mutableState.asStateFlow()
 
     private var loadJob: Job? = null
-    private var addressSearchJob: Job? = null
+    private val addressGeocoder: DebouncedGeocoder? = geocodingProvider?.let { provider ->
+        DebouncedGeocoder(
+            provider = provider,
+            scope = viewModelScope,
+            ioDispatcher = geocodeDispatcher,
+            debounceMillis = addressDebounceMillis
+        )
+    }
 
     init {
         observeSavedStops()
@@ -198,10 +199,8 @@ class MapViewModel internal constructor(
     }
 
     fun updateSearchQuery(query: String) {
-        addressSearchJob?.cancel()
-        val trimmed = query.trim()
-        val provider = geocodingProvider
-        if (provider == null || trimmed.length < GEOCODE_MIN_QUERY_LENGTH) {
+        val geocoder = addressGeocoder
+        if (geocoder == null) {
             mutableState.update {
                 it.copy(
                     searchQuery = query,
@@ -210,45 +209,14 @@ class MapViewModel internal constructor(
             }
             return
         }
-        mutableState.update {
-            it.copy(
-                searchQuery = query,
-                addressSearchState = AddressSearchState.Loading
-            )
-        }
-        addressSearchJob = viewModelScope.launch {
-            if (addressDebounceMillis > 0L) {
-                delay(addressDebounceMillis)
+        mutableState.update { it.copy(searchQuery = query) }
+        geocoder.search(
+            query = query,
+            nearProvider = { mutableState.value.myLocation }
+        ) { nextState ->
+            if (mutableState.value.searchQuery == query) {
+                mutableState.update { it.copy(addressSearchState = nextState) }
             }
-            ensureActive()
-            if (mutableState.value.searchQuery != query) return@launch
-
-            val near = mutableState.value.myLocation
-            val result = try {
-                withContext(geocodeDispatcher) {
-                    provider.search(trimmed, near)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GeocodeResult.Error(GeocodeErrorKind.Network)
-            }
-
-            ensureActive()
-            if (mutableState.value.searchQuery != query) return@launch
-
-            val nextState = when (result) {
-                is GeocodeResult.Ok -> {
-                    val capped = result.items
-                        .filterNot { it.outOfServiceArea }
-                        .take(GEOCODE_MAX_RESULTS)
-                    if (capped.isEmpty()) AddressSearchState.Empty
-                    else AddressSearchState.Success(capped)
-                }
-                GeocodeResult.Empty -> AddressSearchState.Empty
-                is GeocodeResult.Error -> AddressSearchState.Error(result.kind)
-            }
-            mutableState.update { it.copy(addressSearchState = nextState) }
         }
     }
 }

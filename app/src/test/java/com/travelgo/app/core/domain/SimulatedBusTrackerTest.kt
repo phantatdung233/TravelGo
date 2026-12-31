@@ -17,6 +17,7 @@ import com.travelgo.app.core.model.StopVisit
 import com.travelgo.app.core.model.averageMinutes
 import com.travelgo.app.core.model.formatSimulatedEtaCompact
 import com.travelgo.app.core.model.formatSimulatedEtaDetailed
+import com.travelgo.app.core.model.haversineMeters
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,11 +101,8 @@ class SimulatedBusTrackerTest {
     fun busesForRouteIsDeterministic24x7ClampsFleetSizeAndFiltersDirections() {
         val stopA = testStop(1, 10.770, 106.690)
         val stopB = testStop(2, 10.770, 106.710)
-        // Route 1: timeOfTrip=40, headway avg=10 -> 4 buses per direction
         val routeNormal = testRoute(id = 1, headway = Headway(10, 10), timeOfTrip = "40")
-        // Route 2: timeOfTrip=20, headway avg=60 -> ratio 0.33 -> clamped to 2 buses
         val routeSparse = testRoute(id = 2, headway = Headway(60, 60), timeOfTrip = "20", directionIds = listOf("R2:0"))
-        // Route 3: timeOfTrip=120, headway avg=5 -> ratio 24 -> clamped to 6 buses
         val routeDense = testRoute(id = 3, headway = Headway(5, 5), timeOfTrip = "120", directionIds = listOf("R3:0"))
 
         val dir1Out = RouteDirection(
@@ -138,7 +136,6 @@ class SimulatedBusTrackerTest {
         val trackerA = SimulatedBusTracker.from(data)
         val trackerB = SimulatedBusTracker.from(data)
 
-        // 02:00 AM ICT (outside 05:00 - 20:00 operatingHours) — must still run 24/7
         val twoAmIct = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli()
 
         val outboundFirst = trackerA.busesForRoute(routeId = 1, directionIndex = 0, nowMillis = twoAmIct)
@@ -156,15 +153,12 @@ class SimulatedBusTrackerTest {
         assertEquals(8, both.size)
         assertEquals(outboundFirst + inbound, both)
 
-        // Fleet clamping to 2..6
         assertEquals(2, trackerA.busesForRoute(routeId = 2, directionIndex = 0, nowMillis = twoAmIct).size)
         assertEquals(6, trackerA.busesForRoute(routeId = 3, directionIndex = 0, nowMillis = twoAmIct).size)
 
-        // Unknown route or direction returns empty list
         assertEquals(emptyList<SimulatedBusPosition>(), trackerA.busesForRoute(routeId = 999, directionIndex = null, nowMillis = twoAmIct))
         assertEquals(emptyList<SimulatedBusPosition>(), trackerA.busesForRoute(routeId = 1, directionIndex = 2, nowMillis = twoAmIct))
 
-        // Different directions of the same route have distinct phase offsets (positions don't mirror at same t)
         val outboundNormalizedProgress = outboundFirst.map {
             (it.position.longitude - stopA.location.longitude) / (stopB.location.longitude - stopA.location.longitude)
         }
@@ -182,10 +176,10 @@ class SimulatedBusTrackerTest {
     @Test
     fun cardinalBearingsStopDwell14SecondsAndTerminalIncomingBearing() {
         val s1 = testStop(1, 10.770, 106.700)
-        val s2 = testStop(2, 10.780, 106.700) // North of s1
-        val s3 = testStop(3, 10.780, 106.710) // East of s2
-        val s4 = testStop(4, 10.770, 106.710) // South of s3
-        val s5 = testStop(5, 10.770, 106.700) // West of s4 (back near s1)
+        val s2 = testStop(2, 10.780, 106.700)
+        val s3 = testStop(3, 10.780, 106.710)
+        val s4 = testStop(4, 10.770, 106.710)
+        val s5 = testStop(5, 10.770, 106.700)
 
         val route = testRoute(id = 10, headway = Headway(30, 30), timeOfTrip = "10", directionIds = listOf("R10:0"))
         val dir = RouteDirection(
@@ -252,7 +246,6 @@ class SimulatedBusTrackerTest {
         val s3 = testStop(3, 10.790, 106.700)
         val sOther = testStop(4, 10.800, 106.720)
 
-        // Route 1: timeOfTrip=20m (1200s), headway=10m -> 2 buses spaced 600s apart, visits s1->s2->s3 (dir 0) and s3->s2->s1 (dir 1)
         val route1 = testRoute(id = 1, headway = Headway(10, 10), timeOfTrip = "20")
         val r1Out = RouteDirection(
             id = "R1:0",
@@ -276,7 +269,6 @@ class SimulatedBusTrackerTest {
                 StopVisit(1, 3, straightSegment(s2, s1))
             )
         )
-        // Route 2 only serves s2 -> sOther (does NOT serve s1)
         val route2 = testRoute(id = 2, headway = Headway(15, 15), timeOfTrip = "30", directionIds = listOf("R2:0"))
         val r2Out = RouteDirection(
             id = "R2:0",
@@ -356,8 +348,8 @@ class SimulatedBusTrackerTest {
     @Test
     fun followsBentRoadPolylineFallsBackToStraightLineAndScalesDwellOnShortTrips() {
         val stopA = testStop(1, 10.770, 106.700)
-        val corner = LatLng(10.780, 106.700) // ~1.11 km North of A
-        val stopB = testStop(2, 10.780, 106.710) // ~1.09 km East of corner
+        val corner = LatLng(10.780, 106.700)
+        val stopB = testStop(2, 10.780, 106.710)
         val diagonalMidpoint = LatLng(10.775, 106.705)
 
         val lPath = listOf(stopA.location, corner, stopB.location)
@@ -424,7 +416,6 @@ class SimulatedBusTrackerTest {
     @Test
     fun parsesTripRangesAndFallsBackFromPathLengthWhenTimeOfTripInvalid() {
         val stopA = testStop(1, 10.770, 106.700)
-        // ~12 km away (~12_000m / 300 m/min = 40 min fallback)
         val stopFar = testStop(2, 10.878, 106.700)
         val dirBase = RouteDirection(
             id = "R30:0",
@@ -438,12 +429,10 @@ class SimulatedBusTrackerTest {
         )
         val stopsMap = mapOf(1 to stopA, 2 to stopFar)
 
-        // Range "50 - 60" -> average 55 min, headway 10..12 (avg 11) -> 55/11 = 5 buses
         val rangeRoute = testRoute(id = 30, headway = Headway(10, 12), timeOfTrip = "50 - 60", directionIds = listOf("R30:0"))
         val rangeTracker = SimulatedBusTracker.forRoute(rangeRoute, listOf(dirBase), stopsMap)
         assertEquals(5, rangeTracker.busesForRoute(30, 0, 1_750_000_000_000L).size)
 
-        // Negative or blank timeOfTrip falls back to path length (~12km / 300m/min = ~40 min -> 40/10 = 4 buses, NOT 10/10=2)
         for (invalidTrip in listOf("", "N/A", "0", "-10")) {
             val routeInvalid = testRoute(id = 31, headway = Headway(10, 10), timeOfTrip = invalidTrip, directionIds = listOf("R31:0"))
             val dirInvalid = dirBase.copy(id = "R31:0", routeId = 31)
@@ -463,8 +452,8 @@ class SimulatedBusTrackerTest {
 
         val tracker = SimulatedBusTracker.from(data)
         val stationIndex = StationIndex(data)
-        val daytime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli() // 10:30 ICT
-        val lateNight = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli() // 02:00 ICT
+        val daytime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli()
+        val lateNight = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli()
 
         for (nowMillis in listOf(daytime, lateNight)) {
             for (route in data.routes) {

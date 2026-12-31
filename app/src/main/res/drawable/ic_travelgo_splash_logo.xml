@@ -3,7 +3,6 @@
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
-    <!-- Vòng chữ D kết hợp khung xe buýt bo tròn màu trắng -->
     <path
         android:fillColor="#00000000"
         android:pathData="M11,13C11,10.8 12.8,9 15,9H25C33.3,9 39,15.2 39,23.5C39,31.8 33.3,38 25,38H15C12.8,38 11,36.2 11,34V13Z"
@@ -12,7 +11,6 @@
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- Khung kính xe buýt phía trong -->
     <path
         android:fillColor="#00000000"
         android:pathData="M11,14.5H24.5C29.8,14.5 34,18.4 34,23.5C34,28.6 29.8,32.5 24.5,32.5H11"
@@ -21,7 +19,6 @@
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- Đèn trước và bánh xe buýt -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M16.2,35.2m-1.7,0a1.7,1.7 0,1 1,3.4 0a1.7,1.7 0,1 1,-3.4 0" />
@@ -29,7 +26,6 @@
         android:fillColor="#FFFFFF"
         android:pathData="M13.5,38.5H18.5V40.5C18.5,41.6 17.6,42.5 16.5,42.5H15.5C14.4,42.5 13.5,41.6 13.5,40.5V38.5Z" />
 
-    <!-- Ghim định vị màu cam nổi bật bên trong -->
     <path
         android:fillColor="#E57A1F"
         android:pathData="M24.2,17.2C20.9,17.2 18.2,19.8 18.2,23.1C18.2,27.2 24.2,32.4 24.2,32.4C24.2,32.4 30.2,27.2 30.2,23.1C30.2,19.8 27.5,17.2 24.2,17.2Z" />

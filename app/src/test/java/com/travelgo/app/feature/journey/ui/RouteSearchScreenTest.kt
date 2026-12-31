@@ -36,6 +36,7 @@ import androidx.navigation.navArgument
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.ElapsedClock
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
 import com.travelgo.app.core.model.BaselineData
@@ -163,7 +164,7 @@ abstract class RouteSearchScreenChecks {
         initialOriginPoint = initialOriginPoint,
         initialDestinationPoint = initialDestinationPoint,
         savedStateHandle = savedStateHandle,
-        clockMillis = { 1_000_000L },
+        clock = ElapsedClock { 1_000_000L },
         computeDispatcher = Dispatchers.Unconfined
     )
 
@@ -176,18 +177,7 @@ abstract class RouteSearchScreenChecks {
                         origin = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station),
                         destination = null,
                         status = RouteSearchStatus.Idle
-                    ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {}
+                    )
                 )
             }
         }
@@ -208,18 +198,10 @@ abstract class RouteSearchScreenChecks {
                         destination = null,
                         status = RouteSearchStatus.Idle
                     ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = { searched = true },
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {},
-                    onOpenHistory = { openedHistory = true }
+                    actions = RouteSearchActions(
+                        onSearch = { searched = true },
+                        onOpenHistory = { openedHistory = true }
+                    )
                 )
             }
         }
@@ -245,22 +227,16 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = { state = state.copy(origin = it) },
-                    onDestinationSelected = { state = state.copy(destination = it) },
-                    onPickCurrentLocation = { slot ->
-                        pickedCurrentLocationSlot = slot
-                        state = state.copy(
-                            origin = PlacePoint("Vị trí hiện tại", 10.7769, 106.7009, PlaceSource.CurrentLocation)
-                        )
-                    },
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {},
+                    actions = RouteSearchActions(
+                        onOriginSelected = { state = state.copy(origin = it) },
+                        onDestinationSelected = { state = state.copy(destination = it) },
+                        onPickCurrentLocation = { slot ->
+                            pickedCurrentLocationSlot = slot
+                            state = state.copy(
+                                origin = PlacePoint("Vị trí hiện tại", 10.7769, 106.7009, PlaceSource.CurrentLocation)
+                            )
+                        }
+                    ),
                     addressSearchContent = { _, _, onSelect, _ ->
                         Button(
                             onClick = { onSelect(pickedAddress) },
@@ -273,21 +249,18 @@ abstract class RouteSearchScreenChecks {
             }
         }
 
-        // 1. Vị trí hiện tại & không còn tuỳ chọn Chọn trên bản đồ
         compose.onNodeWithTag("route-search-origin-field").performClick()
         compose.onNodeWithText("Chọn trên bản đồ").assertDoesNotExist()
         compose.onNodeWithText("Vị trí hiện tại").performClick()
         assertEquals(PointSlot.ORIGIN, pickedCurrentLocationSlot)
         assertEquals(PlaceSource.CurrentLocation, state.origin?.source)
 
-        // 2. Chọn từ danh sách trạm đã lưu
         compose.onNodeWithTag("route-search-destination-field").performClick()
         compose.onNodeWithText("Trạm đã lưu").assertIsDisplayed()
         compose.onNodeWithText("Suối Tiên").performClick()
         assertEquals(PlaceSource.Station, state.destination?.source)
         assertEquals("Suối Tiên", state.destination?.name)
 
-        // 3. Chọn bằng tìm kiếm địa chỉ
         compose.onNodeWithTag("route-search-destination-field").performClick()
         compose.onNodeWithText("Tìm địa chỉ").performClick()
         compose.onNodeWithTag("address-search-pick").performClick()
@@ -310,22 +283,15 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {
-                        state = state.copy(origin = state.destination, destination = state.origin)
-                    },
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {
-                        cancelled = true
-                        state = state.copy(status = RouteSearchStatus.Idle)
-                    },
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {}
+                    actions = RouteSearchActions(
+                        onSwapPoints = {
+                            state = state.copy(origin = state.destination, destination = state.origin)
+                        },
+                        onCancelSearch = {
+                            cancelled = true
+                            state = state.copy(status = RouteSearchStatus.Idle)
+                        }
+                    )
                 )
             }
         }
@@ -371,17 +337,17 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = vm::setOrigin,
-                    onDestinationSelected = vm::setDestination,
-                    onPickCurrentLocation = vm::pickCurrentLocation,
-                    onSwapPoints = vm::swapPoints,
-                    onMaxRoutesSelected = vm::setMaxRoutes,
-                    onSelectPlan = vm::selectPlan,
-                    onSearch = vm::search,
-                    onCancelSearch = vm::cancelSearch,
-                    onOpenSettings = {},
-                    onClearLocationNotice = vm::clearLocationNotice,
-                    onBack = {}
+                    actions = RouteSearchActions(
+                        onOriginSelected = vm::setOrigin,
+                        onDestinationSelected = vm::setDestination,
+                        onPickCurrentLocation = vm::pickCurrentLocation,
+                        onSwapPoints = vm::swapPoints,
+                        onMaxRoutesSelected = vm::setMaxRoutes,
+                        onSelectPlan = vm::selectPlan,
+                        onSearch = vm::search,
+                        onCancelSearch = vm::cancelSearch,
+                        onClearLocationNotice = vm::clearLocationNotice
+                    )
                 )
             }
         }
@@ -404,7 +370,6 @@ abstract class RouteSearchScreenChecks {
         compose.onNodeWithText("15 phút").assertIsDisplayed()
         compose.onNodeWithText("14.000đ").assertIsDisplayed()
 
-        // Chọn tối đa 1 tuyến từ dropdown: chỉ còn các tuyến đi thẳng (maxTransfers = 0)
         list.performScrollToNode(hasTestTag("route-search-max-routes"))
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
         compose.onNodeWithTag("max-routes-3").assertDoesNotExist()
@@ -414,7 +379,6 @@ abstract class RouteSearchScreenChecks {
         assertEquals(listOf(1, 0), observedMaxTransfers)
         assertEquals(2, (vm.state.value.status as RouteSearchStatus.Ready).plans.size)
 
-        // Chọn lại tối đa 2 tuyến từ dropdown: cho phép maxTransfers = 1
         list.performScrollToNode(hasTestTag("route-search-max-routes"))
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
         compose.onNodeWithTag("max-routes-2").performClick()
@@ -441,18 +405,11 @@ abstract class RouteSearchScreenChecks {
                         status = status,
                         savedStops = sampleStations()
                     ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = { retried = true },
-                    onCancelSearch = {},
-                    onOpenSettings = { openedSettings = true },
-                    onClearLocationNotice = {},
-                    onBack = {},
-                    onRequestLocationPermission = { requestedPermission = true }
+                    actions = RouteSearchActions(
+                        onSearch = { retried = true },
+                        onOpenSettings = { openedSettings = true },
+                        onRequestLocationPermission = { requestedPermission = true }
+                    )
                 )
             }
         }
@@ -525,17 +482,17 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = vm::setOrigin,
-                    onDestinationSelected = vm::setDestination,
-                    onPickCurrentLocation = vm::pickCurrentLocation,
-                    onSwapPoints = vm::swapPoints,
-                    onMaxRoutesSelected = vm::setMaxRoutes,
-                    onSelectPlan = vm::selectPlan,
-                    onSearch = vm::search,
-                    onCancelSearch = vm::cancelSearch,
-                    onOpenSettings = {},
-                    onClearLocationNotice = vm::clearLocationNotice,
-                    onBack = {}
+                    actions = RouteSearchActions(
+                        onOriginSelected = vm::setOrigin,
+                        onDestinationSelected = vm::setDestination,
+                        onPickCurrentLocation = vm::pickCurrentLocation,
+                        onSwapPoints = vm::swapPoints,
+                        onMaxRoutesSelected = vm::setMaxRoutes,
+                        onSelectPlan = vm::selectPlan,
+                        onSearch = vm::search,
+                        onCancelSearch = vm::cancelSearch,
+                        onClearLocationNotice = vm::clearLocationNotice
+                    )
                 )
             }
         }
@@ -605,17 +562,18 @@ abstract class RouteSearchScreenChecks {
                         val state by vm.state.collectAsState()
                         RouteSearchScreen(
                             state = state,
-                            onOriginSelected = vm::setOrigin,
-                            onDestinationSelected = vm::setDestination,
-                            onPickCurrentLocation = vm::pickCurrentLocation,
-                            onSwapPoints = vm::swapPoints,
-                            onMaxRoutesSelected = vm::setMaxRoutes,
-                            onSelectPlan = vm::selectPlan,
-                            onSearch = vm::search,
-                            onCancelSearch = vm::cancelSearch,
-                            onOpenSettings = {},
-                            onClearLocationNotice = vm::clearLocationNotice,
-                            onBack = { navController.popBackStack() }
+                            actions = RouteSearchActions(
+                                onOriginSelected = vm::setOrigin,
+                                onDestinationSelected = vm::setDestination,
+                                onPickCurrentLocation = vm::pickCurrentLocation,
+                                onSwapPoints = vm::swapPoints,
+                                onMaxRoutesSelected = vm::setMaxRoutes,
+                                onSelectPlan = vm::selectPlan,
+                                onSearch = vm::search,
+                                onCancelSearch = vm::cancelSearch,
+                                onClearLocationNotice = vm::clearLocationNotice,
+                                onBack = { navController.popBackStack() }
+                            )
                         )
                     }
                 }
@@ -650,19 +608,19 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = vm::setOrigin,
-                    onDestinationSelected = vm::setDestination,
-                    onPickCurrentLocation = vm::pickCurrentLocation,
-                    onSwapPoints = vm::swapPoints,
-                    onMaxRoutesSelected = vm::setMaxRoutes,
-                    onSelectPlan = vm::selectPlan,
-                    onSearch = vm::search,
-                    onCancelSearch = vm::cancelSearch,
-                    onOpenSettings = {},
-                    onClearLocationNotice = vm::clearLocationNotice,
-                    onBack = {},
-                    onOpenPlanDetail = vm::openPlanDetail,
-                    onClosePlanDetail = vm::closePlanDetail,
+                    actions = RouteSearchActions(
+                        onOriginSelected = vm::setOrigin,
+                        onDestinationSelected = vm::setDestination,
+                        onPickCurrentLocation = vm::pickCurrentLocation,
+                        onSwapPoints = vm::swapPoints,
+                        onMaxRoutesSelected = vm::setMaxRoutes,
+                        onSelectPlan = vm::selectPlan,
+                        onSearch = vm::search,
+                        onCancelSearch = vm::cancelSearch,
+                        onClearLocationNotice = vm::clearLocationNotice,
+                        onOpenPlanDetail = vm::openPlanDetail,
+                        onClosePlanDetail = vm::closePlanDetail
+                    ),
                     planMapContent = { overlay, modifier ->
                         observedOverlays += overlay
                         Box(modifier = modifier) {
@@ -702,17 +660,10 @@ abstract class RouteSearchScreenChecks {
                         maxRoutes = maxRoutes,
                         status = RouteSearchStatus.Idle
                     ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = { maxRoutes = it },
-                    onSelectPlan = {},
-                    onSearch = { searchedWithMaxRoutes = maxRoutes },
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {}
+                    actions = RouteSearchActions(
+                        onMaxRoutesSelected = { maxRoutes = it },
+                        onSearch = { searchedWithMaxRoutes = maxRoutes }
+                    )
                 )
             }
         }
@@ -731,7 +682,6 @@ abstract class RouteSearchScreenChecks {
             dropdownBounds.bottom <= submitBounds.top + 2f
         )
 
-        // Mở dropdown chỉ có 1 hoặc 2 tuyến (không có 3 tuyến), chọn 1 tuyến trước khi bấm Tìm
         compose.onNodeWithTag("route-search-max-routes-trigger").performClick()
         compose.onNodeWithTag("route-search-max-routes-menu").assertIsDisplayed()
         compose.onNodeWithTag("max-routes-2").assertIsDisplayed()
@@ -755,18 +705,10 @@ abstract class RouteSearchScreenChecks {
                     state = RouteSearchUiState(
                         savedStops = sampleStations()
                     ),
-                    onOriginSelected = {},
-                    onDestinationSelected = { destination = it },
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {},
-                    onOpenAddressSearch = { openedSlot = it },
+                    actions = RouteSearchActions(
+                        onDestinationSelected = { destination = it },
+                        onOpenAddressSearch = { openedSlot = it }
+                    ),
                     addressSearchContent = { _, _, onSelect, _ ->
                         Button(
                             onClick = { onSelect(pickedPlace) },
@@ -795,18 +737,7 @@ abstract class RouteSearchScreenChecks {
                     state = RouteSearchUiState(
                         status = RouteSearchStatus.Idle,
                         savedStops = sampleStations()
-                    ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {}
+                    )
                 )
             }
         }
@@ -832,36 +763,22 @@ abstract class RouteSearchScreenChecks {
                             selectedIndex = 0
                         ),
                         routeNumbersById = mapOf(1 to "01", 19 to "19", 150 to "150")
-                    ),
-                    onOriginSelected = {},
-                    onDestinationSelected = {},
-                    onPickCurrentLocation = {},
-                    onSwapPoints = {},
-                    onMaxRoutesSelected = {},
-                    onSelectPlan = {},
-                    onSearch = {},
-                    onCancelSearch = {},
-                    onOpenSettings = {},
-                    onClearLocationNotice = {},
-                    onBack = {}
+                    )
                 )
             }
         }
 
-        // Bỏ bộ lọc xếp hạng cũ
         compose.onNodeWithTag("route-search-ranking").assertDoesNotExist()
         compose.onNodeWithTag("ranking-fewest-transfers").assertDoesNotExist()
         compose.onNodeWithTag("ranking-fastest").assertDoesNotExist()
         compose.onNodeWithTag("ranking-least-walking").assertDoesNotExist()
 
-        // Có dropdown số tuyến tối đa (chỉ 1 -> 2) phía trên nút Tìm
         compose.onNodeWithTag("route-search-max-routes").assertIsDisplayed()
         compose.onNodeWithTag("route-search-max-routes-trigger").assertIsDisplayed().performClick()
         compose.onNodeWithTag("max-routes-1").assertIsDisplayed()
         compose.onNodeWithTag("max-routes-3").assertDoesNotExist()
         compose.onNodeWithTag("max-routes-2").assertIsDisplayed().performClick()
 
-        // Không còn viền xung quanh thẻ lộ trình gợi ý
         val list = compose.onNodeWithTag("route-search-list")
         for (tag in listOf("plan-card-0", "plan-card-1")) {
             list.performScrollToNode(hasTestTag(tag))

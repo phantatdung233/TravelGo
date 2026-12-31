@@ -13,10 +13,6 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/**
- * Năm đích điều hướng cấp cao cố định theo `DESIGN.md`:
- * Trang chủ · Yêu thích · Bản đồ (nổi bật ở giữa) · Tuyến · Cài đặt.
- */
 enum class TopLevelDestination(
     val route: String,
     val label: String,

@@ -1,6 +1,6 @@
 package com.travelgo.app.feature.journey.domain
 
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.LatLng
 import kotlin.math.roundToLong
 

@@ -1,7 +1,7 @@
 package com.travelgo.app.feature.journey.domain
 
+import com.travelgo.app.core.model.formatDistance
 import com.travelgo.app.core.model.formatFare
-import java.util.Locale
 import kotlin.math.roundToInt
 
 fun formatPlanDuration(totalSeconds: Int): String {
@@ -19,20 +19,13 @@ fun formatPlanDurationApprox(totalSeconds: Int): String {
     return "≈ $minutes phút"
 }
 
-fun formatPlanDistance(totalMeters: Double): String {
-    val safeMeters = totalMeters.coerceAtLeast(0.0)
-    return if (safeMeters < 1000.0) {
-        "${safeMeters.roundToInt()} m"
-    } else {
-        "%.1f km".format(Locale.ROOT, safeMeters / 1000.0).replace('.', ',')
-    }
-}
+fun formatPlanDistance(totalMeters: Double): String = formatDistance(totalMeters)
 
 fun formatPlanTransfers(transferCount: Int): String =
     if (transferCount <= 0) "Đi thẳng · 0 lần chuyển tuyến" else "$transferCount lần chuyển tuyến"
 
 fun formatPlanWalk(walkMeters: Double): String =
-    "Đi bộ ${walkMeters.roundToInt()} m"
+    "Đi bộ ${formatDistance(walkMeters)}"
 
 fun formatPlanFare(fare: PlanFare): String = formatFare(fare.totalAmountVnd)
 

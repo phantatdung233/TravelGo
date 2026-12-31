@@ -62,7 +62,6 @@ class SearchHistoryViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ trạng thái hiện tại nếu xoá mục thất bại.
             }
         }
     }
@@ -74,7 +73,6 @@ class SearchHistoryViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ trạng thái hiện tại nếu xoá lịch sử thất bại.
             }
         }
     }

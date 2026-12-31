@@ -89,19 +89,16 @@ class LiveSimulationClockTest {
         compose.settleImmediateFrames()
         compose.onNodeWithText("tick=20000").assertIsDisplayed()
 
-        // Switch away to another tab
         compose.runOnUiThread { tabActive = false }
         compose.settleImmediateFrames()
         val callsAfterDeactivate = providerCalls
 
-        // Advance 5 seconds while hidden — provider must NOT be called and UI stays frozen
         currentTime = 25_000L
         compose.mainClock.advanceTimeBy(5_000L)
         compose.settleImmediateFrames()
         assertEquals(callsAfterDeactivate, providerCalls)
         compose.onNodeWithText("tick=20000").assertIsDisplayed()
 
-        // Return to tab — must refresh immediately WITHOUT waiting another 1000ms
         currentTime = 99_000L
         compose.runOnUiThread { tabActive = true }
         compose.settleImmediateFrames()
@@ -135,7 +132,6 @@ class LiveSimulationClockTest {
         compose.settleImmediateFrames()
         compose.onNodeWithText("tick=30000").assertIsDisplayed()
 
-        // Pause lifecycle (backgrounding / ON_PAUSE -> STARTED)
         compose.runOnUiThread { owner.moveTo(Lifecycle.State.STARTED) }
         compose.settleImmediateFrames()
         val callsAfterPause = providerCalls
@@ -146,7 +142,6 @@ class LiveSimulationClockTest {
         assertEquals(callsAfterPause, providerCalls)
         compose.onNodeWithText("tick=30000").assertIsDisplayed()
 
-        // Resume lifecycle (ON_RESUME -> RESUMED) — must refresh immediately
         currentTime = 88_000L
         compose.runOnUiThread { owner.moveTo(Lifecycle.State.RESUMED) }
         compose.settleImmediateFrames()
@@ -182,13 +177,11 @@ class LiveSimulationClockTest {
         compose.onNodeWithText("tick=40000").assertIsDisplayed()
         val callsAfterInit = providerCalls
 
-        // Advance 5 seconds while disabled — zero extra ticks
         currentTime = 45_000L
         compose.mainClock.advanceTimeBy(5_000L)
         compose.settleImmediateFrames()
         assertEquals(callsAfterInit, providerCalls)
 
-        // Enable — immediate refresh + resumes ticking
         currentTime = 77_000L
         compose.runOnUiThread { enabled = true }
         compose.settleImmediateFrames()
@@ -229,15 +222,11 @@ class LiveSimulationClockTest {
             }
         }
 
-        // Real wall clock advances slightly between frame 1 and LaunchedEffect:
-        // initial active composition must NOT call provider twice or recompose on frame 2.
         currentTime = 60_005L
         compose.settleImmediateFrames()
         assertEquals("Initial active composition must only sample provider once", 1, providerCalls)
         assertEquals(listOf(60_000L), observedValuesWhileActive)
 
-        // Deactivate tab, advance time, then reactivate:
-        // the VERY FIRST active composition frame must already observe the fresh timestamp (zero 1-frame stale flash).
         compose.runOnUiThread { tabActive = false }
         compose.settleImmediateFrames()
         observedValuesWhileActive.clear()

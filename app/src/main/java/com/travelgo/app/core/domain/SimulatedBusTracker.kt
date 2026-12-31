@@ -7,6 +7,7 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.averageMinutes
+import com.travelgo.app.core.model.haversineMeters
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -24,11 +25,10 @@ private const val MAX_PARSED_TRIP_MINUTES = 360.0
 private const val DEFAULT_DWELL_MILLIS = 14_000L
 private val SIGNED_INT_TOKEN = Regex("(?<!\\d)-?\\d+")
 
-// SplitMix64 golden-ratio & finalizer mixing constants for deterministic per-(route, direction) phase offsets.
-private const val SPLITMIX64_GAMMA = -7046029254386353131L // 0x9E3779B97F4A7C15
-private const val SPLITMIX64_MIX1 = -4658895280553007687L // 0xBF58476D1CE4E5B9
-private const val SPLITMIX64_MIX2 = -7723592293110705685L // 0x94D049BB133111EB
-private const val SPLITMIX64_SEED = 5871781006564002453L // 0x517CC1B727220A95
+private const val SPLITMIX64_GAMMA = -7046029254386353131L
+private const val SPLITMIX64_MIX1 = -4658895280553007687L
+private const val SPLITMIX64_MIX2 = -7723592293110705685L
+private const val SPLITMIX64_SEED = 5871781006564002453L
 
 data class SimulatedBusPosition(
     val id: String,
@@ -475,8 +475,6 @@ class SimulatedBusTracker private constructor(
                 visitDwellPositions.add(
                     if (v == 0) legs[0].points.first() else legs[v - 1].points.last()
                 )
-                // Preserve outgoing bearing while dwelling at origin/intermediate stops,
-                // and preserve incoming bearing at the terminal stop.
                 visitDwellBearings[v] = if (v < visitCount - 1) {
                     legs[v].initialBearing
                         ?: (if (v > 0) legs[v - 1].finalBearing else null)

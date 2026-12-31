@@ -1,11 +1,6 @@
 package com.travelgo.app.core.model
 
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 const val GEOCODE_MIN_QUERY_LENGTH: Int = 3
 const val GEOCODE_MAX_RESULTS: Int = 5
@@ -37,6 +32,18 @@ enum class GeocodeErrorKind {
     Timeout
 }
 
+fun GeocodeErrorKind.toUserMessage(): String = when (this) {
+    GeocodeErrorKind.Network -> "Tìm địa chỉ cần kết nối mạng"
+    GeocodeErrorKind.Server,
+    GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ đang bận, thử lại sau ít giây"
+}
+
+fun GeocodeErrorKind.toInlineHintMessage(): String = when (this) {
+    GeocodeErrorKind.Network -> "Cần kết nối mạng để tìm thêm địa chỉ."
+    GeocodeErrorKind.Server,
+    GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ tạm bận, thử lại sau ít giây."
+}
+
 sealed interface GeocodeResult {
     data class Ok(
         val items: List<GeocodePlace>
@@ -60,19 +67,11 @@ fun isValidLatLng(point: LatLng): Boolean =
         point.latitude in -90.0..90.0 &&
         point.longitude in -180.0..180.0
 
-private fun straightLineMeters(a: LatLng, b: LatLng): Double {
-    val lat = Math.toRadians(b.latitude - a.latitude)
-    val lon = Math.toRadians(b.longitude - a.longitude)
-    val h = sin(lat / 2).pow(2) + cos(Math.toRadians(a.latitude)) *
-        cos(Math.toRadians(b.latitude)) * sin(lon / 2).pow(2)
-    return 2 * 6371000.0 * asin(sqrt(h.coerceIn(0.0, 1.0)))
-}
-
 fun isWithinHcmcServiceArea(
     point: LatLng,
     center: LatLng = HCMC_CENTER,
     radiusMeters: Double = HCMC_SERVICE_RADIUS_METERS
-): Boolean = isValidLatLng(point) && straightLineMeters(center, point) <= radiusMeters
+): Boolean = isValidLatLng(point) && haversineMeters(center, point) <= radiusMeters
 
 fun splitDisplayName(displayName: String): Pair<String, String> {
     val parts = displayName.split(',')

@@ -5,7 +5,7 @@ import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.PlacePoint

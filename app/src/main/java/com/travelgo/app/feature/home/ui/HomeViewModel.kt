@@ -2,7 +2,9 @@ package com.travelgo.app.feature.home.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.travelgo.app.core.domain.DEFAULT_ADDRESS_DEBOUNCE_MS
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.DebouncedGeocoder
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.GeocodingProvider
@@ -16,10 +18,6 @@ import com.travelgo.app.core.domain.StopSearchSource
 import com.travelgo.app.core.domain.nearbyStops
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.BaselineData
-import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
-import com.travelgo.app.core.model.GEOCODE_MIN_QUERY_LENGTH
-import com.travelgo.app.core.model.GeocodeErrorKind
-import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.HCMC_CENTER
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
@@ -40,7 +38,6 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 const val DEFAULT_SEARCH_DEBOUNCE_MS = 200L
-const val DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS = 500L
 
 sealed interface UnifiedSearchUiState {
     data object Idle : UnifiedSearchUiState
@@ -93,7 +90,7 @@ class HomeViewModel internal constructor(
     favoriteRoutesRepository: FavoriteRoutesRepository? = null,
     private val geocodingProvider: GeocodingProvider? = null,
     private val debounceMillis: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
-    private val addressDebounceMillis: Long = DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS,
+    private val addressDebounceMillis: Long = DEFAULT_ADDRESS_DEBOUNCE_MS,
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val geocodeDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
@@ -112,7 +109,7 @@ class HomeViewModel internal constructor(
         favoriteRoutesRepository = favoriteRoutesRepository,
         geocodingProvider = geocodingProvider,
         debounceMillis = DEFAULT_SEARCH_DEBOUNCE_MS,
-        addressDebounceMillis = DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS,
+        addressDebounceMillis = DEFAULT_ADDRESS_DEBOUNCE_MS,
         searchDispatcher = Dispatchers.Default,
         geocodeDispatcher = Dispatchers.IO
     )
@@ -131,7 +128,14 @@ class HomeViewModel internal constructor(
     private var savedRouteIds: Set<Int> = emptySet()
     private var searchIndex: SearchIndex = SearchIndex.from()
     private var searchJob: Job? = null
-    private var addressSearchJob: Job? = null
+    private val addressGeocoder: DebouncedGeocoder? = geocodingProvider?.let { provider ->
+        DebouncedGeocoder(
+            provider = provider,
+            scope = viewModelScope,
+            ioDispatcher = geocodeDispatcher,
+            debounceMillis = addressDebounceMillis
+        )
+    }
 
     init {
         searchHistoryRepository?.let { repo ->
@@ -258,11 +262,11 @@ class HomeViewModel internal constructor(
 
     fun updateSearchQuery(query: String) {
         searchJob?.cancel()
-        addressSearchJob?.cancel()
         val displayQuery = query.trim()
         val normalized = normalizeQuery(query)
         when {
             normalized.isEmpty() -> {
+                addressGeocoder?.cancel()
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
@@ -272,6 +276,7 @@ class HomeViewModel internal constructor(
                 }
             }
             normalized.length < SearchIndex.MIN_QUERY_LENGTH -> {
+                addressGeocoder?.cancel()
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
@@ -281,62 +286,23 @@ class HomeViewModel internal constructor(
                 }
             }
             else -> {
-                val shouldGeocode = geocodingProvider != null &&
-                    displayQuery.length >= GEOCODE_MIN_QUERY_LENGTH
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
                         searchState = UnifiedSearchUiState.Loading(displayQuery),
-                        addressSearchState = if (shouldGeocode) {
-                            AddressSearchState.Loading
-                        } else {
-                            AddressSearchState.Idle
-                        }
+                        addressSearchState = AddressSearchState.Idle
                     )
                 }
                 scheduleSearch(rawQuery = query, displayQuery = displayQuery, applyDebounce = true)
-                if (shouldGeocode) {
-                    scheduleAddressSearch(rawQuery = query, displayQuery = displayQuery)
+                addressGeocoder?.search(
+                    query = displayQuery,
+                    nearProvider = { mutableState.value.location }
+                ) { nextAddressState ->
+                    if (mutableState.value.searchQuery == query) {
+                        mutableState.update { it.copy(addressSearchState = nextAddressState) }
+                    }
                 }
             }
-        }
-    }
-
-    private fun scheduleAddressSearch(rawQuery: String, displayQuery: String) {
-        val provider = geocodingProvider ?: return
-        addressSearchJob = viewModelScope.launch {
-            if (addressDebounceMillis > 0L) {
-                delay(addressDebounceMillis)
-            }
-            ensureActive()
-            if (mutableState.value.searchQuery != rawQuery) return@launch
-
-            val near = mutableState.value.location
-            val result = try {
-                withContext(geocodeDispatcher) {
-                    provider.search(displayQuery, near)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GeocodeResult.Error(GeocodeErrorKind.Network)
-            }
-
-            ensureActive()
-            if (mutableState.value.searchQuery != rawQuery) return@launch
-
-            val nextAddressState = when (result) {
-                is GeocodeResult.Ok -> {
-                    val capped = result.items
-                        .filterNot { it.outOfServiceArea }
-                        .take(GEOCODE_MAX_RESULTS)
-                    if (capped.isEmpty()) AddressSearchState.Empty
-                    else AddressSearchState.Success(capped)
-                }
-                GeocodeResult.Empty -> AddressSearchState.Empty
-                is GeocodeResult.Error -> AddressSearchState.Error(result.kind)
-            }
-            mutableState.update { it.copy(addressSearchState = nextAddressState) }
         }
     }
 

@@ -94,7 +94,6 @@ abstract class RoutesChecks {
         compose.onNodeWithText("Không có tuyến phù hợp").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Xoá từ khoá").performScrollTo().performClick()
 
-        // Không còn bộ lọc trong màn Tuyến xe buýt
         compose.onNodeWithTag("routes-filter-dropdown").assertDoesNotExist()
         compose.onNodeWithTag("routes-filter-reset").assertDoesNotExist()
 

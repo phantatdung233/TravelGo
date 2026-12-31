@@ -124,6 +124,42 @@ class FavoritesViewModelTest {
     }
 
     @Test
+    fun filtersSavedStopsAndSavedRoutesByQueryInViewModel() {
+        val stopsRepo = FakeFavoriteStopsRepo(linkedSetOf(35, 10))
+        val routesRepo = FakeFavoriteRoutesRepo(setOf(19, 1))
+        val model = FavoritesViewModel(
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            dataRepository = dataRepo(),
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("01", "19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.setQuery("cho ben")
+        assertEquals(listOf(10), model.state.value.filteredStops.map { it.stationId })
+        assertTrue(model.state.value.filteredRoutes.isEmpty())
+
+        model.setQuery("19")
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.setQuery("quoc gia")
+        assertTrue(model.state.value.filteredStops.isEmpty())
+        assertEquals(listOf("19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.toggleSavedRoute(19)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(model.state.value.filteredRoutes.isEmpty())
+
+        model.setQuery("")
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("01"), model.state.value.filteredRoutes.map { it.routeNo })
+    }
+
+    @Test
     fun retryRecoversFromObserveError() {
         val stopsRepo = FakeFavoriteStopsRepo(failObserve = true)
         val routesRepo = FakeFavoriteRoutesRepo()

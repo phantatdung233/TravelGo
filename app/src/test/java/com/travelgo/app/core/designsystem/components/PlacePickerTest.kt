@@ -51,19 +51,15 @@ abstract class PlacePickerChecks {
             }
         }
 
-        // Không còn tuỳ chọn Chọn trên bản đồ hay bộ tab cũ
         compose.onNodeWithText("Chọn trên bản đồ").assertDoesNotExist()
         compose.onNodeWithTag("place-picker-station-query").assertDoesNotExist()
 
-        // 1. Vị trí hiện tại
         compose.onNodeWithText("Vị trí hiện tại").assertIsDisplayed().performClick()
         assertEquals(PlaceSource.CurrentLocation, picked.last().source)
 
-        // 2. Tìm địa chỉ
         compose.onNodeWithText("Tìm địa chỉ").assertIsDisplayed().performClick()
         assertTrue(openedAddressSearch)
 
-        // 3. Các trạm đã lưu (hiện tên + địa chỉ)
         compose.onNodeWithText("Trạm đã lưu").assertIsDisplayed()
         compose.onNodeWithText("Quận 1").assertIsDisplayed()
         compose.onNodeWithText("Bến Thành").assertIsDisplayed().performClick()

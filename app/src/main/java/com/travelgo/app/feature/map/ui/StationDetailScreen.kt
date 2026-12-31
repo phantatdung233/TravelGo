@@ -26,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.travelgo.app.core.designsystem.components.AppCard
+import com.travelgo.app.core.designsystem.components.AppRetryCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.components.FarePill
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
@@ -46,7 +46,7 @@ import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationRoute
 import com.travelgo.app.core.model.Stop
-import com.travelgo.app.core.model.formatFareCompact
+import com.travelgo.app.core.model.formatFare
 import com.travelgo.app.core.model.formatHeadwayPerTrip
 import com.travelgo.app.core.model.formatSimulatedEtaDetailed
 
@@ -159,14 +159,11 @@ fun StationDetailScreen(
 
         when {
             state.stationsFailed -> {
-                Column(modifier = Modifier.padding(Spacing.md)) {
-                    Text(
-                        text = "Không tải được thông tin trạm.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = onRetry) { Text("Thử lại") }
-                }
+                AppRetryCard(
+                    message = "Không tải được thông tin trạm.",
+                    onRetry = onRetry,
+                    inCard = false
+                )
             }
             index == null -> {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -279,7 +276,7 @@ private fun StationDetailRoutesBody(
                             RouteBadgePill(
                                 label = "Tuyến ${route.routeNo}"
                             )
-                            FarePill(text = formatFareCompact(route.fareVnd))
+                            FarePill(text = formatFare(route.fareVnd))
                         }
                         Text(
                             text = trailingText,

@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.Stop
-import kotlin.math.roundToInt
+import com.travelgo.app.core.model.formatDistance
 
 @Composable
 internal fun FocusedStopCollapsedBar(
@@ -44,7 +44,7 @@ internal fun FocusedStopCollapsedBar(
 ) {
     val summaryParts = buildList {
         if (distanceMeters != null) {
-            add("Cách bạn ${distanceMeters.roundToInt()} m")
+            add("Cách bạn ${formatDistance(distanceMeters)}")
         } else if (stop.address.isNotBlank()) {
             add(stop.address)
         }

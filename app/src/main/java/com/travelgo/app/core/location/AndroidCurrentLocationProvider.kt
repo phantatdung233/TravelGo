@@ -28,10 +28,7 @@ class AndroidCurrentLocationProvider(
         if (!hasPermission()) return null
         val manager = appContext.getSystemService(LocationManager::class.java) ?: return null
         return try {
-            val providers = supportedProviders(manager, enabledOnly = false)
-            providers.mapNotNull(manager::getLastKnownLocation)
-                .maxByOrNull { it.elapsedRealtimeNanos }
-                ?.toLocationFix()
+            manager.bestLastKnownLocation()?.toLocationFix()
         } catch (_: SecurityException) {
             null
         }
@@ -41,7 +38,7 @@ class AndroidCurrentLocationProvider(
         if (!hasPermission()) return LocationResult.PermissionDenied
         val manager = appContext.getSystemService(LocationManager::class.java)
             ?: return LocationResult.Unavailable
-        val providers = supportedProviders(manager, enabledOnly = true)
+        val providers = manager.supportedLocationProviders(enabledOnly = true)
         if (providers.isEmpty()) return LocationResult.Unavailable
 
         return withContext(Dispatchers.Main.immediate) {
@@ -79,7 +76,6 @@ class AndroidCurrentLocationProvider(
                                 )
                                 registered = true
                             } catch (_: IllegalArgumentException) {
-                                // Bỏ qua provider không khả dụng trên thiết bị này.
                             }
                         }
                         if (!registered && continuation.isActive) {
@@ -97,11 +93,6 @@ class AndroidCurrentLocationProvider(
         }
     }
 
-    private fun supportedProviders(manager: LocationManager, enabledOnly: Boolean): List<String> =
-        manager.getProviders(enabledOnly).filter {
-            it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
-        }
-
     private fun Location.toLocationFix(): LocationFix {
         val timestampMs = if (elapsedRealtimeNanos > 0L) {
             elapsedRealtimeNanos / 1_000_000L
@@ -115,6 +106,6 @@ class AndroidCurrentLocationProvider(
     }
 
     companion object {
-        const val DEFAULT_TIMEOUT_MS: Long = 15_000L
+        const val DEFAULT_TIMEOUT_MS: Long = LOCATION_FIX_TIMEOUT_MS
     }
 }

@@ -14,7 +14,6 @@ import kotlin.math.roundToInt
 
 private const val MOVING_BUS_CACHE_MAX_KB = 2 * 1024
 
-// Static pin/GPS bitmaps stay in a small dedicated cache so quantized moving-bus bitmaps never evict them.
 private val staticMarkerBitmapCache = ConcurrentHashMap<String, Bitmap>()
 
 private val movingBusBitmapCache = object : LruCache<String, Bitmap>(MOVING_BUS_CACHE_MAX_KB) {
@@ -44,7 +43,6 @@ internal fun cachedGpsLocationBitmap(
         val cx = sizePx / 2f
         val cy = sizePx / 2f
 
-        // Vòng sáng bán kính định vị
         paint.style = Paint.Style.FILL
         paint.color = haloColor
         canvas.drawCircle(cx, cy, sizePx * 0.46f, paint)
@@ -54,22 +52,18 @@ internal fun cachedGpsLocationBitmap(
         paint.color = haloStrokeColor
         canvas.drawCircle(cx, cy, sizePx * 0.45f, paint)
 
-        // Bóng đổ mềm giúp biểu tượng nổi bật trên nền bản đồ
         val ringRadius = sizePx * 0.31f
         paint.style = Paint.Style.FILL
         paint.color = shadowColor
         canvas.drawCircle(cx, cy + (sizePx * 0.03f).coerceAtLeast(1.5f), ringRadius, paint)
 
-        // Viền trắng tách biệt với nền đường và trạm xe buýt
         paint.color = ringColor
         canvas.drawCircle(cx, cy, ringRadius, paint)
 
-        // Huy hiệu tròn xanh nổi bật cho vị trí của tôi
         val coreRadius = sizePx * 0.255f
         paint.color = coreColor
         canvas.drawCircle(cx, cy, coreRadius, paint)
 
-        // Hình con người đứng gọn gàng, rõ nét ở trung tâm
         drawPersonGlyph(canvas, cx, cy, coreRadius, ringColor)
         bitmap
     }
@@ -94,10 +88,8 @@ private fun drawPersonGlyph(
         this.color = color
     }
 
-    // Đầu
     canvas.drawCircle(cx, cy - u * 0.62f, u * 0.25f, fillPaint)
 
-    // Vai và thân trên bo tròn
     strokePaint.strokeWidth = (u * 0.16f).coerceAtLeast(1.5f)
     canvas.drawLine(cx - u * 0.28f, cy - u * 0.16f, cx + u * 0.28f, cy - u * 0.16f, strokePaint)
     canvas.drawRoundRect(
@@ -107,12 +99,10 @@ private fun drawPersonGlyph(
         fillPaint
     )
 
-    // Hai cánh tay buông tự nhiên
     strokePaint.strokeWidth = (u * 0.145f).coerceAtLeast(1.4f)
     canvas.drawLine(cx - u * 0.28f, cy - u * 0.15f, cx - u * 0.44f, cy + u * 0.22f, strokePaint)
     canvas.drawLine(cx + u * 0.28f, cy - u * 0.15f, cx + u * 0.44f, cy + u * 0.22f, strokePaint)
 
-    // Hai chân tách rõ tạo dáng đứng thân thiện
     strokePaint.strokeWidth = (u * 0.165f).coerceAtLeast(1.5f)
     canvas.drawLine(cx - u * 0.155f, cy + u * 0.28f, cx - u * 0.165f, cy + u * 0.72f, strokePaint)
     canvas.drawLine(cx + u * 0.155f, cy + u * 0.28f, cx + u * 0.165f, cy + u * 0.72f, strokePaint)
@@ -220,7 +210,6 @@ private fun renderMovingBusBitmap(
     val outerRadius = innerRadius + borderWidth
     val shadowDy = (safeSize * 0.022f).coerceAtLeast(1f)
 
-    // Mũi tên chỉ hướng gốc quay lên Bắc (0°), sau đó xoay theo chiều kim đồng hồ theo góc phương vị.
     val tipInnerY = cy - safeSize * 0.415f
     val baseY = cy - safeSize * 0.22f
     val baseHalfWidth = safeSize * 0.145f
@@ -231,7 +220,6 @@ private fun renderMovingBusBitmap(
         close()
     }
 
-    // Mũi tên viền ngoài mở rộng đều borderWidth dọc 2 cạnh với đầu bo tròn (Minkowski offset).
     val dx = baseHalfWidth
     val dy = baseY - tipInnerY
     val sideLen = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
@@ -258,22 +246,18 @@ private fun renderMovingBusBitmap(
     val outerSilhouette = buildUnifiedBadgePath(cx, cy, outerRadius, outerPointerPath, bearingAngle)
     val innerSilhouette = buildUnifiedBadgePath(cx, cy, innerRadius, innerPointerPath, bearingAngle)
 
-    // 1. Bóng đổ mềm 1 lượt duy nhất trên đường bao hợp nhất (không chồng alpha tạo vệt đậm)
     canvas.save()
     canvas.translate(0f, shadowDy)
     paint.color = shadowColor
     canvas.drawPath(outerSilhouette, paint)
     canvas.restore()
 
-    // 2. Viền trắng sắc nét 1 lượt duy nhất bao quanh vòng tròn và mũi tên chỉ hướng
     paint.color = borderColor
     canvas.drawPath(outerSilhouette, paint)
 
-    // 3. Nền màu theo chiều tuyến (xanh dương / vàng) và thân mũi tên liền mạch
     paint.color = fillColor
     canvas.drawPath(innerSilhouette, paint)
 
-    // 4. Biểu tượng xe buýt đặt thẳng đứng ở tâm (không xoay theo góc đường)
     drawBusGlyph(
         canvas = canvas,
         cx = cx,
@@ -316,7 +300,6 @@ internal fun cachedPinBitmap(
             )
         }
 
-        // Hình giọt nước (teardrop pin) cho trạm / điểm mốc
         val pinPath = Path().apply {
             val arcRect = RectF(cx - headRadius, headCy - headRadius, cx + headRadius, headCy + headRadius)
             arcTo(arcRect, 152f, 236f, true)
@@ -334,7 +317,6 @@ internal fun cachedPinBitmap(
         paint.color = borderColor
         canvas.drawPath(pinPath, paint)
 
-        // Biểu tượng bên trong đầu ghim
         paint.style = Paint.Style.FILL
         paint.color = glyphColor
         when (glyph) {
@@ -378,10 +360,8 @@ private fun drawBusGlyph(
     val bottom = cy + r * 0.65f
     val corner = r * 0.28f
 
-    // Thân xe buýt
     canvas.drawRoundRect(RectF(left, top, right, bottom), corner, corner, paint)
 
-    // Hai bánh xe nhỏ phía dưới
     val wheelW = r * 0.28f
     val wheelH = r * 0.24f
     canvas.drawRoundRect(
@@ -397,7 +377,6 @@ private fun drawBusGlyph(
         paint
     )
 
-    // Kính chắn gió
     paint.color = bgColor
     canvas.drawRoundRect(
         RectF(left + r * 0.20f, top + r * 0.24f, right - r * 0.20f, top + r * 0.86f),
@@ -406,7 +385,6 @@ private fun drawBusGlyph(
         paint
     )
 
-    // Hai đèn trước
     val lampY = bottom - r * 0.28f
     val lampR = r * 0.13f
     canvas.drawCircle(left + r * 0.34f, lampY, lampR, paint)
@@ -425,11 +403,9 @@ private fun drawTransferGlyph(canvas: Canvas, cx: Float, cy: Float, r: Float, co
     val yBot = cy + r * 0.32f
     val dx = r * 0.65f
     val head = r * 0.28f
-    // Mũi tên sang phải (trên)
     canvas.drawLine(cx - dx, yTop, cx + dx, yTop, paint)
     canvas.drawLine(cx + dx - head, yTop - head, cx + dx, yTop, paint)
     canvas.drawLine(cx + dx - head, yTop + head, cx + dx, yTop, paint)
-    // Mũi tên sang trái (dưới)
     canvas.drawLine(cx + dx, yBot, cx - dx, yBot, paint)
     canvas.drawLine(cx - dx + head, yBot - head, cx - dx, yBot, paint)
     canvas.drawLine(cx - dx + head, yBot + head, cx - dx, yBot, paint)

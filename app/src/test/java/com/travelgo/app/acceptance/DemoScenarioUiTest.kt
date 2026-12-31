@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import com.travelgo.app.HiltTestActivity
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.SearchHistoryRepository
+import com.travelgo.app.feature.journey.ui.RouteSearchActions
 import com.travelgo.app.feature.journey.ui.RouteSearchScreen
 import com.travelgo.app.feature.journey.ui.RouteSearchStatus
 import com.travelgo.app.feature.journey.ui.RouteSearchViewModel
@@ -79,7 +80,6 @@ abstract class DemoScenarioUiChecks {
         val acc01 = fixture.cases.single { it.id == "ACC-01" }
         val acc13 = fixture.cases.single { it.id == "ACC-13" }
 
-        // Chuẩn bị trước lịch sử tìm đường gần đây cho bước 6 rồi dọn sạch sau khi test xong.
         runBlocking {
             searchHistoryRepository.record(acc01.origin.toPlacePoint(), acc01.destination.toPlacePoint())
         }
@@ -118,13 +118,11 @@ abstract class DemoScenarioUiChecks {
             }
         }
 
-        // Bước 1: Mở ứng dụng tại tab Trang chủ.
         compose.onNode(navTab("Trang chủ")).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("home-overview-list").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Bước 2: Tra tuyến "60" và mở chi tiết tuyến 60-1.
         compose.onNode(navTab("Tuyến")).performClick()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty()
@@ -140,7 +138,6 @@ abstract class DemoScenarioUiChecks {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("routes-search-clear").performClick()
 
-        // Bước 3: Xem trạm trung tâm khu vực Bến Thành (Bến xe buýt Sài Gòn — Trạm 35).
         compose.onNode(navTab("Trang chủ")).performClick()
         compose.onNodeWithTag("home-overview-list")
             .performScrollToNode(hasTestTag("home-search-input"))
@@ -161,7 +158,6 @@ abstract class DemoScenarioUiChecks {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("home-search-clear").performClick()
 
-        // Bước 6: Bấm mục lịch sử tìm đường trong khối Gần đây rồi quay lại Trang chủ.
         compose.onNodeWithTag("home-overview-list")
             .performScrollToNode(hasTestTag("home-recent-searches"))
         compose.onNodeWithTag("home-recent-header-history").assertIsDisplayed()
@@ -180,14 +176,12 @@ abstract class DemoScenarioUiChecks {
         transferVm: RouteSearchViewModel,
         acc13: AcceptanceCase
     ) {
-        // Bước 4: Tìm đường đi thẳng (ACC-01).
         directVm.setOrigin(acc01.origin.toPlacePoint())
         directVm.setDestination(acc01.destination.toPlacePoint())
         directVm.search()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(directVm.state.value.status is RouteSearchStatus.Ready)
 
-        // Bước 5: Tìm đường 1 lần chuyển tuyến (ACC-13).
         transferVm.setOrigin(acc13.origin.toPlacePoint())
         transferVm.setDestination(acc13.destination.toPlacePoint())
         transferVm.search()
@@ -209,19 +203,19 @@ abstract class DemoScenarioUiChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = vm::setOrigin,
-                    onDestinationSelected = vm::setDestination,
-                    onPickCurrentLocation = vm::pickCurrentLocation,
-                    onSwapPoints = vm::swapPoints,
-                    onMaxRoutesSelected = vm::setMaxRoutes,
-                    onSelectPlan = vm::selectPlan,
-                    onSearch = vm::search,
-                    onCancelSearch = vm::cancelSearch,
-                    onOpenSettings = {},
-                    onClearLocationNotice = vm::clearLocationNotice,
-                    onBack = {},
-                    onOpenPlanDetail = vm::openPlanDetail,
-                    onClosePlanDetail = vm::closePlanDetail,
+                    actions = RouteSearchActions(
+                        onOriginSelected = vm::setOrigin,
+                        onDestinationSelected = vm::setDestination,
+                        onPickCurrentLocation = vm::pickCurrentLocation,
+                        onSwapPoints = vm::swapPoints,
+                        onMaxRoutesSelected = vm::setMaxRoutes,
+                        onSelectPlan = vm::selectPlan,
+                        onSearch = vm::search,
+                        onCancelSearch = vm::cancelSearch,
+                        onClearLocationNotice = vm::clearLocationNotice,
+                        onOpenPlanDetail = vm::openPlanDetail,
+                        onClosePlanDetail = vm::closePlanDetail
+                    ),
                     planMapContent = { _, _ -> }
                 )
             }

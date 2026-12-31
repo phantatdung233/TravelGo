@@ -5,9 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import com.travelgo.app.core.model.ThemeMode
 
-/**
- * Giao diện thương hiệu TravelGo (Light/Dark ColorScheme + Be Vietnam Pro).
- */
 @Composable
 fun TravelGoTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,

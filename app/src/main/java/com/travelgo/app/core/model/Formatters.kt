@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val chunks = Regex("[0-9]+|[^0-9]+")
 private val marks = Regex("\\p{M}+")
@@ -14,7 +15,14 @@ private val VIETNAM_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm · d
 fun formatFare(fareVnd: Int): String =
     "%,dđ".format(Locale.ROOT, fareVnd).replace(',', '.')
 
-fun formatFareCompact(fareVnd: Int): String = formatFare(fareVnd)
+fun formatDistance(totalMeters: Double): String {
+    val safeMeters = totalMeters.coerceAtLeast(0.0)
+    return if (safeMeters < 1000.0) {
+        "${safeMeters.roundToInt()} m"
+    } else {
+        "%.1f km".format(Locale.ROOT, safeMeters / 1000.0).replace('.', ',')
+    }
+}
 
 fun formatVietnamDateTime(
     epochMillis: Long,

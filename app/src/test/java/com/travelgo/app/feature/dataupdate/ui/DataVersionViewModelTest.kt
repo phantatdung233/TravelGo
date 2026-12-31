@@ -242,7 +242,6 @@ class DataVersionViewModelTest {
             override suspend fun activeSource(): ActiveDataSource = activeSource
         }
 
-        // Case 1: refresh() picks up background update 1.0.0 -> 1.0.1
         val modelForRefresh = createModel(repository = repo)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("1.0.0", (modelForRefresh.state.value as DataVersionUiState.Success).manifest.version)
@@ -256,7 +255,6 @@ class DataVersionViewModelTest {
         assertEquals(v101Source, afterRefresh.source)
         assertEquals("2".repeat(12), afterRefresh.shortSha256)
 
-        // Case 2: checkForUpdates() receiving UpToDate("1.0.1") also refreshes stale 1.0.0 UI state
         activeManifest = v100Manifest
         activeSource = v100Source
         val modelForCheck = createModel(
@@ -286,7 +284,6 @@ class DataVersionViewModelTest {
                 BaselineData(manifest, emptyList(), emptyList(), listOf(sampleRoute))
         }
 
-        // Release build does not save or emit savedMessage
         val releaseModel = createModel(
             repository = repo,
             endpointStore = InMemoryServerEndpointStore("https://api.travelgo.app"),
@@ -298,7 +295,6 @@ class DataVersionViewModelTest {
         assertEquals("https://api.travelgo.app", releaseModel.serverEndpointState.value.currentBaseUrl)
         assertNull(releaseModel.serverEndpointState.value.savedMessage)
 
-        // Debug build handles IOException from DataStore cleanly
         val failingStore = object : ServerEndpointStore {
             override fun observeBaseUrl(): Flow<String> = flowOf("http://10.0.2.2:3001")
             override suspend fun readBaseUrl(): String = "http://10.0.2.2:3001"

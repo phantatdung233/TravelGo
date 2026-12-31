@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +145,54 @@ fun AppErrorBanner(
             ) {
                 Text(actionLabel)
             }
+        }
+    }
+}
+
+@Composable
+fun AppRetryCard(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    actionLabel: String = "Thử lại",
+    inCard: Boolean = true
+) {
+    if (inCard) {
+        AppCard(modifier = modifier.fillMaxWidth()) {
+            AppRetryBody(
+                message = message,
+                actionLabel = actionLabel,
+                onRetry = onRetry
+            )
+        }
+    } else {
+        AppRetryBody(
+            message = message,
+            actionLabel = actionLabel,
+            onRetry = onRetry,
+            modifier = modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun AppRetryBody(
+    message: String,
+    actionLabel: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.error
+        )
+        TextButton(onClick = onRetry) {
+            Text(actionLabel)
         }
     }
 }

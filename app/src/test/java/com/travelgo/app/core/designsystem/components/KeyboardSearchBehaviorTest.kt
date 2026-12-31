@@ -43,6 +43,7 @@ import com.travelgo.app.feature.home.ui.HomeViewModel
 import com.travelgo.app.feature.home.ui.UnifiedSearchUiState
 import com.travelgo.app.feature.map.ui.MapUiState
 import com.travelgo.app.feature.map.ui.StationMap
+import com.travelgo.app.feature.map.ui.StationMapActions
 import com.travelgo.app.feature.placesearch.ui.PlaceSearchContent
 import com.travelgo.app.feature.placesearch.ui.PlaceSearchStatus
 import com.travelgo.app.feature.placesearch.ui.PlaceSearchUiState
@@ -113,22 +114,18 @@ class KeyboardSearchBehaviorTest {
             }
         }
 
-        // 1. Tap search input -> gains focus
         compose.onNodeWithTag("home-search-input").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("home-search-input").assertIsFocused()
 
-        // 2. Type 1st character -> MUST NOT lose focus (no mid-typing auto-hide!)
         compose.onNodeWithTag("home-search-input").performTextInput("b")
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
         compose.onNodeWithTag("home-search-input").assertIsFocused()
         assertEquals("Keyboard must not hide on 1st character", 0, spyKeyboard.hideCount)
 
-        // 3. No "Nhập ít nhất 2 ký tự" text
         compose.onNodeWithText("Nhập ít nhất 2 ký tự", substring = true).assertDoesNotExist()
 
-        // 4. Continue typing seamlessly without re-tapping
         compose.onNodeWithTag("home-search-input").performTextInput("en")
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
@@ -136,7 +133,6 @@ class KeyboardSearchBehaviorTest {
         assertEquals("ben", viewModel.state.value.searchQuery)
         assertEquals("Keyboard must remain open while typing", 0, spyKeyboard.hideCount)
 
-        // 5. Tapping clear X clears query AND keeps focus so user can retype immediately
         compose.onNodeWithTag("home-search-clear").performClick()
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
@@ -144,7 +140,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("home-search-input").assertIsFocused()
         assertEquals("Clearing query should not unexpectedly hide keyboard", 0, spyKeyboard.hideCount)
 
-        // 6. Type new query and press IME Search -> keyboard hides & focus clears
         compose.onNodeWithTag("home-search-input").performTextInput("01")
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
@@ -153,7 +148,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("home-search-input").assertIsNotFocused()
         assertTrue("IME Search must hide keyboard", spyKeyboard.hideCount >= 1)
 
-        // 7. Re-focus, tap a route result -> keyboard hides & focus clears
         val hidesBeforeResult = spyKeyboard.hideCount
         compose.onNodeWithTag("home-search-input").performClick()
         compose.waitForIdle()
@@ -215,7 +209,6 @@ class KeyboardSearchBehaviorTest {
             }
         }
 
-        // Case 1: Pressing IME Search/Done dismisses keyboard & clears focus
         compose.onNodeWithTag("routes-search-input").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("routes-search-input").assertIsFocused()
@@ -224,7 +217,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("routes-search-input").assertIsNotFocused()
         assertTrue("Expected keyboard hide on IME action", spyKeyboard.hideCount >= 1)
 
-        // Case 2: Scrolling results dismisses keyboard & clears focus
         val hidesBeforeScroll = spyKeyboard.hideCount
         compose.onNodeWithTag("routes-search-input").performClick()
         compose.waitForIdle()
@@ -234,7 +226,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("routes-search-input").assertIsNotFocused()
         assertTrue("Expected keyboard hide on scroll", spyKeyboard.hideCount > hidesBeforeScroll)
 
-        // Case 3: Selecting a route dismisses keyboard & clears focus
         val hidesBeforeClick = spyKeyboard.hideCount
         compose.onNodeWithTag("routes-search-input").performClick()
         compose.waitForIdle()
@@ -242,7 +233,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("routes-list")
             .performTouchInput { swipeUp() }
         compose.waitForIdle()
-        // Re-focus and tap a currently visible route card
         val visibleRoute = rows.last()
         compose.onNodeWithTag("routes-search-input").performClick()
         compose.waitForIdle()
@@ -272,19 +262,15 @@ class KeyboardSearchBehaviorTest {
                                 index = index,
                                 searchIndex = searchIdx
                             ),
-                            onOpenSettings = {},
-                            onRetryTiles = {},
-                            onTileError = {},
-                            onStation = {},
-                            onRetry = {},
-                            onSelectStop = { selectedStopId = it }
+                            actions = StationMapActions(
+                                onSelectStop = { selectedStopId = it }
+                            )
                         )
                     }
                 }
             }
         }
 
-        // Case 1: IME Search dismisses keyboard on map search
         compose.onNodeWithTag("map-search-input").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("map-search-input").assertIsFocused()
@@ -295,7 +281,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("map-search-input").assertIsNotFocused()
         assertTrue("Expected keyboard hide on IME action on map", spyKeyboard.hideCount >= 1)
 
-        // Case 2: Re-focus and select a stop result -> keyboard MUST hide & focus MUST clear
         val hidesBeforePick = spyKeyboard.hideCount
         compose.onNodeWithTag("map-search-input").performClick()
         compose.waitForIdle()
@@ -334,7 +319,6 @@ class KeyboardSearchBehaviorTest {
             }
         }
 
-        // IME Search dismisses
         compose.onNodeWithTag("favorites-search-input").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("favorites-search-input").assertIsFocused()
@@ -343,7 +327,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("favorites-search-input").assertIsNotFocused()
         assertTrue(spyKeyboard.hideCount >= 1)
 
-        // Switching sub-tab dismisses
         val hidesBeforeTab = spyKeyboard.hideCount
         compose.onNodeWithTag("favorites-search-input").performClick()
         compose.waitForIdle()
@@ -353,7 +336,6 @@ class KeyboardSearchBehaviorTest {
         compose.onNodeWithTag("favorites-search-input").assertIsNotFocused()
         assertTrue(spyKeyboard.hideCount > hidesBeforeTab)
 
-        // Selecting route dismisses
         val hidesBeforeItem = spyKeyboard.hideCount
         compose.onNodeWithTag("favorites-search-input").performClick()
         compose.waitForIdle()
@@ -425,12 +407,10 @@ class KeyboardSearchBehaviorTest {
             }
         }
 
-        // Focus search bar
         compose.onNodeWithTag("home-search-input").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("home-search-input").assertIsFocused()
 
-        // Tap empty area below the search bar -> must clear focus & hide keyboard
         compose.onNodeWithTag("home-search-results").performTouchInput {
             click(bottomCenter)
         }

@@ -164,7 +164,6 @@ abstract class StationEtaChecks {
                     )
                 )
             ),
-            // Single-visit direction: listed by StationIndex, but unsimulatable by SimulatedBusTracker (null ETA)
             RouteDirection(
                 id = "3-0",
                 routeId = 3,
@@ -220,7 +219,6 @@ abstract class StationEtaChecks {
         val fixture = buildEtaFixture()
         val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
-        // Find exact boundary timestamp where Route 1 has 60s left ("~1 phút") -> 1s later becomes 59s ("Đang tới")
         val tSixtySec = findMillisWithExactSeconds(
             tracker = fixture.tracker,
             stopId = fixture.stop.id,
@@ -256,11 +254,6 @@ abstract class StationEtaChecks {
                     Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
                         StationMap(
                             state = state,
-                            onOpenSettings = {},
-                            onRetryTiles = {},
-                            onTileError = {},
-                            onStation = {},
-                            onRetry = {},
                             nowMillisProvider = { currentTime }
                         )
                     }
@@ -270,22 +263,18 @@ abstract class StationEtaChecks {
 
         compose.settleImmediateFrames()
 
-        // Route 1 at 60s shows "~1 phút" (replacing fare "7.000đ")
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("~1 phút")
-        // Route 3 (missing geometry) falls back cleanly to compact fare "6.000đ"
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeMissingGeometry.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("6.000đ")
-        // Zero "Mô phỏng" text anywhere
         assertEquals(
             0,
             compose.onAllNodesWithText("Mô phỏng", substring = true, ignoreCase = true, useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
 
-        // Advance 1 second: 60s -> 59s -> transitions live to "Đang tới"
         currentTime = tSixtySec + 1_000L
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -293,7 +282,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
 
-        // Advance to dwelling timestamp (0s): still displays "Đang tới"
         currentTime = tDwelling
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -301,7 +289,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
 
-        // When busTracker becomes null, Route 1 falls back cleanly to compact fare "7.000đ"
         compose.runOnUiThread {
             state = state.copy(busTracker = null)
         }
@@ -346,11 +333,6 @@ abstract class StationEtaChecks {
                     Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
                         StationMap(
                             state = state,
-                            onOpenSettings = {},
-                            onRetryTiles = {},
-                            onTileError = {},
-                            onStation = {},
-                            onRetry = {},
                             nowMillisProvider = {
                                 providerCalls++
                                 currentTime
@@ -366,7 +348,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("~1 phút")
 
-        // 1. Collapse FocusedStopSheet via locate button -> clock must pause
         compose.onNodeWithContentDescription("Về vị trí của tôi").performClick()
         compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-collapsed-bar").assertIsDisplayed()
@@ -381,8 +362,6 @@ abstract class StationEtaChecks {
             providerCalls
         )
 
-        // Expand sheet again -> refreshes immediately with updated time ("Đang tới")
-        // Advance 400ms (< 1000ms tick interval) so Surface.animateContentSize() completes
         compose.onNodeWithTag("map-stop-collapsed-bar").performClick()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(400L)
@@ -391,7 +370,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
 
-        // 2. Switch tab away (LocalTabActive = false) -> clock must pause
         compose.runOnUiThread { tabActive = false }
         compose.settleImmediateFrames()
         val callsWhileTabInactive = providerCalls
@@ -404,17 +382,14 @@ abstract class StationEtaChecks {
             callsWhileTabInactive,
             providerCalls
         )
-        // Still showing frozen value until tab becomes active again
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertTextEquals("Đang tới")
 
-        // Return to tab -> refreshes immediately back to "~1 phút"
         compose.runOnUiThread { tabActive = true }
         compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertTextEquals("~1 phút")
 
-        // 3. Open focus overlay -> ETA clock must pause
         compose.runOnUiThread {
             state = state.copy(
                 focusOverlay = MapFocusOverlay(
@@ -434,11 +409,9 @@ abstract class StationEtaChecks {
             providerCalls
         )
 
-        // Close focus overlay -> resumes
         compose.runOnUiThread { state = state.copy(focusOverlay = null) }
         compose.settleImmediateFrames()
 
-        // 4. Enter search query (>= 2 chars) -> ETA clock must pause
         compose.onNodeWithTag("map-search-input").performTextReplacement("bến")
         compose.settleImmediateFrames()
         val callsWhileSearching = providerCalls
@@ -506,7 +479,6 @@ abstract class StationEtaChecks {
 
         compose.settleImmediateFrames()
 
-        // Route 1 at 60s shows "Xe tới ~1 phút" (replacing static headway "10-15 phút/chuyến")
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Xe tới ~1 phút")
@@ -515,18 +487,15 @@ abstract class StationEtaChecks {
             compose.onAllNodesWithText("10-15 phút/chuyến", useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
-        // Route 3 (missing geometry) falls back cleanly to static headway "15-20 phút/chuyến"
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeMissingGeometry.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("15-20 phút/chuyến")
-        // Zero "Mô phỏng" text anywhere
         assertEquals(
             0,
             compose.onAllNodesWithText("Mô phỏng", substring = true, ignoreCase = true, useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
 
-        // Advance 1 second: 60s -> 59s -> transitions live to "Xe đang tới"
         currentTime = tSixtySec + 1_000L
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -534,7 +503,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Xe đang tới")
 
-        // Advance to dwelling timestamp (0s): still displays "Xe đang tới"
         currentTime = tDwelling
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -542,7 +510,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Xe đang tới")
 
-        // Pause when LocalTabActive = false
         compose.runOnUiThread { tabActive = false }
         compose.settleImmediateFrames()
         val callsWhileInactive = providerCalls
@@ -555,7 +522,6 @@ abstract class StationEtaChecks {
             providerCalls
         )
 
-        // Resume tab & remove tracker -> falls back to static headway "10-15 phút/chuyến"
         compose.runOnUiThread {
             tabActive = true
             state = state.copy(busTracker = null)
@@ -597,11 +563,6 @@ abstract class StationEtaChecks {
                     Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
                         StationMap(
                             state = state,
-                            onOpenSettings = {},
-                            onRetryTiles = {},
-                            onTileError = {},
-                            onStation = {},
-                            onRetry = {},
                             nowMillisProvider = {
                                 providerCalls++
                                 currentTime
@@ -617,7 +578,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("~1 phút")
 
-        // Background lifecycle: RESUMED -> STARTED -> must pause ticks completely
         compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.STARTED) }
         compose.settleImmediateFrames()
         val callsWhilePaused = providerCalls
@@ -633,7 +593,6 @@ abstract class StationEtaChecks {
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertTextEquals("~1 phút")
 
-        // Foreground lifecycle: STARTED -> RESUMED -> must refresh immediately without waiting 1s
         compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.RESUMED) }
         compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
@@ -687,7 +646,6 @@ abstract class StationEtaChecks {
             .assertIsDisplayed()
             .assertTextEquals("Xe tới ~1 phút")
 
-        // Background lifecycle: RESUMED -> STARTED -> must pause ticks completely
         compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.STARTED) }
         compose.settleImmediateFrames()
         val callsWhilePaused = providerCalls
@@ -703,7 +661,6 @@ abstract class StationEtaChecks {
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertTextEquals("Xe tới ~1 phút")
 
-        // Foreground lifecycle: STARTED -> RESUMED -> must refresh immediately without waiting 1s
         compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.RESUMED) }
         compose.settleImmediateFrames()
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
@@ -716,7 +673,6 @@ abstract class StationEtaChecks {
         val fixture = buildEtaFixture()
         val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
-        // Pick a wide ETA label for Route 150 (longest routeNo "150" + fare "15.000đ" + multi-minute ETA)
         val tLongEta = findMillisWithMaxEtaSeconds(
             tracker = fixture.tracker,
             stopId = fixture.stop.id,
@@ -778,7 +734,6 @@ abstract class StationEtaChecks {
         assertFalse("ETA label and FarePill must not overlap", rectsOverlap(etaBounds, fareBounds))
         assertSingleLineWithoutOverflow(etaNode, "station-detail-route-eta-2")
 
-        // Fallback route with long static headway ("15-20 phút/chuyến") must also never clip or overlap
         val fallbackBadgeBounds = compose.onNodeWithText("Tuyến 99", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -830,11 +785,6 @@ abstract class StationEtaChecks {
                                 selectedStopId = fixture.stop.id,
                                 busTracker = fixture.tracker
                             ),
-                            onOpenSettings = {},
-                            onRetryTiles = {},
-                            onTileError = {},
-                            onStation = {},
-                            onRetry = {},
                             nowMillisProvider = { tLongEta }
                         )
                     }

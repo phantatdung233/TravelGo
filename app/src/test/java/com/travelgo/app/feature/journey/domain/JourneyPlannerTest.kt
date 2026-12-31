@@ -2,7 +2,7 @@ package com.travelgo.app.feature.journey.domain
 
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
@@ -26,8 +26,6 @@ import kotlin.math.roundToInt
 import kotlin.system.measureTimeMillis
 
 class JourneyPlannerTest {
-
-    // --- 1. Công thức thời gian & ràng buộc đồ thị ---
 
     @Test
     fun directRouteComputesExactDurationFareAndGeometry() = runBlocking {
@@ -194,8 +192,6 @@ class JourneyPlannerTest {
         assertEquals(PlanResult.NoRoute, JourneyPlanner(data, dest801).plan(origin, dest))
     }
 
-    // --- 2. Bốn nhánh không ra phương án & lỗi một phần warm() ---
-
     @Test
     fun returnsOriginTooFarDestinationTooFarNoRouteAndWalkUnavailable() = runBlocking {
         val stopA = stop(1, 10.7700, 106.7000)
@@ -277,8 +273,6 @@ class JourneyPlannerTest {
 
         assertEquals(PlanResult.WalkUnavailable, JourneyPlanner(data, walk).plan(origin, dest))
     }
-
-    // --- 3. Ca biên dữ liệu & khử trùng / xếp hạng ---
 
     @Test
     fun sameStationOriginAndDestinationReturnsNoRouteWithoutLooping() = runBlocking {
@@ -390,8 +384,6 @@ class JourneyPlannerTest {
             with60mDelta.map { it.legs.filterIsInstance<Leg.Ride>().map(Leg.Ride::routeId) }
         )
     }
-
-    // --- 4. Kiểm thử tích hợp dữ liệu nền thật & đo tốc độ 50 lượt JVM ---
 
     @Test
     fun realBaselineRoutingRespectsInvariantsAndBenchmark() = runBlocking {
