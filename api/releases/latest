@@ -1,8 +1,8 @@
 {
   "version": "1.0.0",
-  "releasedAt": "2027-01-01T02:41:38+07:00",
+  "releasedAt": "2027-01-01T03:13:29+07:00",
   "sizeBytes": 777005,
-  "sha256": "2242f4a2d8afe63c7558c71b25fc527a3f05a88d6474009a0fe64cbf43255809",
+  "sha256": "5140376aedfbb51a8d5655b9209e29c78307506c9e14603a76c49d620360c80f",
   "url": "https://github.com/phantatdung233/TravelGo/releases/download/dataset-v1.0.0/baseline-1.0.0.zip",
   "notes": "Initial baseline release",
   "rollbackFromVersion": null,
