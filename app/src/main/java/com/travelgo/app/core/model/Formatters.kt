@@ -43,6 +43,24 @@ fun directionTabLabel(index: Int): String = when (index) {
     else -> "Chiều ${index + 1}"
 }
 
+fun formatSimulatedEtaCompact(secondsUntilArrival: Int): String {
+    val safeSeconds = secondsUntilArrival.coerceAtLeast(0)
+    return if (safeSeconds < 60) {
+        "Đang tới"
+    } else {
+        "~${safeSeconds / 60} phút"
+    }
+}
+
+fun formatSimulatedEtaDetailed(secondsUntilArrival: Int): String {
+    val safeSeconds = secondsUntilArrival.coerceAtLeast(0)
+    return if (safeSeconds < 60) {
+        "Xe đang tới"
+    } else {
+        "Xe tới ~${safeSeconds / 60} phút"
+    }
+}
+
 fun naturalCompare(a: String, b: String): Int {
     val left = chunks.findAll(a).iterator()
     val right = chunks.findAll(b).iterator()

@@ -3,6 +3,7 @@ package com.travelgo.app.feature.map.ui
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.domain.NearbyStop
 import com.travelgo.app.core.domain.SearchIndex
+import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.domain.haversineMeters
 import com.travelgo.app.core.domain.nearbyStops
@@ -33,7 +34,8 @@ data class MapUiState(
     val savedStopIds: Set<Int> = emptySet(),
     val searchQuery: String = "",
     val addressSearchState: AddressSearchState = AddressSearchState.Idle,
-    val focusOverlay: MapFocusOverlay? = null
+    val focusOverlay: MapFocusOverlay? = null,
+    val busTracker: SimulatedBusTracker? = null
 ) {
     val status: MapStatus
         get() = when {

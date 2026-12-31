@@ -186,6 +186,7 @@ class MapViewModelTest {
 
         assertTrue(model.state.value.stationsFailed)
         assertNull(model.state.value.index)
+        assertNull(model.state.value.busTracker)
 
         // Grant permission & location before retrying stations load
         val myLoc = LatLng(10.772, 106.698)
@@ -200,6 +201,11 @@ class MapViewModelTest {
         assertEquals(300, model.state.value.radius)
         assertNotNull(model.state.value.index)
         assertNotNull(model.state.value.searchIndex)
+        val busTracker = model.state.value.busTracker
+        assertNotNull(busTracker)
+        val probeMillis = 1_750_000_000_000L
+        assertTrue(busTracker!!.busesForRoute(routeId = 1, directionIndex = 0, nowMillis = probeMillis).size in 2..6)
+        assertNotNull(busTracker.nextEtaForStop(stopId = 1, routeId = 1, nowMillis = probeMillis))
         assertEquals(myLoc, model.state.value.myLocation)
 
         // Automatically resolves nearest stop when no explicit stop selected

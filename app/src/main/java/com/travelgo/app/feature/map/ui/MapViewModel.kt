@@ -7,6 +7,7 @@ import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.GeocodingProvider
 import com.travelgo.app.core.domain.SearchIndex
+import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
@@ -108,22 +109,28 @@ class MapViewModel internal constructor(
                 radius = null,
                 stationsFailed = false,
                 saveFailed = false,
-                searchIndex = null
+                searchIndex = null,
+                busTracker = null
             )
         }
         loadJob = viewModelScope.launch {
             try {
                 val radius = stationPreferencesStore.readRadius()
                 val data = dataRepository.loadBaseline()
-                val (index, searchIdx) = withContext(computeDispatcher) {
-                    StationIndex(data) to SearchIndex.from(data = data)
+                val (index, searchIdx, busTracker) = withContext(computeDispatcher) {
+                    Triple(
+                        StationIndex(data),
+                        SearchIndex.from(data = data),
+                        SimulatedBusTracker.from(data)
+                    )
                 }
                 mutableState.update {
                     it.copy(
                         index = index,
                         radius = radius,
                         stationsFailed = false,
-                        searchIndex = searchIdx
+                        searchIndex = searchIdx,
+                        busTracker = busTracker
                     )
                 }
             } catch (e: CancellationException) {
@@ -134,7 +141,8 @@ class MapViewModel internal constructor(
                         index = null,
                         radius = null,
                         stationsFailed = true,
-                        searchIndex = null
+                        searchIndex = null,
+                        busTracker = null
                     )
                 }
             }

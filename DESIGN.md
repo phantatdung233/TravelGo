@@ -173,4 +173,4 @@ Mọi màn hình hoặc bottom sheet có tải hay truy vấn dữ liệu đều
 ### Don'ts
 - Không hardcode mã màu hex (`Color(0x...)`, `Color.parseColor(...)`) ngoài `core/designsystem/theme/Color.kt`. Task `:app:verifyUiAntiSlop` kiểm tra tự động quy tắc này khi build.
 - Không dùng gradient trang trí (`Brush.linearGradient`, `radialGradient`, `sweepGradient`), glassmorphism hoặc bóng đổ dày.
-- Không hiển thị dữ liệu giả không có nguồn thực tế (như ETA xe tới trạm theo thời gian thực hay nút theo dõi GPS trực tiếp chưa có dịch vụ).
+- Không gắn nút hay luồng theo dõi GPS trực tiếp từ máy chủ khi chưa có dịch vụ thực tế, và không bịa dữ liệu tách rời nguồn. Ngoại lệ được phép: hiển thị vị trí xe buýt đang di chuyển mô phỏng và dự báo thời gian xe tới trạm (ETA) tính tất định hoàn toàn trên thiết bị từ chính `Bộ dữ liệu nền` (`Đoạn hình dạng`, `Lượt trạm`, `Giãn cách`, thời gian chuyến).
