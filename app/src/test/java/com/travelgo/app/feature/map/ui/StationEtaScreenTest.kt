@@ -108,9 +108,6 @@ abstract class StationEtaChecks {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "120",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("1-0")
         )
         val route2 = Route(
@@ -123,9 +120,6 @@ abstract class StationEtaChecks {
             headway = Headway(8, 12),
             operatingHours = OperatingHours(300, 1260),
             timeOfTrip = "40",
-            totalTrip = "150",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("2-0")
         )
         val routeMissing = Route(
@@ -138,9 +132,6 @@ abstract class StationEtaChecks {
             headway = Headway(15, 20),
             operatingHours = OperatingHours(360, 1140),
             timeOfTrip = "20",
-            totalTrip = "60",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("3-0")
         )
 
@@ -216,7 +207,7 @@ abstract class StationEtaChecks {
     ): Long {
         for (sec in 0..3_600) {
             val t = sec * 1_000L
-            val eta = tracker.nextEtaForStop(stopId = stopId, routeId = routeId, nowMillis = t)
+            val eta = tracker.nextEtasForStop(stopId = stopId, nowMillis = t)[routeId]
             if (eta != null && eta.secondsUntilArrival == targetSeconds) {
                 return t
             }
@@ -242,7 +233,7 @@ abstract class StationEtaChecks {
             routeId = fixture.routeWithEta.id,
             targetSeconds = 0
         )
-        assertNotNull(fixture.tracker.nextEtaForStop(fixture.stop.id, fixture.routeSecond.id, tSixtySec))
+        assertNotNull(fixture.tracker.nextEtasForStop(fixture.stop.id, tSixtySec)[fixture.routeSecond.id])
 
         var currentTime = tSixtySec
         var state by mutableStateOf(
@@ -250,7 +241,6 @@ abstract class StationEtaChecks {
                 permission = LocationPermissionState.Granted,
                 myLocation = fixture.stop.location,
                 index = fixture.index,
-                radius = 500,
                 selectedStopId = fixture.stop.id,
                 busTracker = fixture.tracker
             )
@@ -341,7 +331,6 @@ abstract class StationEtaChecks {
                 permission = LocationPermissionState.Granted,
                 myLocation = fixture.stop.location,
                 index = fixture.index,
-                radius = 500,
                 selectedStopId = fixture.stop.id,
                 busTracker = fixture.tracker
             )
@@ -594,7 +583,6 @@ abstract class StationEtaChecks {
             permission = LocationPermissionState.Granted,
             myLocation = fixture.stop.location,
             index = fixture.index,
-            radius = 500,
             selectedStopId = fixture.stop.id,
             busTracker = fixture.tracker
         )
@@ -839,7 +827,6 @@ abstract class StationEtaChecks {
                                 permission = LocationPermissionState.Granted,
                                 myLocation = fixture.stop.location,
                                 index = fixture.index,
-                                radius = 500,
                                 selectedStopId = fixture.stop.id,
                                 busTracker = fixture.tracker
                             ),
@@ -884,7 +871,7 @@ abstract class StationEtaChecks {
         var bestSeconds = -1
         for (sec in 0..3_600 step 5) {
             val t = sec * 1_000L
-            val eta = tracker.nextEtaForStop(stopId = stopId, routeId = routeId, nowMillis = t)
+            val eta = tracker.nextEtasForStop(stopId = stopId, nowMillis = t)[routeId]
             if (eta != null && eta.secondsUntilArrival > bestSeconds) {
                 bestSeconds = eta.secondsUntilArrival
                 bestTime = t

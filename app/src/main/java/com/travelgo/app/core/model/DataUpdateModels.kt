@@ -82,7 +82,7 @@ sealed interface DataUpdateResult {
         val source: ActiveDataSource.Remote
     ) : DataUpdateResult
 
-    data class UpToDate(val currentVersion: String) : DataUpdateResult
+    data object UpToDate : DataUpdateResult
     data object Throttled : DataUpdateResult
     data class Failed(
         val reason: DataUpdateFailureReason,
@@ -100,9 +100,6 @@ data class DataUpdatePersistedState(
 
 data class DataUpdateSummary(
     val version: String? = null,
-    val sourceLabel: String = "Chưa đồng bộ",
-    val checking: Boolean = false,
-    val errorMessage: String? = null,
     val datasetSummary: String? = null
 )
 

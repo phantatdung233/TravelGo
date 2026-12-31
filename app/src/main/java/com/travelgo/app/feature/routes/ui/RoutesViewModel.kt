@@ -5,8 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
 import com.travelgo.app.core.model.OperatingHours
-import com.travelgo.app.core.model.Route
-import com.travelgo.app.core.model.isVinBus
 import com.travelgo.app.core.model.matchesWordPrefix
 import com.travelgo.app.core.model.naturalCompare
 import com.travelgo.app.core.model.normalizeQuery
@@ -27,8 +25,7 @@ data class RouteRow(
     val endpoints: String,
     val fareVnd: Int = 0,
     val operatingHours: OperatingHours = OperatingHours(0, 0),
-    val saved: Boolean = false,
-    val isVinBus: Boolean = false
+    val saved: Boolean = false
 ) {
     private val code = normalizeQuery(number)
     private val normalizedName = normalizeQuery(name)
@@ -43,8 +40,7 @@ data class RoutesUiState(
     val rows: List<RouteRow> = emptyList(),
     val loading: Boolean = true,
     val error: Boolean = false,
-    val totalCount: Int = 0,
-    val savedRouteIds: Set<Int> = emptySet()
+    val totalCount: Int = 0
 )
 
 @HiltViewModel
@@ -66,7 +62,7 @@ class RoutesViewModel internal constructor(
 
     private val mutableState = MutableStateFlow(RoutesUiState())
     val state = mutableState.asStateFlow()
-    private var entries = emptyList<Pair<Route, RouteRow>>()
+    private var entries = emptyList<RouteRow>()
     private var savedIds = emptySet<Int>()
 
     init {
@@ -80,17 +76,15 @@ class RoutesViewModel internal constructor(
             try {
                 repo.observeSavedRouteIds().collect { ids ->
                     savedIds = ids
-                    entries = entries.map { (route, row) -> route to row.copy(saved = route.id in ids) }
+                    entries = entries.map { row -> row.copy(saved = row.id in ids) }
                     val current = mutableState.value
                     mutableState.value = current.copy(
-                        savedRouteIds = ids,
                         rows = matchingRows(current.query)
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ danh sách tuyến hoạt động bình thường nếu chưa đọc được tuyến đã lưu.
             }
         }
     }
@@ -113,26 +107,24 @@ class RoutesViewModel internal constructor(
                             stops[visits.firstOrNull()?.stopId]?.name,
                             stops[visits.lastOrNull()?.stopId]?.name
                         ).joinToString(" → ")
-                        route to RouteRow(
+                        RouteRow(
                             id = route.id,
                             number = route.routeNo,
                             name = route.name,
                             endpoints = ends,
                             fareVnd = route.fareVnd,
                             operatingHours = route.operatingHours,
-                            saved = route.id in savedIds,
-                            isVinBus = route.isVinBus()
+                            saved = route.id in savedIds
                         )
-                    }.sortedWith { a, b -> naturalCompare(a.second.number, b.second.number) }
+                    }.sortedWith { a, b -> naturalCompare(a.number, b.number) }
                 }
-                entries = builtEntries.map { (route, row) -> route to row.copy(saved = route.id in savedIds) }
+                entries = builtEntries.map { row -> row.copy(saved = row.id in savedIds) }
                 val current = mutableState.value
                 mutableState.value = current.copy(
                     rows = matchingRows(current.query),
                     loading = false,
                     error = false,
-                    totalCount = entries.size,
-                    savedRouteIds = savedIds
+                    totalCount = entries.size
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -158,14 +150,12 @@ class RoutesViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ nguyên trạng thái hiện tại nếu ghi DB thất bại.
             }
         }
     }
 
     private fun matchingRows(input: String): List<RouteRow> {
-        val allRows = entries.map { it.second }
         val key = normalizeQuery(input)
-        return if (key.length < 2) allRows else allRows.filter { it.matches(key) }
+        return if (key.length < 2) entries else entries.filter { it.matches(key) }
     }
 }

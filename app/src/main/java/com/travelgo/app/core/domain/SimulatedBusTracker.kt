@@ -34,11 +34,8 @@ data class SimulatedBusPosition(
     val id: String,
     val routeId: Int,
     val directionIndex: Int,
-    val busIndex: Int,
     val position: LatLng,
-    val bearingDegrees: Float,
-    val isDwelling: Boolean,
-    val dwellingStopId: Int? = null
+    val bearingDegrees: Float
 )
 
 data class SimulatedStopEta(
@@ -83,7 +80,6 @@ class SimulatedBusTracker private constructor(
         val cycleMillis: Long,
         val phaseOffsetMillis: Long,
         val dwellMillis: Long,
-        val visitStopIds: IntArray,
         val visitIndicesByStopId: Map<Int, IntArray>,
         val visitArrivalMillis: LongArray
     )
@@ -123,15 +119,6 @@ class SimulatedBusTracker private constructor(
             }
         }
         return result
-    }
-
-    fun nextEtaForStop(
-        stopId: Int,
-        routeId: Int,
-        nowMillis: Long
-    ): SimulatedStopEta? {
-        val directions = directionsByStopThenRoute[stopId]?.get(routeId) ?: return null
-        return computeBestEta(stopId, routeId, directions, nowMillis)
     }
 
     fun nextEtasForStop(
@@ -238,11 +225,8 @@ class SimulatedBusTracker private constructor(
                 id = busId,
                 routeId = schedule.routeId,
                 directionIndex = schedule.directionIndex,
-                busIndex = busIndex,
                 position = geometry.visitDwellPositions[visitIndex],
-                bearingDegrees = geometry.visitDwellBearings[visitIndex],
-                isDwelling = true,
-                dwellingStopId = schedule.visitStopIds[visitIndex]
+                bearingDegrees = geometry.visitDwellBearings[visitIndex]
             )
         }
 
@@ -260,11 +244,8 @@ class SimulatedBusTracker private constructor(
             id = busId,
             routeId = schedule.routeId,
             directionIndex = schedule.directionIndex,
-            busIndex = busIndex,
             position = point,
-            bearingDegrees = bearing,
-            isDwelling = false,
-            dwellingStopId = null
+            bearingDegrees = bearing
         )
     }
 
@@ -432,10 +413,9 @@ class SimulatedBusTracker private constructor(
             }
             val totalTravelMillis = (cycleMillis - visitCount.toLong() * dwellMillis).coerceAtLeast(1L)
 
-            val visitStopIds = IntArray(visitCount) { visits[it].stopId }
             val visitIndicesByStopId = buildMap<Int, MutableList<Int>> {
                 for (idx in 0 until visitCount) {
-                    getOrPut(visitStopIds[idx]) { mutableListOf() }.add(idx)
+                    getOrPut(visits[idx].stopId) { mutableListOf() }.add(idx)
                 }
             }.mapValues { (_, indices) -> indices.toIntArray() }
 
@@ -462,7 +442,6 @@ class SimulatedBusTracker private constructor(
                 cycleMillis = cycleMillis,
                 phaseOffsetMillis = phaseOffsetMillis,
                 dwellMillis = dwellMillis,
-                visitStopIds = visitStopIds,
                 visitIndicesByStopId = visitIndicesByStopId,
                 visitArrivalMillis = visitArrivalMillis
             )

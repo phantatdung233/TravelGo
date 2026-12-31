@@ -48,7 +48,7 @@ internal fun LazyListScope.unifiedSearchResultItems(
     onRetry: () -> Unit,
     onOpenRoute: (routeId: Int) -> Unit,
     onOpenStation: (stationId: Int) -> Unit,
-    onPickFavorite: (SearchResult.FavoriteResult) -> Unit,
+    onPickFavorite: (SearchResult.SavedStopResult) -> Unit,
     onSelectAddress: (PlacePoint) -> Unit = {}
 ) {
     val activeQuery = when (searchState) {
@@ -142,7 +142,7 @@ internal fun LazyListScope.unifiedSearchResultItems(
             val results = (searchState as? UnifiedSearchUiState.Success)?.results
             val topRoutes = results?.routes.orEmpty().take(MAX_UNIFIED_SEARCH_ROUTES)
             val topStops = results?.stops.orEmpty().take(MAX_UNIFIED_SEARCH_STOPS)
-            val topFavorites = results?.favorites.orEmpty().take(MAX_UNIFIED_SEARCH_FAVORITES)
+            val topFavorites = results?.savedStops.orEmpty().take(MAX_UNIFIED_SEARCH_FAVORITES)
             val hasAnyResult = topRoutes.isNotEmpty() ||
                 topStops.isNotEmpty() ||
                 topFavorites.isNotEmpty() ||
@@ -283,18 +283,13 @@ internal fun LazyListScope.unifiedSearchResultItems(
                                     SearchGroupHeader("Yêu thích")
                                     topFavorites.forEachIndexed { idx, favorite ->
                                         if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        val meta = listOfNotNull(favorite.label, favorite.group)
-                                            .map { it.trim() }
-                                            .filter { it.isNotEmpty() }
-                                            .distinct()
-                                            .joinToString(" · ")
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = Spacing.minTouchTarget)
                                                 .clickable { onPickFavorite(favorite) }
                                                 .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                                                .testTag("search-favorite-${favorite.placeId}"),
+                                                .testTag("search-favorite-${favorite.stationId}"),
                                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -311,9 +306,9 @@ internal fun LazyListScope.unifiedSearchResultItems(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                if (meta.isNotEmpty()) {
+                                                if (favorite.address.isNotBlank()) {
                                                     Text(
-                                                        text = meta,
+                                                        text = favorite.address,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,

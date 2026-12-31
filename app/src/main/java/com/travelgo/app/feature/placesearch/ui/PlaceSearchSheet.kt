@@ -50,9 +50,6 @@ import com.travelgo.app.core.model.GeocodeErrorKind
 import com.travelgo.app.core.model.GeocodePlace
 import com.travelgo.app.core.model.PlacePoint
 
-/**
- * Sheet tìm địa chỉ tự động khi gõ (có debounce) và cho phép bấm nút `"Tìm"` để tìm ngay.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaceSearchSheet(
@@ -279,15 +276,6 @@ fun PlaceSearchContent(
                 )
             }
         }
-
-        Text(
-            text = "Địa chỉ từ OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(top = Spacing.xs)
-                .testTag("place-search-osm-attribution")
-        )
         }
     }
 }

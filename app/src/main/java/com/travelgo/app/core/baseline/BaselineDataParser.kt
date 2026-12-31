@@ -1,6 +1,5 @@
 package com.travelgo.app.core.baseline
 
-import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetFile
@@ -15,10 +14,6 @@ import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
 import com.travelgo.app.core.model.bytesToHex
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -142,9 +137,6 @@ internal object BaselineDataParser {
                 headway = headway,
                 operatingHours = operatingHours,
                 timeOfTrip = row.text("timeOfTrip"),
-                totalTrip = row.text("totalTrip"),
-                timetableIn = row.text("timetableIn"),
-                timetableOut = row.text("timetableOut"),
                 directionIds = directionIds
             )
         }
@@ -166,19 +158,6 @@ internal object BaselineDataParser {
         })
         require(manifest.counts == DatasetCounts(routes.size, directions.size, stops.size, directions.sumOf { it.visits.size }))
         return BaselineData(manifest, stops, directions, routes)
-    }
-}
-
-class AssetDataRepository(
-    private val readAsset: (String) -> ByteArray
-) : DataRepository {
-    private val mutex = Mutex()
-    private var cached: BaselineData? = null
-
-    override suspend fun loadBaseline(): BaselineData = mutex.withLock {
-        cached ?: withContext(Dispatchers.IO) {
-            BaselineDataParser.parse(readAsset).also { cached = it }
-        }
     }
 }
 

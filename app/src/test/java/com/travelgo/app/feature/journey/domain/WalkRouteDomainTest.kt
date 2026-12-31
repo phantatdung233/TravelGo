@@ -1,22 +1,17 @@
 package com.travelgo.app.feature.journey.domain
 
 import com.travelgo.app.core.model.LatLng
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicInteger
 
 class WalkRouteDomainTest {
 
     @Test
-    fun roundCoord4RoundsToFourDecimals() {
+    fun roundCoord4KeyRoundsToFourDecimals() {
         assertEquals(107721L, roundCoord4Key(10.77214))
         assertEquals(107722L, roundCoord4Key(10.77216))
-        assertEquals(10.7721, roundCoord4(10.77214), 1e-9)
-        assertEquals(106.6983, roundCoord4(106.69832), 1e-9)
     }
 
     @Test
@@ -77,45 +72,5 @@ class WalkRouteDomainTest {
             source = WalkSource.Network,
             retrievedAt = 1L
         )
-    }
-
-    @Test
-    fun warmCapsConcurrencyAtTenAndCollectsFailuresWithoutThrowing() = runBlocking {
-        val active = AtomicInteger(0)
-        val maxActive = AtomicInteger(0)
-        val origin = LatLng(10.7721, 106.6983)
-        val stops = (1..25).map { idx -> LatLng(10.7721 + idx * 0.001, 106.6983) }
-
-        val fake = object : WalkRouteProvider {
-            override suspend fun route(from: LatLng, to: LatLng): WalkResult {
-                val current = active.incrementAndGet()
-                maxActive.accumulateAndGet(current, ::maxOf)
-                try {
-                    delay(20)
-                    val stopIndex = kotlin.math.round((to.latitude - origin.latitude) / 0.001).toInt()
-                    return when {
-                        stopIndex % 7 == 0 -> throw RuntimeException("unexpected crash")
-                        stopIndex % 5 == 0 -> WalkResult.Error(WalkErrorKind.Server)
-                        else -> WalkResult.Ok(
-                            geometry = listOf(from, to),
-                            distanceMeters = 250.0,
-                            durationSeconds = 180,
-                            source = WalkSource.Network,
-                            retrievedAt = 1000L
-                        )
-                    }
-                } finally {
-                    active.decrementAndGet()
-                }
-            }
-        }
-
-        val report = fake.warm(origin, stops, limit = 20)
-
-        assertTrue("Expected concurrency <= 10, was ${maxActive.get()}", maxActive.get() <= 10)
-        assertTrue("Expected concurrency > 1, was ${maxActive.get()}", maxActive.get() > 1)
-        assertEquals(stops.size, report.succeeded + report.failed.size)
-        assertTrue(report.failed.any { it.error == WalkErrorKind.Server })
-        assertTrue(report.failed.any { it.error == WalkErrorKind.Network })
     }
 }

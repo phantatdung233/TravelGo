@@ -31,13 +31,9 @@ data class Route(
     val headway: Headway,
     val operatingHours: OperatingHours,
     val timeOfTrip: String,
-    val totalTrip: String,
-    val timetableIn: String,
-    val timetableOut: String,
     val directionIds: List<String>
 )
 
-/** Shape ending at this visit. The first visit has an empty path. */
 data class ShapeSegment(val path: List<LatLng>, val lengthMeters: Double)
 
 data class StopVisit(

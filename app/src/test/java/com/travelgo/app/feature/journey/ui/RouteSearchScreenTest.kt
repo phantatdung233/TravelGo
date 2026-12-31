@@ -36,14 +36,11 @@ import androidx.navigation.navArgument
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
-import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.HOME_LABEL
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
@@ -52,7 +49,6 @@ import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.Stop
-import com.travelgo.app.core.model.WORK_LABEL
 import com.travelgo.app.feature.journey.domain.Leg
 import com.travelgo.app.feature.journey.domain.Plan
 import com.travelgo.app.feature.journey.domain.PlanFare
@@ -60,8 +56,6 @@ import com.travelgo.app.feature.journey.domain.PlanOverlay
 import com.travelgo.app.feature.journey.domain.PlanResult
 import com.travelgo.app.feature.journey.domain.RoutePlanner
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,11 +81,6 @@ abstract class RouteSearchScreenChecks {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun sampleFavorites() = listOf(
-        FavoritePlace(1L, "Nhà tôi", HOME_LABEL, null, 10.772, 106.698, 1),
-        FavoritePlace(2L, "Công ty", WORK_LABEL, null, 10.785, 106.705, 2)
-    )
-
     private fun sampleStations() = listOf(
         Stop(10, "Bến Thành", "Quận 1", LatLng(10.772, 106.698), "ben thanh"),
         Stop(11, "Suối Tiên", "Thủ Đức", LatLng(10.866, 106.803), "suoi tien")
@@ -108,8 +97,8 @@ abstract class RouteSearchScreenChecks {
         stops = sampleStations(),
         directions = emptyList(),
         routes = listOf(
-            Route(1, "01", "Bến Thành - Chợ Lớn", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", "", "", "", emptyList()),
-            Route(2, "19", "Bến Thành - ĐHQG", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", "", "", "", emptyList())
+            Route(1, "01", "Bến Thành - Chợ Lớn", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", emptyList()),
+            Route(2, "19", "Bến Thành - ĐHQG", "Phổ thông - Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1200), "", emptyList())
         )
     )
 
@@ -162,27 +151,17 @@ abstract class RouteSearchScreenChecks {
                 LocationFix(LatLng(10.7769, 106.7009), 1_000_000L)
             )
         },
-        initialFromId: Long? = null,
-        initialToId: Long? = null,
+        initialOriginPoint: PlacePoint? = null,
+        initialDestinationPoint: PlacePoint? = null,
         savedStateHandle: SavedStateHandle = SavedStateHandle()
     ) = RouteSearchViewModel(
         dataRepository = object : DataRepository {
             override suspend fun loadBaseline() = sampleBaseline()
         },
-        favoritesRepository = object : FavoritesRepository {
-            private val flow = MutableStateFlow(sampleFavorites())
-            override fun observeAll(): Flow<List<FavoritePlace>> = flow
-            override suspend fun getAll() = flow.value
-            override suspend fun getById(id: Long) = flow.value.firstOrNull { it.id == id }
-            override suspend fun save(name: String, defaultName: String, label: String?, group: String?, lat: Double, lng: Double) = 0L
-            override suspend fun update(place: FavoritePlace) = Unit
-            override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
-            override suspend fun delete(id: Long) = Unit
-        },
         locationProvider = location,
         plannerFactory = { planner },
-        initialFromId = initialFromId,
-        initialToId = initialToId,
+        initialOriginPoint = initialOriginPoint,
+        initialDestinationPoint = initialDestinationPoint,
         savedStateHandle = savedStateHandle,
         clockMillis = { 1_000_000L },
         computeDispatcher = Dispatchers.Unconfined
@@ -256,7 +235,6 @@ abstract class RouteSearchScreenChecks {
         var state by mutableStateOf(
             RouteSearchUiState(
                 savedStops = sampleStations(),
-                stations = sampleStations(),
                 currentLocation = LatLng(10.7769, 106.7009)
             )
         )
@@ -461,9 +439,7 @@ abstract class RouteSearchScreenChecks {
                         origin = PlacePoint("Bến Thành", 10.772, 106.698, PlaceSource.Station),
                         destination = PlacePoint("Suối Tiên", 10.866, 106.803, PlaceSource.Station),
                         status = status,
-                        savedStops = sampleStations(),
-                        stations = sampleStations(),
-                        favorites = sampleFavorites()
+                        savedStops = sampleStations()
                     ),
                     onOriginSelected = {},
                     onDestinationSelected = {},
@@ -576,7 +552,7 @@ abstract class RouteSearchScreenChecks {
     }
 
     @Test
-    fun commuteNavigationArgsAutoRunPlannerOnRouteSearch() {
+    fun navigationPairArgsAutoRunPlannerOnRouteSearch() {
         var plannerCalls = 0
         val planner = RoutePlanner { _, _ ->
             plannerCalls++
@@ -589,23 +565,42 @@ abstract class RouteSearchScreenChecks {
                 NavHost(navController = navController, startDestination = "entry") {
                     composable("entry") {
                         Button(
-                            onClick = { navController.navigate("routeSearch?from=1&to=2") },
-                            modifier = Modifier.testTag("commute-home-to-work")
+                            onClick = {
+                                navController.navigate(
+                                    "routeSearch?origName=BenThanh&origLat=10.772&origLng=106.698" +
+                                        "&destName=SuoiTien&destLat=10.866&destLng=106.803"
+                                )
+                            },
+                            modifier = Modifier.testTag("pair-nav-trigger")
                         ) {
-                            Text("Đi làm")
+                            Text("Tìm lại")
                         }
                     }
                     composable(
-                        route = "routeSearch?from={from}&to={to}",
+                        route = "routeSearch?origName={origName}&origLat={origLat}&origLng={origLng}" +
+                            "&destName={destName}&destLat={destLat}&destLng={destLng}",
                         arguments = listOf(
-                            navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null },
-                            navArgument("to") { type = NavType.StringType; nullable = true; defaultValue = null }
+                            navArgument("origName") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("origLat") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("origLng") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("destName") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("destLat") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("destLng") { type = NavType.StringType; nullable = true; defaultValue = null }
                         )
                     ) { entry ->
-                        val fromId = entry.arguments?.getString("from")?.toLongOrNull()
-                        val toId = entry.arguments?.getString("to")?.toLongOrNull()
-                        val vm = remember(fromId, toId) {
-                            createVm(planner, initialFromId = fromId, initialToId = toId)
+                        val args = entry.arguments
+                        val origin = args?.getString("origName")?.let { name ->
+                            val lat = args.getString("origLat")?.toDoubleOrNull()
+                            val lng = args.getString("origLng")?.toDoubleOrNull()
+                            if (lat != null && lng != null) PlacePoint(name, lat, lng, PlaceSource.Address) else null
+                        }
+                        val dest = args?.getString("destName")?.let { name ->
+                            val lat = args.getString("destLat")?.toDoubleOrNull()
+                            val lng = args.getString("destLng")?.toDoubleOrNull()
+                            if (lat != null && lng != null) PlacePoint(name, lat, lng, PlaceSource.Address) else null
+                        }
+                        val vm = remember(origin, dest) {
+                            createVm(planner, initialOriginPoint = origin, initialDestinationPoint = dest)
                         }
                         val state by vm.state.collectAsState()
                         RouteSearchScreen(
@@ -627,14 +622,14 @@ abstract class RouteSearchScreenChecks {
             }
         }
 
-        compose.onNodeWithTag("commute-home-to-work").performClick()
+        compose.onNodeWithTag("pair-nav-trigger").performClick()
         compose.waitUntil(10_000) {
             idleMain()
-            plannerCalls == 1 && compose.onAllNodesWithText("Nhà tôi").fetchSemanticsNodes().isNotEmpty()
+            plannerCalls == 1 && compose.onAllNodesWithText("BenThanh").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(1, plannerCalls)
-        compose.onNodeWithText("Nhà tôi").assertIsDisplayed()
-        compose.onNodeWithText("Công ty").assertIsDisplayed()
+        compose.onNodeWithText("BenThanh").assertIsDisplayed()
+        compose.onNodeWithText("SuoiTien").assertIsDisplayed()
         compose.onNodeWithTag("route-search-list").performScrollToNode(hasTestTag("plan-card-0"))
         compose.onNodeWithText("40 phút").assertIsDisplayed()
     }
@@ -758,8 +753,7 @@ abstract class RouteSearchScreenChecks {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = RouteSearchUiState(
-                        stations = sampleStations(),
-                        favorites = sampleFavorites()
+                        savedStops = sampleStations()
                     ),
                     onOriginSelected = {},
                     onDestinationSelected = { destination = it },
@@ -800,8 +794,7 @@ abstract class RouteSearchScreenChecks {
                 RouteSearchScreen(
                     state = RouteSearchUiState(
                         status = RouteSearchStatus.Idle,
-                        stations = sampleStations(),
-                        favorites = sampleFavorites()
+                        savedStops = sampleStations()
                     ),
                     onOriginSelected = {},
                     onDestinationSelected = {},

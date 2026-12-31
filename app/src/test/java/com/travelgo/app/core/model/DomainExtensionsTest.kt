@@ -9,13 +9,6 @@ import java.time.ZoneId
 class DomainExtensionsTest {
 
     @Test
-    fun normalizeFavoriteLabelAcceptsBothShortAndFullWorkLabel() {
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("Nơi làm"))
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("  nơi   làm "))
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("Nơi làm việc"))
-    }
-
-    @Test
     fun compactFormattingAndDirectionLabelsMatchSpec() {
         assertEquals("6.000đ", formatFare(6000))
         assertEquals("6.000đ", formatFareCompact(6000))

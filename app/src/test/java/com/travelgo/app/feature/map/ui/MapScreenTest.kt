@@ -145,7 +145,6 @@ abstract class MapScreenChecks {
             dataRepository = object : DataRepository {
                 override suspend fun loadBaseline() = fakeMapBaseline()
             },
-            stationPreferencesStore = FakeStationPreferencesStore(),
             computeDispatcher = Dispatchers.Unconfined
         )
         compose.setContent { TravelGoTheme { MapRoute(model = mapModel) } }
@@ -402,7 +401,6 @@ abstract class MapScreenChecks {
                 myLocation = myLoc,
                 online = false,
                 index = index,
-                radius = 500,
                 selectedStopId = stop.id
             )
         )
@@ -465,7 +463,6 @@ abstract class MapScreenChecks {
                 myLocation = myLoc,
                 online = false,
                 index = index,
-                radius = 500,
                 selectedStopId = stop35.id
             )
         )
@@ -527,7 +524,6 @@ abstract class MapScreenChecks {
             myLocation = myLoc,
             online = false,
             index = index,
-            radius = 500,
             selectedStopId = stop.id
         )
         compose.setContent {

@@ -45,18 +45,14 @@ import kotlin.system.measureTimeMillis
 
 @HiltAndroidTest
 @Config(sdk = [34], application = HiltTestApplication::class, fontScale = 1.0f)
-class DemoScenarioUiTest : DemoScenarioUiChecks("1.0f")
+class DemoScenarioUiTest : DemoScenarioUiChecks()
 
 @HiltAndroidTest
 @Config(sdk = [34], application = HiltTestApplication::class, fontScale = 1.3f)
-class DemoScenarioLargeFontUiTest : DemoScenarioUiChecks("1.3f")
+class DemoScenarioLargeFontUiTest : DemoScenarioUiChecks()
 
-/**
- * Chạy thử kịch bản demo 6 bước (`TASK-13B`, #46) hai lượt liên tiếp có bấm giờ
- * ở cả `fontScale = 1.0f` và `1.3f`.
- */
 @RunWith(RobolectricTestRunner::class)
-abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
+abstract class DemoScenarioUiChecks {
 
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -106,11 +102,6 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
                 }
             }
 
-            println(
-                "DEMO_RUN fontScale=$fontScaleLabel " +
-                    "navPass1=${navPassMs[0]}ms navPass2=${navPassMs[1]}ms " +
-                    "routingPass1=${routePassMs[0]}ms routingPass2=${routePassMs[1]}ms"
-            )
             assertTrue(navPassMs.all { it >= 0L })
             assertTrue(routePassMs.all { it >= 0L })
         } finally {

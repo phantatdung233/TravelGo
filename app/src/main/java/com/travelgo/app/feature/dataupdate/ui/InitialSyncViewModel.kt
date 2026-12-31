@@ -139,7 +139,7 @@ class InitialSyncViewModel internal constructor(
                     is DataUpdateResult.Updated -> {
                         mutableState.update { it.copy(status = InitialSyncStatus.Ready) }
                     }
-                    is DataUpdateResult.UpToDate,
+                    DataUpdateResult.UpToDate,
                     DataUpdateResult.Throttled -> {
                         val ready = dataRepository.hasLocalRelease()
                         mutableState.update {

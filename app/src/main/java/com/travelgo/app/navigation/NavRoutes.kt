@@ -22,9 +22,7 @@ internal object NavRoutes {
 
     const val ROUTE_SEARCH_BASE = "routeSearch"
     const val ROUTE_SEARCH_PATTERN =
-        "$ROUTE_SEARCH_BASE?${RouteSearchViewModel.ARG_FROM}={${RouteSearchViewModel.ARG_FROM}}" +
-            "&${RouteSearchViewModel.ARG_TO}={${RouteSearchViewModel.ARG_TO}}" +
-            "&${RouteSearchViewModel.ARG_ORIG_NAME}={${RouteSearchViewModel.ARG_ORIG_NAME}}" +
+        "$ROUTE_SEARCH_BASE?${RouteSearchViewModel.ARG_ORIG_NAME}={${RouteSearchViewModel.ARG_ORIG_NAME}}" +
             "&${RouteSearchViewModel.ARG_ORIG_LAT}={${RouteSearchViewModel.ARG_ORIG_LAT}}" +
             "&${RouteSearchViewModel.ARG_ORIG_LNG}={${RouteSearchViewModel.ARG_ORIG_LNG}}" +
             "&${RouteSearchViewModel.ARG_DEST_NAME}={${RouteSearchViewModel.ARG_DEST_NAME}}" +
@@ -32,8 +30,6 @@ internal object NavRoutes {
             "&${RouteSearchViewModel.ARG_DEST_LNG}={${RouteSearchViewModel.ARG_DEST_LNG}}"
 
     val routeSearchArguments: List<NamedNavArgument> = listOf(
-        navArgument(RouteSearchViewModel.ARG_FROM) { type = NavType.StringType; nullable = true; defaultValue = null },
-        navArgument(RouteSearchViewModel.ARG_TO) { type = NavType.StringType; nullable = true; defaultValue = null },
         navArgument(RouteSearchViewModel.ARG_ORIG_NAME) { type = NavType.StringType; nullable = true; defaultValue = null },
         navArgument(RouteSearchViewModel.ARG_ORIG_LAT) { type = NavType.StringType; nullable = true; defaultValue = null },
         navArgument(RouteSearchViewModel.ARG_ORIG_LNG) { type = NavType.StringType; nullable = true; defaultValue = null },
@@ -47,19 +43,11 @@ internal object NavRoutes {
     fun stationDetail(stationId: Int): String = "station/$stationId"
 
     fun routeSearch(
-        fromId: Long? = null,
-        toId: Long? = null,
         origin: PlacePoint? = null,
         destination: PlacePoint? = null,
         destStop: Stop? = null
     ): String {
         val params = buildList {
-            if (fromId != null) {
-                add("${RouteSearchViewModel.ARG_FROM}=$fromId")
-            }
-            if (toId != null) {
-                add("${RouteSearchViewModel.ARG_TO}=$toId")
-            }
             if (origin != null) {
                 add("${RouteSearchViewModel.ARG_ORIG_NAME}=${Uri.encode(origin.name)}")
                 add("${RouteSearchViewModel.ARG_ORIG_LAT}=${origin.lat}")

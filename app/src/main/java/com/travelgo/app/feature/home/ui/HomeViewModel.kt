@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
-import com.travelgo.app.core.domain.FavoriteSearchSource
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.GeocodingProvider
 import com.travelgo.app.core.domain.GroupedSearchResults
 import com.travelgo.app.core.domain.RouteSearchSource
+import com.travelgo.app.core.domain.SavedStopSearchSource
 import com.travelgo.app.core.domain.SearchHistoryRepository
 import com.travelgo.app.core.domain.SearchIndex
 import com.travelgo.app.core.domain.StationIndex
@@ -16,7 +16,6 @@ import com.travelgo.app.core.domain.StopSearchSource
 import com.travelgo.app.core.domain.nearbyStops
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.BaselineData
-import com.travelgo.app.core.model.FavoritePlace
 import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
 import com.travelgo.app.core.model.GEOCODE_MIN_QUERY_LENGTH
 import com.travelgo.app.core.model.GeocodeErrorKind
@@ -25,7 +24,6 @@ import com.travelgo.app.core.model.HCMC_CENTER
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.SearchHistoryEntry
-import com.travelgo.app.core.model.isVinBus
 import com.travelgo.app.core.model.normalizeQuery
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -53,17 +51,9 @@ sealed interface UnifiedSearchUiState {
     data class Success(val query: String, val results: GroupedSearchResults) : UnifiedSearchUiState
 }
 
-data class HomeNearestStop(
-    val stationId: Int,
-    val name: String,
-    val distanceMeters: Double,
-    val routeNumbers: List<String>
-)
-
 data class HomeSavedStop(
     val stationId: Int,
     val name: String,
-    val address: String,
     val routeNumbers: List<String> = emptyList()
 )
 
@@ -71,8 +61,7 @@ data class HomeSavedRoute(
     val routeId: Int,
     val routeNo: String,
     val name: String,
-    val fareVnd: Int,
-    val isVinBus: Boolean = false
+    val fareVnd: Int
 )
 
 data class HomeUiState(
@@ -83,7 +72,6 @@ data class HomeUiState(
     val recentSearches: List<SearchHistoryEntry> = emptyList(),
     val savedStops: List<HomeSavedStop> = emptyList(),
     val savedRoutes: List<HomeSavedRoute> = emptyList(),
-    val nearestStop: HomeNearestStop? = null,
     val searchQuery: String = "",
     val searchState: UnifiedSearchUiState = UnifiedSearchUiState.Idle,
     val addressSearchState: AddressSearchState = AddressSearchState.Idle,
@@ -224,15 +212,12 @@ class HomeViewModel internal constructor(
                 cachedStopSource = built.second.second
                 routesById = built.third
                 rebuildFavoriteSearchSourceOnly()
-                val currentLocation = mutableState.value.location
-                val center = currentLocation ?: HCMC_CENTER
-                val nearest = computeNearestStop(currentLocation)
+                val center = mutableState.value.location ?: HCMC_CENTER
                 val previewPoints = computePreviewStopPoints(center)
                 mutableState.update {
                     it.copy(
                         baselineLoading = false,
                         baselineError = false,
-                        nearestStop = nearest,
                         previewStopPoints = previewPoints,
                         savedStops = resolveSavedStops(),
                         savedRoutes = resolveSavedRoutes()
@@ -250,30 +235,14 @@ class HomeViewModel internal constructor(
 
     fun updateLocation(location: LatLng?) {
         val center = location ?: HCMC_CENTER
-        val nearest = computeNearestStop(location)
         val previewPoints = computePreviewStopPoints(center)
         mutableState.update {
             it.copy(
                 initializing = false,
                 location = location,
-                nearestStop = nearest,
                 previewStopPoints = previewPoints
             )
         }
-    }
-
-    private fun computeNearestStop(location: LatLng?): HomeNearestStop? {
-        val center = location ?: return null
-        val index = stationIndex ?: return null
-        val nearest = nearbyStops(index.stops.values, center, NEAREST_STOP_RADIUS_METERS).firstOrNull()
-            ?: return null
-        val routeNumbers = index.services(nearest.stop.id).map { it.route.routeNo }
-        return HomeNearestStop(
-            stationId = nearest.stop.id,
-            name = nearest.stop.name,
-            distanceMeters = nearest.meters,
-            routeNumbers = routeNumbers
-        )
     }
 
     private fun computePreviewStopPoints(center: LatLng): List<LatLng> {
@@ -382,7 +351,6 @@ class HomeViewModel internal constructor(
             HomeSavedStop(
                 stationId = stop.id,
                 name = stop.name,
-                address = stop.address,
                 routeNumbers = index.services(stop.id).map { it.route.routeNo }
             )
         }.take(MAX_RECENT_ITEMS)
@@ -396,35 +364,23 @@ class HomeViewModel internal constructor(
                     routeId = route.id,
                     routeNo = route.routeNo,
                     name = route.name,
-                    fareVnd = route.fareVnd,
-                    isVinBus = route.isVinBus()
+                    fareVnd = route.fareVnd
                 )
             }
 
-    private fun savedStopsAsFavoritePlaces(): List<FavoritePlace> {
-        val index = stationIndex ?: return emptyList()
-        return savedStopIds.mapNotNull { id ->
-            val stop = index.stops[id] ?: return@mapNotNull null
-            FavoritePlace(
-                id = stop.id.toLong(),
-                name = stop.name,
-                label = null,
-                group = null,
-                lat = stop.location.latitude,
-                lng = stop.location.longitude,
-                createdAt = 0L
-            )
-        }
-    }
-
     private fun rebuildFavoriteSearchSourceOnly() {
-        val favorites = savedStopsAsFavoritePlaces()
+        val index = stationIndex
+        val savedStops = if (index != null) {
+            savedStopIds.mapNotNull { id -> index.stops[id] }
+        } else {
+            emptyList()
+        }
         searchIndex = SearchIndex(
             sources = buildList {
                 cachedRouteSource?.let(::add)
                 cachedStopSource?.let(::add)
-                if (favorites.isNotEmpty()) {
-                    add(FavoriteSearchSource(favorites))
+                if (savedStops.isNotEmpty()) {
+                    add(SavedStopSearchSource(savedStops))
                 }
             }
         )
@@ -487,7 +443,6 @@ class HomeViewModel internal constructor(
     }
 
     companion object {
-        private const val NEAREST_STOP_RADIUS_METERS = 5_000
         private const val PREVIEW_STOPS_RADIUS_METERS = 1_500
         private const val MAX_PREVIEW_STOPS = 20
         private const val MAX_RECENT_ITEMS = 3

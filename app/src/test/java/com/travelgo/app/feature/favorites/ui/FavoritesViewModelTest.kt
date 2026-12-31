@@ -73,8 +73,8 @@ class FavoritesViewModelTest {
     private fun sampleBaseline(): BaselineData {
         val s1 = Stop(35, "Bến xe buýt Sài Gòn", "Quận 1", LatLng(10.77, 106.69), "ben xe buyt sai gon")
         val s2 = Stop(10, "Chợ Bến Thành", "Quận 1", LatLng(10.772, 106.698), "cho ben thanh")
-        val r1 = Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", "120", "", "", listOf("R1:0"))
-        val r19 = Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", "100", "", "", listOf("R19:0"))
+        val r1 = Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", listOf("R1:0"))
+        val r19 = Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", listOf("R19:0"))
         val visits = listOf(
             StopVisit(35, 0, ShapeSegment(emptyList(), 0.0)),
             StopVisit(10, 1, ShapeSegment(listOf(s1.location, s2.location), 500.0))

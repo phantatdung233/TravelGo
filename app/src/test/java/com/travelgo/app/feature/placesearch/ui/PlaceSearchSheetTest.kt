@@ -73,7 +73,8 @@ abstract class PlaceSearchSheetChecks {
         }
 
         compose.onNodeWithText("Nhập ít nhất 3 ký tự để tự động tìm địa chỉ.").assertIsDisplayed()
-        compose.onNodeWithTag("place-search-osm-attribution").assertIsDisplayed()
+        compose.onNodeWithTag("place-search-osm-attribution").assertDoesNotExist()
+        compose.onNodeWithText("Địa chỉ từ OpenStreetMap").assertDoesNotExist()
         compose.onNodeWithTag("place-search-submit").assertIsNotEnabled()
 
         compose.onNodeWithTag("place-search-input").performTextInput("ab")
@@ -154,7 +155,8 @@ abstract class PlaceSearchSheetChecks {
         compose.onNodeWithText("Chợ Bến Thành").assertIsDisplayed()
         compose.onNodeWithText("Hồ Gươm").assertDoesNotExist()
         compose.onNodeWithText("Ngoài phạm vi dữ liệu tuyến").assertDoesNotExist()
-        compose.onNodeWithTag("place-search-osm-attribution").assertIsDisplayed()
+        compose.onNodeWithTag("place-search-osm-attribution").assertDoesNotExist()
+        compose.onNodeWithText("Địa chỉ từ OpenStreetMap").assertDoesNotExist()
 
         compose.onNodeWithTag("place-search-result-0").performClick()
         assertTrue(selected != null)

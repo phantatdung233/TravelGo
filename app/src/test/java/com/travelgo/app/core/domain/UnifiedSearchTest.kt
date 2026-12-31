@@ -5,8 +5,6 @@ import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.HOME_LABEL
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.OperatingHours
@@ -15,7 +13,6 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
-import com.travelgo.app.core.model.WORK_LABEL
 import com.travelgo.app.core.model.naturalCompare
 import com.travelgo.app.core.model.normalizeQuery
 import kotlinx.coroutines.runBlocking
@@ -32,10 +29,10 @@ class UnifiedSearchTest {
         }
     }
 
-    private fun sampleFavorites() = listOf(
-        FavoritePlace(1L, "Nhà tôi", HOME_LABEL, null, 10.77, 106.69, 1L),
-        FavoritePlace(2L, "Công ty ABC", WORK_LABEL, null, 10.78, 106.70, 2L),
-        FavoritePlace(3L, "Cà phê Bến Thành", "Hẹn gặp", null, 10.772, 106.698, 3L)
+    private fun sampleSavedStops() = listOf(
+        Stop(1, "Trạm Nhà Hát Thành Phố", "Quận 1", LatLng(10.77, 106.69), "tram nha hat thanh pho quan 1"),
+        Stop(2, "Trạm Công Viên 23/9", "Quận 1", LatLng(10.78, 106.70), "tram cong vien 23 9 quan 1"),
+        Stop(3, "Trạm Bến Thành", "Lê Lợi, Quận 1", LatLng(10.772, 106.698), "tram ben thanh le loi quan 1")
     )
 
     @Test
@@ -52,7 +49,6 @@ class UnifiedSearchTest {
         val results = index.search("  BẾN   Thành\tĐường  ")
 
         assertEquals(listOf("ben thanh duong"), received)
-        assertEquals("ben thanh duong", results.normalizedQuery)
         assertEquals(1, results.stops.size)
     }
 
@@ -76,7 +72,7 @@ class UnifiedSearchTest {
 
     @Test
     fun realAssetsBenThanhReturnsMatchingRoutesAndOmitsEmptyStopGroup() {
-        val index = SearchIndex.from(data = realData, favorites = emptyList())
+        val index = SearchIndex.from(data = realData, savedStops = emptyList())
 
         val results = index.search("ben thanh")
 
@@ -85,35 +81,24 @@ class UnifiedSearchTest {
             "Expected routes to include 01 and 152 (NFD normalized)",
             results.routes.map { it.routeNo }.containsAll(listOf("01", "152"))
         )
-        assertTrue(
-            "Expected routes to include Bến Thành in name or endpoints",
-            results.routes.all {
-                normalizeQuery(it.name).contains("ben thanh") ||
-                    normalizeQuery(it.endpoints).contains("ben thanh")
-            }
-        )
         assertTrue("Expected no stops literally containing 'ben thanh' in baseline assets", results.stops.isEmpty())
-        assertTrue("Expected empty favorites group", results.favorites.isEmpty())
+        assertTrue("Expected empty savedStops group", results.savedStops.isEmpty())
     }
 
     @Test
     fun realAssetsChoLonReturnsRoutesAndStopsInOrder() {
-        val index = SearchIndex.from(data = realData, favorites = emptyList())
+        val index = SearchIndex.from(data = realData, savedStops = emptyList())
 
         val results = index.search("cho lon")
 
         assertTrue("Expected routes matching 'cho lon'", results.routes.isNotEmpty())
         assertTrue("Expected stops matching 'cho lon'", results.stops.isNotEmpty())
-        assertTrue("Expected empty favorites group", results.favorites.isEmpty())
-        val combined = results.allResults
-        val firstStop = combined.indexOfFirst { it is SearchResult.StopResult }
-        val lastRoute = combined.indexOfLast { it is SearchResult.RouteResult }
-        assertTrue("Routes must appear before stops", lastRoute < firstStop)
+        assertTrue("Expected empty savedStops group", results.savedStops.isEmpty())
     }
 
     @Test
     fun realAssetsQuery60ReturnsRoute60AndBranches() {
-        val index = SearchIndex.from(data = realData, favorites = emptyList())
+        val index = SearchIndex.from(data = realData, savedStops = emptyList())
 
         val results = index.search("60")
         val routeNumbers = results.routes.map { it.routeNo }
@@ -131,47 +116,45 @@ class UnifiedSearchTest {
     }
 
     @Test
-    fun groupsRoutesStopsFavoritesAndOmitsEmptyGroups() {
-        val index = SearchIndex.from(data = realData, favorites = sampleFavorites())
+    fun groupsRoutesStopsSavedStopsAndOmitsEmptyGroups() {
+        val index = SearchIndex.from(data = realData, savedStops = sampleSavedStops())
 
-        val allThree = index.search("cho lon")
-        assertTrue(allThree.routes.isNotEmpty())
-        assertTrue(allThree.stops.isNotEmpty())
-        assertTrue(allThree.favorites.isEmpty())
+        val routesAndStops = index.search("cho lon")
+        assertTrue(routesAndStops.routes.isNotEmpty())
+        assertTrue(routesAndStops.stops.isNotEmpty())
+        assertTrue(routesAndStops.savedStops.isEmpty())
 
-        val withFav = SearchIndex.from(
+        val withSaved = SearchIndex.from(
             data = realData,
-            favorites = sampleFavorites() + FavoritePlace(4L, "Quán Chợ Lớn", null, null, 10.75, 106.65, 4L)
+            savedStops = sampleSavedStops() + Stop(4, "Bến Chợ Lớn", "Quận 5", LatLng(10.75, 106.65), "ben cho lon quan 5")
         ).search("cho lon")
-        assertTrue(withFav.routes.isNotEmpty())
-        assertTrue(withFav.stops.isNotEmpty())
-        assertEquals(listOf(4L), withFav.favorites.map { it.placeId })
+        assertTrue(withSaved.routes.isNotEmpty())
+        assertTrue(withSaved.stops.isNotEmpty())
+        assertEquals(listOf(4), withSaved.savedStops.map { it.stationId })
 
-        val favOnly = index.search("cong ty abc")
-        assertTrue(favOnly.routes.isEmpty())
-        assertTrue(favOnly.stops.isEmpty())
-        assertEquals(listOf(2L), favOnly.favorites.map { it.placeId })
+        val savedOnly = index.search("le loi")
+        assertEquals(listOf(3), savedOnly.savedStops.map { it.stationId })
     }
 
     @Test
-    fun matchesFavoriteByLabelWithoutDiacritics() {
-        val index = SearchIndex.from(data = realData, favorites = sampleFavorites())
+    fun matchesSavedStopWithoutDiacritics() {
+        val index = SearchIndex.from(data = realData, savedStops = sampleSavedStops())
 
-        val homeResults = index.search("nha")
-        assertTrue(homeResults.favorites.any { it.placeId == 1L })
+        val results = index.search("nha hat")
+        assertTrue(results.savedStops.any { it.stationId == 1 })
 
-        val workResults = index.search("noi lam")
-        assertTrue(workResults.favorites.any { it.placeId == 2L })
+        val parkResults = index.search("cong vien")
+        assertTrue(parkResults.savedStops.any { it.stationId == 2 })
     }
 
     @Test
     fun telexIncompleteQueryDoesNotMatchVietnameseStopOrRoute() {
-        val index = SearchIndex.from(data = realData, favorites = sampleFavorites())
+        val index = SearchIndex.from(data = realData, savedStops = sampleSavedStops())
 
         val results = index.search("ben1 thanh")
         assertTrue(results.routes.isEmpty())
         assertTrue(results.stops.isEmpty())
-        assertTrue(results.favorites.isEmpty())
+        assertTrue(results.savedStops.isEmpty())
         assertTrue(results.isEmpty)
     }
 
@@ -215,9 +198,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R1:0")
         )
         val data = BaselineData(
@@ -250,9 +230,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R1:0")
         )
         val routeNameWord = Route(
@@ -265,9 +242,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R2:0")
         )
         val routeNameStartsWith = Route(
@@ -280,9 +254,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R3:0")
         )
         val routeExactCode = Route(
@@ -295,9 +266,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R4:0")
         )
         val routePrefixCode = Route(
@@ -310,9 +278,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R5:0")
         )
         val routeNameContains10 = Route(
@@ -325,9 +290,6 @@ class UnifiedSearchTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "30",
-            totalTrip = "20",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R6:0")
         )
 

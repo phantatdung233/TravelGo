@@ -7,12 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteStopsRepository
-import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationResult
 import com.travelgo.app.core.domain.SearchHistoryRepository
 import com.travelgo.app.core.domain.isFreshAt
 import com.travelgo.app.core.model.BaselineData
-import com.travelgo.app.core.model.FavoritePlace
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
@@ -47,11 +45,8 @@ import kotlin.coroutines.coroutineContext
 @HiltViewModel
 class RouteSearchViewModel(
     private val dataRepository: DataRepository,
-    private val favoritesRepository: FavoritesRepository,
     private val locationProvider: CurrentLocationProvider,
     private val plannerFactory: (BaselineData) -> RoutePlanner,
-    private val initialFromId: Long? = null,
-    private val initialToId: Long? = null,
     private val initialOriginPoint: PlacePoint? = null,
     private val initialDestinationPoint: PlacePoint? = null,
     private val searchHistoryRepository: SearchHistoryRepository? = null,
@@ -64,7 +59,6 @@ class RouteSearchViewModel(
     @Inject
     constructor(
         dataRepository: DataRepository,
-        favoritesRepository: FavoritesRepository,
         favoriteStopsRepository: FavoriteStopsRepository,
         walkRouteProvider: WalkRouteProvider,
         currentLocationProvider: CurrentLocationProvider,
@@ -72,11 +66,8 @@ class RouteSearchViewModel(
         savedStateHandle: SavedStateHandle
     ) : this(
         dataRepository = dataRepository,
-        favoritesRepository = favoritesRepository,
         locationProvider = currentLocationProvider,
         plannerFactory = { data -> JourneyPlanner(data, walkRouteProvider) },
-        initialFromId = savedStateHandle.readLongArg(ARG_FROM),
-        initialToId = savedStateHandle.readLongArg(ARG_TO),
         initialOriginPoint = savedStateHandle.readPlacePoint(ARG_ORIG_NAME, ARG_ORIG_LAT, ARG_ORIG_LNG),
         initialDestinationPoint = savedStateHandle.readPlacePoint(ARG_DEST_NAME, ARG_DEST_LAT, ARG_DEST_LNG),
         searchHistoryRepository = searchHistoryRepository,
@@ -99,15 +90,13 @@ class RouteSearchViewModel(
     private var cachedPlanner: RoutePlanner? = null
     private var stopsById: Map<Int, Stop> = emptyMap()
     private var directionsById: Map<String, RouteDirection> = emptyMap()
-    private var legacyFavoritePlaces: List<FavoritePlace> = emptyList()
     private var savedStopIds: Set<Int> = emptySet()
-    private var initialArgsJob: Job? = null
     private var searchJob: Job? = null
     private var locationPickJob: Job? = null
     private var requestVersion: Long = 0L
 
     init {
-        observeFavorites()
+        observeSavedStops()
         preloadBaseline()
         refreshCachedCurrentLocation()
 
@@ -118,52 +107,27 @@ class RouteSearchViewModel(
         }
     }
 
-    private fun observeFavorites() {
-        viewModelScope.launch {
-            try {
-                favoritesRepository.observeAll().collect { places ->
-                    legacyFavoritePlaces = places
-                    publishFavoriteChoices()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                legacyFavoritePlaces = emptyList()
-                publishFavoriteChoices()
-            }
-        }
+    private fun observeSavedStops() {
         favoriteStopsRepository?.let { repo ->
             viewModelScope.launch {
                 try {
                     repo.observeSavedStopIds().collect { ids ->
                         savedStopIds = ids
-                        publishFavoriteChoices()
+                        publishSavedStops()
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     savedStopIds = emptySet()
-                    publishFavoriteChoices()
+                    publishSavedStops()
                 }
             }
         }
     }
 
-    private fun publishFavoriteChoices() {
+    private fun publishSavedStops() {
         val resolvedSavedStops = savedStopIds.mapNotNull { id -> stopsById[id] }
-        val savedStopsAsPlaces = resolvedSavedStops.map { stop ->
-            FavoritePlace(
-                id = stop.id.toLong(),
-                name = stop.name,
-                label = null,
-                group = null,
-                lat = stop.location.latitude,
-                lng = stop.location.longitude,
-                createdAt = 0L
-            )
-        }
-        val combined = if (savedStopsAsPlaces.isNotEmpty()) savedStopsAsPlaces else legacyFavoritePlaces
-        mutableState.update { it.copy(favorites = combined, savedStops = resolvedSavedStops) }
+        mutableState.update { it.copy(savedStops = resolvedSavedStops) }
     }
 
     private fun preloadBaseline() {
@@ -173,7 +137,6 @@ class RouteSearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Lỗi tải nền sẽ được báo khi người dùng thực hiện tìm đường.
             }
         }
     }
@@ -187,11 +150,10 @@ class RouteSearchViewModel(
         cachedPlanner = planner
         stopsById = data.stops.associateBy { it.id }
         directionsById = data.directions.associateBy { it.id }
-        publishFavoriteChoices()
+        publishSavedStops()
         mutableState.update { current ->
             withPresentation(
                 current.copy(
-                    stations = data.stops,
                     routeNumbersById = data.routes.associate { route -> route.id to route.routeNo }
                 )
             )
@@ -211,53 +173,31 @@ class RouteSearchViewModel(
     }
 
     private fun applyInitialState() {
-        if (initialFromId != null || initialToId != null) {
-            initialArgsJob = viewModelScope.launch {
-                val originPoint = fetchFavoritePoint(initialFromId)
-                val destinationPoint = fetchFavoritePoint(initialToId)
-                if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
-                if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
-                mutableState.update { current ->
-                    withPresentation(
-                        current.copy(
-                            origin = originPoint ?: current.origin,
-                            destination = destinationPoint ?: current.destination
-                        )
-                    )
-                }
-                if (initialFromId != null && initialToId != null &&
-                    originPoint != null && destinationPoint != null
-                ) {
-                    search()
-                }
-            }
-        } else {
-            val freshOrigin = if (locationProvider.hasPermission()) {
-                val lastKnown = locationProvider.lastKnownLocation()
-                if (lastKnown != null && lastKnown.isFreshAt(clockMillis())) {
-                    lastKnown.point
-                } else {
-                    null
-                }
+        val freshOrigin = if (locationProvider.hasPermission()) {
+            val lastKnown = locationProvider.lastKnownLocation()
+            if (lastKnown != null && lastKnown.isFreshAt(clockMillis())) {
+                lastKnown.point
             } else {
                 null
             }
-            val originPoint = initialOriginPoint ?: freshOrigin?.toCurrentLocationPoint()
-            val destinationPoint = initialDestinationPoint
-            if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
-            if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
-            if (originPoint != null || destinationPoint != null) {
-                updateWithPresentation { current ->
-                    current.copy(
-                        origin = originPoint ?: current.origin,
-                        destination = destinationPoint ?: current.destination,
-                        currentLocation = freshOrigin ?: current.currentLocation
-                    )
-                }
+        } else {
+            null
+        }
+        val originPoint = initialOriginPoint ?: freshOrigin?.toCurrentLocationPoint()
+        val destinationPoint = initialDestinationPoint
+        if (originPoint != null) savePoint(KEY_ORIGIN_PREFIX, originPoint)
+        if (destinationPoint != null) savePoint(KEY_DEST_PREFIX, destinationPoint)
+        if (originPoint != null || destinationPoint != null) {
+            updateWithPresentation { current ->
+                current.copy(
+                    origin = originPoint ?: current.origin,
+                    destination = destinationPoint ?: current.destination,
+                    currentLocation = freshOrigin ?: current.currentLocation
+                )
             }
-            if (initialOriginPoint != null && initialDestinationPoint != null) {
-                search()
-            }
+        }
+        if (initialOriginPoint != null && initialDestinationPoint != null) {
+            search()
         }
     }
 
@@ -458,7 +398,6 @@ class RouteSearchViewModel(
             return
         }
 
-        initialArgsJob?.cancel()
         val reqId = ++requestVersion
         mutableState.update {
             withPresentation(
@@ -576,7 +515,6 @@ class RouteSearchViewModel(
                         plan = selectedPlan,
                         destination = destination,
                         stopsById = stopsById,
-                        directionsById = directionsById,
                         routeNumbersById = state.routeNumbersById
                     )
                 )
@@ -613,17 +551,6 @@ class RouteSearchViewModel(
         }
     }
 
-    private suspend fun fetchFavoritePoint(id: Long?): PlacePoint? {
-        if (id == null) return null
-        return try {
-            favoritesRepository.getById(id)?.toPlacePoint()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     private fun assignCurrentLocation(slot: PointSlot, point: LatLng) {
         val placePoint = point.toCurrentLocationPoint()
         val keyPrefix = if (slot == PointSlot.ORIGIN) KEY_ORIGIN_PREFIX else KEY_DEST_PREFIX
@@ -650,13 +577,11 @@ class RouteSearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Không làm ảnh hưởng kết quả tìm đường nếu ghi lịch sử thất bại.
             }
         }
     }
 
     private fun cancelActiveJobs() {
-        initialArgsJob?.cancel()
         searchJob?.cancel()
         locationPickJob?.cancel()
         requestVersion++
@@ -690,13 +615,6 @@ class RouteSearchViewModel(
         return stored.coerceIn(PlanningConfig.MIN_MAX_ROUTES, PlanningConfig.MAX_MAX_ROUTES)
     }
 
-    private fun FavoritePlace.toPlacePoint(): PlacePoint = PlacePoint(
-        name = name,
-        lat = lat,
-        lng = lng,
-        source = PlaceSource.Favorite
-    )
-
     private fun LatLng.toCurrentLocationPoint(): PlacePoint = PlacePoint(
         name = CURRENT_LOCATION_NAME,
         lat = latitude,
@@ -709,8 +627,6 @@ class RouteSearchViewModel(
         const val LOCATION_UNAVAILABLE_NOTICE: String =
             "Chưa lấy được vị trí hiện tại. Thử lại hoặc chọn điểm thủ công."
 
-        const val ARG_FROM: String = "from"
-        const val ARG_TO: String = "to"
         const val ARG_ORIG_NAME: String = "origName"
         const val ARG_ORIG_LAT: String = "origLat"
         const val ARG_ORIG_LNG: String = "origLng"
@@ -723,13 +639,6 @@ class RouteSearchViewModel(
         private const val KEY_MAX_ROUTES = "route_search_max_routes"
         private const val KEY_INITIAL_ARGS_APPLIED = "route_search_initial_args_applied"
     }
-}
-
-private fun SavedStateHandle.readLongArg(key: String): Long? = when (val raw = get<Any?>(key)) {
-    is Long -> raw
-    is Int -> raw.toLong()
-    is String -> raw.toLongOrNull()
-    else -> null
 }
 
 private fun SavedStateHandle.readDoubleArg(key: String): Double? = when (val raw = get<Any?>(key)) {

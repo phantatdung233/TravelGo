@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
@@ -96,10 +95,6 @@ fun PlanOverlay.toMapFocusOverlay(timeline: PlanTimeline): MapFocusOverlay {
     )
 }
 
-/**
- * Màn Xem bản đồ phương án: Header xanh số tuyến + thời gian, bản đồ lộ trình trên cùng
- * và danh sách từng chặng bên dưới.
- */
 @Composable
 fun PlanMapDetailScreen(
     timeline: PlanTimeline,
@@ -233,51 +228,6 @@ fun PlanMapDetailScreen(
                             PlanTimelineRow(step = step)
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun PlanDetailContent(
-    timeline: PlanTimeline,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = timeline.routeSummary,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = timeline.totalDurationApproxLabel,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        AppCard(modifier = Modifier.fillMaxWidth()) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("plan-detail-list")
-            ) {
-                itemsIndexed(timeline.steps) { index, step ->
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = Spacing.md),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                    }
-                    PlanTimelineRow(step = step)
                 }
             }
         }

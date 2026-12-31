@@ -7,15 +7,12 @@ import com.travelgo.app.core.domain.CURRENT_LOCATION_MAX_AGE_MS
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteStopsRepository
-import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
 import com.travelgo.app.core.domain.SearchHistoryRepository
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.DatasetCounts
 import com.travelgo.app.core.model.DatasetManifest
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.HOME_LABEL
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
@@ -25,7 +22,6 @@ import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.SearchHistoryEntry
 import com.travelgo.app.core.model.Stop
-import com.travelgo.app.core.model.WORK_LABEL
 import com.travelgo.app.feature.journey.domain.Leg
 import com.travelgo.app.feature.journey.domain.Plan
 import com.travelgo.app.feature.journey.domain.PlanFare
@@ -81,9 +77,6 @@ class RouteSearchViewModelTest {
                 headway = Headway(10, 15),
                 operatingHours = OperatingHours(300, 1200),
                 timeOfTrip = "",
-                totalTrip = "",
-                timetableIn = "",
-                timetableOut = "",
                 directionIds = emptyList()
             ),
             Route(
@@ -96,9 +89,6 @@ class RouteSearchViewModelTest {
                 headway = Headway(10, 15),
                 operatingHours = OperatingHours(300, 1200),
                 timeOfTrip = "",
-                totalTrip = "",
-                timetableIn = "",
-                timetableOut = "",
                 directionIds = emptyList()
             )
         )
@@ -114,17 +104,6 @@ class RouteSearchViewModelTest {
 
     private class FakeDataRepository(private val data: BaselineData) : DataRepository {
         override suspend fun loadBaseline(): BaselineData = data
-    }
-
-    private class FakeFavoritesRepository(initial: List<FavoritePlace> = emptyList()) : FavoritesRepository {
-        private val flow = MutableStateFlow(initial)
-        override fun observeAll(): Flow<List<FavoritePlace>> = flow
-        override suspend fun getAll(): List<FavoritePlace> = flow.value
-        override suspend fun getById(id: Long): FavoritePlace? = flow.value.firstOrNull { it.id == id }
-        override suspend fun save(name: String, defaultName: String, label: String?, group: String?, lat: Double, lng: Double): Long = 0L
-        override suspend fun update(place: FavoritePlace) = Unit
-        override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
-        override suspend fun delete(id: Long) = Unit
     }
 
     private class FakeLocationProvider(
@@ -156,18 +135,16 @@ class RouteSearchViewModelTest {
     private fun createVm(
         planner: RoutePlanner,
         location: CurrentLocationProvider = FakeLocationProvider(permission = false),
-        favorites: List<FavoritePlace> = emptyList(),
-        initialFromId: Long? = null,
-        initialToId: Long? = null,
+        initialOriginPoint: PlacePoint? = null,
+        initialDestinationPoint: PlacePoint? = null,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         clockMillis: () -> Long = { 1_000_000L }
     ): RouteSearchViewModel = RouteSearchViewModel(
         dataRepository = FakeDataRepository(sampleBaseline()),
-        favoritesRepository = FakeFavoritesRepository(favorites),
         locationProvider = location,
         plannerFactory = { planner },
-        initialFromId = initialFromId,
-        initialToId = initialToId,
+        initialOriginPoint = initialOriginPoint,
+        initialDestinationPoint = initialDestinationPoint,
         savedStateHandle = savedStateHandle,
         clockMillis = clockMillis,
         computeDispatcher = Dispatchers.Unconfined
@@ -311,7 +288,7 @@ class RouteSearchViewModelTest {
         idleMain()
         assertEquals(RouteSearchStatus.Resolving, vm.state.value.status)
 
-        vm.setDestination(PlacePoint("Đầm Sen", 10.765, 106.636, PlaceSource.MapPin))
+        vm.setDestination(PlacePoint("Đầm Sen", 10.765, 106.636, PlaceSource.Address))
         assertEquals(RouteSearchStatus.Idle, vm.state.value.status)
 
         firstDeferred.complete(PlanResult.Ready(listOf(samplePlan(600, 0, 50.0))))
@@ -449,21 +426,29 @@ class RouteSearchViewModelTest {
 
     @Test
     fun navigationParamsAutoRunWhenBothProvidedAndPrefillWhenSingleProvided() {
-        val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
-        val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
+        val origin = PlacePoint("Bến Thành", 10.77, 106.69, PlaceSource.Address)
+        val destination = PlacePoint("Suối Tiên", 10.86, 106.80, PlaceSource.Address)
         val planner = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(1000, 0, 90.0))) }
 
-        val commuteVm = createVm(planner, favorites = listOf(home, work), initialFromId = 10L, initialToId = 20L)
+        val pairVm = createVm(
+            planner,
+            initialOriginPoint = origin,
+            initialDestinationPoint = destination
+        )
         idleMain()
-        assertEquals("Nhà", commuteVm.state.value.origin?.name)
-        assertEquals("Công ty", commuteVm.state.value.destination?.name)
+        assertEquals("Bến Thành", pairVm.state.value.origin?.name)
+        assertEquals("Suối Tiên", pairVm.state.value.destination?.name)
         assertEquals(1, planner.calls)
-        assertTrue(commuteVm.state.value.status is RouteSearchStatus.Ready)
+        assertTrue(pairVm.state.value.status is RouteSearchStatus.Ready)
 
         val singlePlanner = FakePlanner { _, _ -> PlanResult.NoRoute }
-        val singleVm = createVm(singlePlanner, favorites = listOf(home, work), initialFromId = 10L, initialToId = null)
+        val singleVm = createVm(
+            singlePlanner,
+            initialOriginPoint = origin,
+            initialDestinationPoint = null
+        )
         idleMain()
-        assertEquals("Nhà", singleVm.state.value.origin?.name)
+        assertEquals("Bến Thành", singleVm.state.value.origin?.name)
         assertNull(singleVm.state.value.destination)
         assertEquals(0, singlePlanner.calls)
         assertEquals(RouteSearchStatus.Idle, singleVm.state.value.status)
@@ -471,16 +456,15 @@ class RouteSearchViewModelTest {
 
     @Test
     fun savedStateHandleRestoresPointsAndRankingWithoutReapplyingInitialArgs() {
-        val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
-        val work = FavoritePlace(20L, "Công ty", WORK_LABEL, null, 10.78, 106.70, 2)
+        val origin = PlacePoint("Chợ Lớn", 10.75, 106.65, PlaceSource.Address)
+        val destination = PlacePoint("Công ty", 10.78, 106.70, PlaceSource.Address)
         val savedState = SavedStateHandle()
         val planner1 = FakePlanner { _, _ -> PlanResult.Ready(listOf(samplePlan(1000, 0, 90.0))) }
 
         val vm1 = createVm(
             planner = planner1,
-            favorites = listOf(home, work),
-            initialFromId = 10L,
-            initialToId = 20L,
+            initialOriginPoint = origin,
+            initialDestinationPoint = destination,
             savedStateHandle = savedState
         )
         idleMain()
@@ -490,9 +474,8 @@ class RouteSearchViewModelTest {
         val planner2 = FakePlanner { _, _ -> PlanResult.NoRoute }
         val vm2 = createVm(
             planner = planner2,
-            favorites = listOf(home, work),
-            initialFromId = 10L,
-            initialToId = 20L,
+            initialOriginPoint = origin,
+            initialDestinationPoint = destination,
             savedStateHandle = savedState
         )
         idleMain()
@@ -509,7 +492,6 @@ class RouteSearchViewModelTest {
             dataRepository = object : DataRepository {
                 override suspend fun loadBaseline(): BaselineData = error("Corrupt JSON")
             },
-            favoritesRepository = FakeFavoritesRepository(),
             locationProvider = FakeLocationProvider(permission = false),
             plannerFactory = { FakePlanner { _, _ -> PlanResult.NoRoute } },
             computeDispatcher = Dispatchers.Unconfined
@@ -644,7 +626,6 @@ class RouteSearchViewModelTest {
         val planner = FakePlanner { _, _ -> PlanResult.NoRoute }
         val vm = RouteSearchViewModel(
             dataRepository = FakeDataRepository(sampleBaseline()),
-            favoritesRepository = FakeFavoritesRepository(),
             locationProvider = FakeLocationProvider(permission = false),
             plannerFactory = { planner },
             initialDestinationPoint = addressDest,
@@ -659,8 +640,7 @@ class RouteSearchViewModelTest {
     }
 
     @Test
-    fun savedStateHandleReadsBothStringAndTypedLongDoubleArgumentsWithoutCastError() {
-        val home = FavoritePlace(10L, "Nhà", HOME_LABEL, null, 10.77, 106.69, 1)
+    fun savedStateHandleReadsBothStringAndTypedDoubleArgumentsWithoutCastError() {
         val noOpWalkProvider = object : WalkRouteProvider {
             override suspend fun route(from: LatLng, to: LatLng): WalkResult =
                 WalkResult.Error(WalkErrorKind.Network)
@@ -678,23 +658,12 @@ class RouteSearchViewModelTest {
         }
         fun vmFrom(handle: SavedStateHandle) = RouteSearchViewModel(
             dataRepository = FakeDataRepository(sampleBaseline()),
-            favoritesRepository = FakeFavoritesRepository(listOf(home)),
             favoriteStopsRepository = noOpStops,
             walkRouteProvider = noOpWalkProvider,
             currentLocationProvider = FakeLocationProvider(permission = false),
             searchHistoryRepository = noOpHistory,
             savedStateHandle = handle
         )
-
-        val stringIdVm = vmFrom(SavedStateHandle(mapOf(RouteSearchViewModel.ARG_FROM to "10")))
-        idleMain()
-        assertEquals("Nhà", stringIdVm.state.value.origin?.name)
-        assertNull(stringIdVm.state.value.destination)
-
-        val typedIdVm = vmFrom(SavedStateHandle(mapOf(RouteSearchViewModel.ARG_TO to 10L)))
-        idleMain()
-        assertNull(typedIdVm.state.value.origin)
-        assertEquals("Nhà", typedIdVm.state.value.destination?.name)
 
         val stringCoordsVm = vmFrom(
             SavedStateHandle(
@@ -736,7 +705,6 @@ class RouteSearchViewModelTest {
 
         val vm = RouteSearchViewModel(
             dataRepository = FakeDataRepository(sampleBaseline()),
-            favoritesRepository = FakeFavoritesRepository(),
             locationProvider = FakeLocationProvider(permission = false),
             plannerFactory = { FakePlanner { _, _ -> PlanResult.NoRoute } },
             favoriteStopsRepository = favoriteStopsRepo,

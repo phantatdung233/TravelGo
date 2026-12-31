@@ -368,11 +368,11 @@ class JourneyPlannerTest {
         assertEquals(listOf(listOf(1), listOf(2), listOf(3, 4)), firstRouteIds)
 
         val callCountBeforeReRank = walk.calls.size
-        val fastest = plans.rankedBy(RankingMode.FASTEST)
+        val reranked = plans.rankedBy(RankingMode.FEWEST_TRANSFERS)
         assertEquals(callCountBeforeReRank, walk.calls.size)
         assertEquals(
-            listOf(listOf(3, 4), listOf(1), listOf(2)),
-            fastest.map { it.legs.filterIsInstance<Leg.Ride>().map(Leg.Ride::routeId) }
+            listOf(listOf(1), listOf(2), listOf(3, 4)),
+            reranked.map { it.legs.filterIsInstance<Leg.Ride>().map(Leg.Ride::routeId) }
         )
 
         val walk60 = FakeWalkProvider { from, to ->
@@ -441,14 +441,7 @@ class JourneyPlannerTest {
             assertTrue("Run $index expected Ready, got $runResult", runResult is PlanResult.Ready)
         }
         val sorted = durationsMs.sorted()
-        val p50 = sorted[sorted.size / 2]
-        val p95 = sorted[((sorted.size - 1) * 0.95).roundToInt()]
         val max = sorted.last()
-        println(
-            "JourneyPlanner 50-run benchmark (JVM ${System.getProperty("java.version")}, " +
-                "${Runtime.getRuntime().availableProcessors()} CPUs): " +
-                "p50=${p50}ms, p95=${p95}ms, max=${max}ms"
-        )
         assertTrue("Expected every plan() run <= 3000 ms, got max=${max}ms", max <= 3000L)
     }
 
@@ -521,7 +514,6 @@ class JourneyPlannerTest {
         }
         assertTrue("Expected Ready for BenThanh->SuoiTien, got $directResult", directResult is PlanResult.Ready)
         val uniqueDirect = directCalls.distinct().size
-        println("PERF_COLD_WALK_DIRECT_MS=$directMs CALLS=$uniqueDirect")
         assertTrue(
             "Expected <= 10 unique walk calls for BenThanh->SuoiTien, got $uniqueDirect (took ${directMs}ms)",
             uniqueDirect <= 10
@@ -538,7 +530,6 @@ class JourneyPlannerTest {
         }
         assertTrue("Expected Ready for Landmark81->TanSonNhat, got $transferResult", transferResult is PlanResult.Ready)
         val uniqueTransfer = transferCalls.distinct().size
-        println("PERF_COLD_WALK_TRANSFER_MS=$transferMs CALLS=$uniqueTransfer")
         assertTrue(
             "Expected <= 14 unique walk calls for Landmark81->TanSonNhat, got $uniqueTransfer (took ${transferMs}ms)",
             uniqueTransfer <= 14
@@ -585,7 +576,7 @@ class JourneyPlannerTest {
     }
 
     private fun place(name: String, lat: Double, lng: Double) =
-        PlacePoint(name = name, lat = lat, lng = lng, source = PlaceSource.MapPin)
+        PlacePoint(name = name, lat = lat, lng = lng, source = PlaceSource.Address)
 
     private fun stop(id: Int, lat: Double, lng: Double) = Stop(
         id = id,
@@ -610,9 +601,6 @@ class JourneyPlannerTest {
         headway = headway,
         operatingHours = OperatingHours(300, 1200),
         timeOfTrip = "30",
-        totalTrip = "40",
-        timetableIn = "",
-        timetableOut = "",
         directionIds = emptyList()
     )
 

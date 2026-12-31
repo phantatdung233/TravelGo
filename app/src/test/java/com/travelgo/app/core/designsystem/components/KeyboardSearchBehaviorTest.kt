@@ -73,7 +73,7 @@ private class SpyKeyboardController : SoftwareKeyboardController {
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], fontScale = 1.0f, application = Application::class)
-class KeyboardSearchDiagnosisTest {
+class KeyboardSearchBehaviorTest {
 
     @get:Rule
     val compose = createComposeRule()
@@ -270,7 +270,6 @@ class KeyboardSearchDiagnosisTest {
                         StationMap(
                             state = MapUiState(
                                 index = index,
-                                radius = 500,
                                 searchIndex = searchIdx
                             ),
                             onOpenSettings = {},

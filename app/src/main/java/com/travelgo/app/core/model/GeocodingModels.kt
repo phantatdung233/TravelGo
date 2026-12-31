@@ -39,8 +39,7 @@ enum class GeocodeErrorKind {
 
 sealed interface GeocodeResult {
     data class Ok(
-        val items: List<GeocodePlace>,
-        val fromCache: Boolean = false
+        val items: List<GeocodePlace>
     ) : GeocodeResult
 
     data object Empty : GeocodeResult

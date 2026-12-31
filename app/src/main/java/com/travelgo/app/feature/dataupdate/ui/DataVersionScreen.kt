@@ -420,16 +420,6 @@ fun DataVersionScreen(
                         )
                     }
                 }
-
-                item(key = "osm-footer") {
-                    Text(
-                        text = "© OpenStreetMap contributors",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
             }
         }
     }

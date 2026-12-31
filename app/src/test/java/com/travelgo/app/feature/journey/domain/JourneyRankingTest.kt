@@ -7,7 +7,7 @@ import org.junit.Test
 class JourneyRankingTest {
 
     @Test
-    fun leastWalkingRankingSortsByWalkMetersThenDurationThenTransfers() {
+    fun fewestTransfersRankingSortsByTransfersThenDurationThenWalkMeters() {
         val walkLeg100 = Leg.Walk(LatLng(10.7, 106.7), LatLng(10.701, 106.7), emptyList(), 100.0, 80)
         val walkLeg350 = Leg.Walk(LatLng(10.7, 106.7), LatLng(10.703, 106.7), emptyList(), 350.0, 280)
         val ride10km = Leg.Ride(
@@ -21,25 +21,32 @@ class JourneyRankingTest {
             distanceMeters = 10_000.0
         )
 
-        val fastButLongWalk = Plan(
+        val directLongWalk = Plan(
             legs = listOf(walkLeg350, ride10km),
-            totalSeconds = 1800,
+            totalSeconds = 2100,
             transferCount = 0,
             walkMeters = 350.0,
             fare = PlanFare(7000, listOf(7000))
         )
-        val slowerButShortWalk = Plan(
+        val directFaster = Plan(
             legs = listOf(walkLeg100, ride10km),
-            totalSeconds = 2100,
+            totalSeconds = 1800,
+            transferCount = 0,
+            walkMeters = 100.0,
+            fare = PlanFare(7000, listOf(7000))
+        )
+        val transferFastest = Plan(
+            legs = listOf(walkLeg100, ride10km),
+            totalSeconds = 1500,
             transferCount = 1,
             walkMeters = 100.0,
             fare = PlanFare(12000, listOf(6000, 6000))
         )
 
-        val leastWalking = listOf(fastButLongWalk, slowerButShortWalk).rankedBy(RankingMode.LEAST_WALKING)
-        assertEquals(listOf(slowerButShortWalk, fastButLongWalk), leastWalking)
-        assertEquals(10_350.0, fastButLongWalk.totalDistanceMeters, 1e-6)
-        assertEquals("10,4 km", formatPlanDistance(fastButLongWalk.totalDistanceMeters))
+        val ranked = listOf(transferFastest, directLongWalk, directFaster).rankedBy(RankingMode.FEWEST_TRANSFERS)
+        assertEquals(listOf(directFaster, directLongWalk, transferFastest), ranked)
+        assertEquals(10_350.0, directLongWalk.totalDistanceMeters, 1e-6)
+        assertEquals("10,4 km", formatPlanDistance(directLongWalk.totalDistanceMeters))
         assertEquals("450 m", formatPlanDistance(450.0))
     }
 }

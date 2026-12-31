@@ -13,7 +13,6 @@ import com.travelgo.app.core.model.DataUpdateResult
 import com.travelgo.app.core.model.DataUpdateSummary
 import com.travelgo.app.core.model.DatasetManifest
 import com.travelgo.app.core.model.computeManifestSummarySha256
-import com.travelgo.app.core.model.formatActiveDataSourceLabel
 import com.travelgo.app.core.model.formatShortSha256
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -61,34 +60,20 @@ sealed interface DataVersionUiState {
 fun DataVersionUiState.toSummary(): DataUpdateSummary = when (this) {
     DataVersionUiState.Loading -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Chưa đồng bộ",
-        checking = false,
-        errorMessage = null,
         datasetSummary = "Đang tải dữ liệu nền..."
     )
     DataVersionUiState.Empty -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Chưa đồng bộ",
-        checking = false,
-        errorMessage = null,
         datasetSummary = "Chưa có dữ liệu nền"
     )
     DataVersionUiState.Error -> DataUpdateSummary(
         version = null,
-        sourceLabel = "Chưa đồng bộ",
-        checking = false,
-        errorMessage = "Không đọc được bộ dữ liệu nền",
         datasetSummary = "Không đọc được bộ dữ liệu nền"
     )
     is DataVersionUiState.Success -> {
         val numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
         DataUpdateSummary(
             version = manifest.version,
-            sourceLabel = formatActiveDataSourceLabel(source),
-            checking = updateStatus is UpdateCheckStatus.Checking,
-            errorMessage = (updateStatus as? UpdateCheckStatus.Error)?.let {
-                it.detailMessage ?: updateFailureMessage(it.reason)
-            },
             datasetSummary = "${numbers.format(manifest.counts.routes)} tuyến, ${numbers.format(manifest.counts.stops)} trạm"
         )
     }
@@ -203,7 +188,7 @@ class DataVersionViewModel internal constructor(
                             lastCheckedAtEpochMillis = lastChecked
                         )
                     }
-                    is DataUpdateResult.UpToDate,
+                    DataUpdateResult.UpToDate,
                     DataUpdateResult.Throttled -> {
                         val loaded = runCatching {
                             val data = dataRepository.loadBaseline()

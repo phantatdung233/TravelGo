@@ -8,7 +8,6 @@ import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
-import com.travelgo.app.core.model.isVinBus
 import com.travelgo.app.core.model.naturalCompare
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -34,8 +33,7 @@ data class SavedRouteSummary(
     val routeNo: String,
     val name: String,
     val fareVnd: Int,
-    val operatingHours: OperatingHours,
-    val isVinBus: Boolean = false
+    val operatingHours: OperatingHours
 )
 
 data class FavoritesScreenState(
@@ -190,8 +188,7 @@ class FavoritesViewModel internal constructor(
                     routeNo = route.routeNo,
                     name = route.name,
                     fareVnd = route.fareVnd,
-                    operatingHours = route.operatingHours,
-                    isVinBus = route.isVinBus()
+                    operatingHours = route.operatingHours
                 )
             }
         val stillLoading = combinedError == null && (!baselineLoaded || (!stopsObserved && !routesObserved))

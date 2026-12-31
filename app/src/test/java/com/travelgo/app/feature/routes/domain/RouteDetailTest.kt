@@ -68,9 +68,6 @@ class RouteDetailTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1230),
             timeOfTrip = "35",
-            totalTrip = "120",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R1:0")
         )
         val detail = DirectionDetail(
@@ -167,9 +164,6 @@ class RouteDetailTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1230),
             timeOfTrip = "30",
-            totalTrip = "80",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R42:1")
         )
         val returnOnlyDirection = RouteDirection(
@@ -191,8 +185,8 @@ class RouteDetailTest {
         assertEquals(MapSimulatedRouteRef(42, 1), singleMulti.activeSimulatedRoute)
 
         val markers = listOf(
-            SimulatedBusPosition("b0", 42, directionIndex = 0, busIndex = 0, position = s1.location, bearingDegrees = 90f, isDwelling = false),
-            SimulatedBusPosition("b1", 42, directionIndex = 1, busIndex = 0, position = s2.location, bearingDegrees = 270f, isDwelling = true, dwellingStopId = s2.id)
+            SimulatedBusPosition("b0", 42, directionIndex = 0, position = s1.location, bearingDegrees = 90f),
+            SimulatedBusPosition("b1", 42, directionIndex = 1, position = s2.location, bearingDegrees = 270f)
         ).toMapBusMarkers()
         assertEquals(2, markers.size)
         assertEquals(MapBusDirection.Outbound, markers[0].direction)

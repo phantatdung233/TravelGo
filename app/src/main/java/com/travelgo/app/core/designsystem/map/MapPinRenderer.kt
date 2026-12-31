@@ -26,8 +26,6 @@ internal fun movingBusBitmapCacheSizeKb(): Int = movingBusBitmapCache.size()
 
 internal fun movingBusBitmapCacheMaxSizeKb(): Int = movingBusBitmapCache.maxSize()
 
-internal fun staticMarkerBitmapCacheSize(): Int = staticMarkerBitmapCache.size
-
 internal enum class PinGlyph { BUS, ORIGIN, TRANSFER, ALIGHT, DESTINATION }
 
 internal fun cachedGpsLocationBitmap(

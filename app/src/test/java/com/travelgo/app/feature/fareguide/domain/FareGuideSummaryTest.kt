@@ -24,9 +24,6 @@ class FareGuideSummaryTest {
         headway = Headway(10, 15),
         operatingHours = OperatingHours(300, 1230),
         timeOfTrip = "40",
-        totalTrip = "100",
-        timetableIn = "",
-        timetableOut = "",
         directionIds = listOf("R$id:0", "R$id:1")
     )
 

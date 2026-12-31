@@ -21,7 +21,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -52,9 +51,6 @@ class DataVersionViewModelTest {
         headway = Headway(10, 15),
         operatingHours = OperatingHours(300, 1200),
         timeOfTrip = "30",
-        totalTrip = "50",
-        timetableIn = "",
-        timetableOut = "",
         directionIds = emptyList()
     )
 
@@ -138,8 +134,7 @@ class DataVersionViewModelTest {
             UpdateCheckStatus.Checking,
             (model.state.value as DataVersionUiState.Success).updateStatus
         )
-        assertTrue(model.state.value.toSummary().checking)
-        nextResult.complete(DataUpdateResult.UpToDate("1.0.0"))
+        nextResult.complete(DataUpdateResult.UpToDate)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(
             UpdateCheckStatus.UpToDate,
@@ -160,7 +155,6 @@ class DataVersionViewModelTest {
         assertEquals("1.0.0", afterError.manifest.version)
         assertEquals(ActiveDataSource.NotSynced, afterError.source)
         assertEquals(UpdateCheckStatus.Error(DataUpdateFailureReason.CHECKSUM_MISMATCH), afterError.updateStatus)
-        assertNotNull(afterError.toSummary().errorMessage)
 
         nextResult = CompletableDeferred()
         model.checkForUpdates()
@@ -185,8 +179,6 @@ class DataVersionViewModelTest {
 
         val summary = afterUpdate.toSummary()
         assertEquals("1.0.1", summary.version)
-        assertFalse(summary.checking)
-        assertNull(summary.errorMessage)
         assertEquals("118 tuyến, 4.279 trạm", summary.datasetSummary)
     }
 
@@ -223,7 +215,6 @@ class DataVersionViewModelTest {
     fun toSummaryMapsLoadingEmptyAndErrorStates() {
         val loading = DataVersionUiState.Loading.toSummary()
         assertNull(loading.version)
-        assertEquals("Chưa đồng bộ", loading.sourceLabel)
         assertEquals("Đang tải dữ liệu nền...", loading.datasetSummary)
 
         val empty = DataVersionUiState.Empty.toSummary()
@@ -232,7 +223,7 @@ class DataVersionViewModelTest {
 
         val error = DataVersionUiState.Error.toSummary()
         assertNull(error.version)
-        assertNotNull(error.errorMessage)
+        assertEquals("Không đọc được bộ dữ liệu nền", error.datasetSummary)
     }
 
     @Test
@@ -272,7 +263,7 @@ class DataVersionViewModelTest {
             repository = repo,
             updater = object : DataUpdater {
                 override suspend fun checkAndApply(manual: Boolean): DataUpdateResult =
-                    DataUpdateResult.UpToDate("1.0.1")
+                    DataUpdateResult.UpToDate
             }
         )
         shadowOf(Looper.getMainLooper()).idle()

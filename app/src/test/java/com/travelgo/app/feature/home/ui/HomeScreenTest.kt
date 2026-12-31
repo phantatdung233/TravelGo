@@ -146,7 +146,6 @@ abstract class HomeScreenChecks {
                                 HomeSavedStop(
                                     stationId = 35,
                                     name = "Công trường Quách Thị Trang",
-                                    address = "Quận 1",
                                     routeNumbers = listOf("01", "19", "53", "152")
                                 )
                             )
@@ -195,7 +194,7 @@ abstract class HomeScreenChecks {
             )
         )
         val savedStops = listOf(
-            HomeSavedStop(35, "Bến xe buýt Sài Gòn", "Quận 1", listOf("01", "19"))
+            HomeSavedStop(35, "Bến xe buýt Sài Gòn", listOf("01", "19"))
         )
         val savedRoutes = listOf(
             HomeSavedRoute(19, "19", "Bến Thành - ĐH Quốc Gia", 7000)
@@ -228,7 +227,6 @@ abstract class HomeScreenChecks {
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("home-recent-section"))
         compose.onNodeWithText("Gần đây").assertIsDisplayed()
 
-        // Mỗi nhóm trong Gần đây đều có header riêng theo thứ tự: Lịch sử -> Tuyến -> Trạm
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("home-recent-header-history"))
         compose.onNodeWithTag("home-recent-header-history").assertIsDisplayed()
         compose.onNodeWithText("Lịch sử").assertIsDisplayed()
@@ -263,18 +261,12 @@ abstract class HomeScreenChecks {
         )
     }
 
-    @Test fun recentHeaderAlwaysShownAndEmptyOmitsNearestStopCard() {
+    @Test fun recentHeaderAlwaysShownWhenEmpty() {
         compose.setContent {
             TravelGoTheme {
                 HomeScreen(
                     state = HomeUiState(
-                        initializing = false,
-                        nearestStop = HomeNearestStop(
-                            stationId = 35,
-                            name = "Công trường Quách Thị Trang",
-                            distanceMeters = 140.0,
-                            routeNumbers = listOf("01", "19")
-                        )
+                        initializing = false
                     ),
                     onOpenMapTab = {},
                     onOpenRouteSearch = {},
@@ -294,7 +286,6 @@ abstract class HomeScreenChecks {
         compose.onNodeWithTag("home-recent-header-routes").assertDoesNotExist()
         compose.onNodeWithTag("home-recent-header-stops").assertDoesNotExist()
         compose.onNodeWithTag("home-nearest-stop").assertDoesNotExist()
-        compose.onNodeWithText("Công trường Quách Thị Trang").assertDoesNotExist()
     }
 
     @Test fun shortQueryOmitsTwoCharHintLocalGroupsAndOsmButton() {
@@ -417,13 +408,13 @@ abstract class HomeScreenChecks {
 
     @Test fun groupedResultsNavigateAndOpenFavoriteRoleSheet() {
         val routes = listOf(
-            SearchResult.RouteResult(1, "01", "Bến Thành - Chợ Lớn", "Bến Thành → Chợ Lớn")
+            SearchResult.RouteResult(1, "01", "Bến Thành - Chợ Lớn")
         )
         val stops = listOf(
             SearchResult.StopResult(10, "Chợ Bến Thành", "Quận 1")
         )
         val favorites = listOf(
-            SearchResult.FavoriteResult(99L, "Cà phê Bến Thành", null, null, 10.77, 106.69)
+            SearchResult.SavedStopResult(99, "Cà phê Bến Thành", "Quận 1", 10.77, 106.69)
         )
         var openedRoute: Int? = null
         var openedStop: Int? = null
@@ -439,7 +430,7 @@ abstract class HomeScreenChecks {
                         searchQuery = "ben thanh",
                         searchState = UnifiedSearchUiState.Success(
                             query = "ben thanh",
-                            results = GroupedSearchResults("ben thanh", routes, stops, favorites)
+                            results = GroupedSearchResults(routes, stops, favorites)
                         )
                     ),
                     onOpenMapTab = {},
@@ -486,7 +477,7 @@ abstract class HomeScreenChecks {
 
     @Test fun hidesEmptyGroupHeadersWhenOnlyRoutesMatch() {
         val routes = listOf(
-            SearchResult.RouteResult(81, "60-1", "BX Miền Tây - BX Biên Hòa", "")
+            SearchResult.RouteResult(81, "60-1", "BX Miền Tây - BX Biên Hòa")
         )
         compose.setContent {
             TravelGoTheme {
@@ -496,7 +487,7 @@ abstract class HomeScreenChecks {
                         searchQuery = "60",
                         searchState = UnifiedSearchUiState.Success(
                             query = "60",
-                            results = GroupedSearchResults("60", routes = routes)
+                            results = GroupedSearchResults(routes = routes)
                         )
                     ),
                     onOpenMapTab = {},
@@ -515,7 +506,7 @@ abstract class HomeScreenChecks {
 
     @Test fun limitsDisplayedRoutesAndStopsToTopClosestAndHidesOsmButton() {
         val routes = (1..6).map { i ->
-            SearchResult.RouteResult(i, "0$i", "Tuyến mẫu $i", "A → B")
+            SearchResult.RouteResult(i, "0$i", "Tuyến mẫu $i")
         }
         val stops = (1..6).map { i ->
             SearchResult.StopResult(100 + i, "Trạm mẫu $i", "Địa chỉ $i")
@@ -528,7 +519,7 @@ abstract class HomeScreenChecks {
                         searchQuery = "mau",
                         searchState = UnifiedSearchUiState.Success(
                             query = "mau",
-                            results = GroupedSearchResults("mau", routes = routes, stops = stops)
+                            results = GroupedSearchResults(routes = routes, stops = stops)
                         )
                     ),
                     onOpenMapTab = {},
@@ -574,7 +565,6 @@ abstract class HomeScreenChecks {
             .fetchSemanticsNode()
             .boundsInRoot
 
-        // Phải có lớp viền xám bao quanh phần bản đồ
         val borderNode = compose.onNodeWithTag("home-map-preview-border", useUnmergedTree = true)
             .assertExists()
             .fetchSemanticsNode()
@@ -583,7 +573,6 @@ abstract class HomeScreenChecks {
         }
         assertTrue("Expected dedicated gray border overlay around map preview", hasBorder)
 
-        // Nút "Mở bản đồ" nằm sát góc trên bên phải của khung bản đồ (không bị đẩy xuống bởi minTouchTarget)
         val openButtonBounds = compose.onNodeWithTag("home-map-open-button", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()

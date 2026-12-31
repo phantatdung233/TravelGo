@@ -16,8 +16,6 @@ import com.travelgo.app.core.model.GeocodeErrorKind
 import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
-import com.travelgo.app.feature.map.domain.STATION_SEARCH_RADII
-import com.travelgo.app.feature.map.domain.StationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -30,7 +28,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import javax.inject.Inject
 
 const val DEFAULT_MAP_ADDRESS_DEBOUNCE_MS = 500L
@@ -38,7 +35,6 @@ const val DEFAULT_MAP_ADDRESS_DEBOUNCE_MS = 500L
 @HiltViewModel
 class MapViewModel internal constructor(
     private val dataRepository: DataRepository,
-    private val stationPreferencesStore: StationPreferencesStore,
     private val computeDispatcher: CoroutineDispatcher,
     private val favoriteStopsRepository: FavoriteStopsRepository? = null,
     private val geocodingProvider: GeocodingProvider? = null,
@@ -49,12 +45,10 @@ class MapViewModel internal constructor(
     @Inject
     constructor(
         dataRepository: DataRepository,
-        stationPreferencesStore: StationPreferencesStore,
         favoriteStopsRepository: FavoriteStopsRepository,
         geocodingProvider: GeocodingProvider
     ) : this(
         dataRepository = dataRepository,
-        stationPreferencesStore = stationPreferencesStore,
         computeDispatcher = Dispatchers.Default,
         favoriteStopsRepository = favoriteStopsRepository,
         geocodingProvider = geocodingProvider,
@@ -83,7 +77,6 @@ class MapViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ bản đồ hoạt động bình thường nếu chưa đọc được danh sách trạm yêu thích.
             }
         }
     }
@@ -96,7 +89,6 @@ class MapViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Bỏ qua nếu ghi DB thất bại.
             }
         }
     }
@@ -106,16 +98,13 @@ class MapViewModel internal constructor(
         mutableState.update {
             it.copy(
                 index = null,
-                radius = null,
                 stationsFailed = false,
-                saveFailed = false,
                 searchIndex = null,
                 busTracker = null
             )
         }
         loadJob = viewModelScope.launch {
             try {
-                val radius = stationPreferencesStore.readRadius()
                 val data = dataRepository.loadBaseline()
                 val (index, searchIdx, busTracker) = withContext(computeDispatcher) {
                     Triple(
@@ -127,7 +116,6 @@ class MapViewModel internal constructor(
                 mutableState.update {
                     it.copy(
                         index = index,
-                        radius = radius,
                         stationsFailed = false,
                         searchIndex = searchIdx,
                         busTracker = busTracker
@@ -139,7 +127,6 @@ class MapViewModel internal constructor(
                 mutableState.update {
                     it.copy(
                         index = null,
-                        radius = null,
                         stationsFailed = true,
                         searchIndex = null,
                         busTracker = null
@@ -167,20 +154,6 @@ class MapViewModel internal constructor(
 
     fun clearFocusOverlay() {
         mutableState.update { it.copy(focusOverlay = null) }
-    }
-
-    fun setRadius(radius: Int) {
-        if (radius !in STATION_SEARCH_RADII) return
-        viewModelScope.launch {
-            try {
-                stationPreferencesStore.saveRadius(radius)
-                mutableState.update { it.copy(radius = radius, saveFailed = false) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: IOException) {
-                mutableState.update { it.copy(saveFailed = true) }
-            }
-        }
     }
 
     fun updatePermission(permission: LocationPermissionState) {

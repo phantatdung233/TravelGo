@@ -22,8 +22,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.preferencesOf
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.map.MapFocusLayer
@@ -45,11 +43,8 @@ import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Stop
-import com.travelgo.app.feature.map.data.readStationRadius
 import com.travelgo.app.testutil.findMapView
 import com.travelgo.app.testutil.settleImmediateFrames
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,16 +59,6 @@ import org.osmdroid.views.overlay.Polyline
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.IOException
-
-class StationRadiusTest {
-    @Test fun readsSavedRadiusOrFallsBackOnIoError() = runBlocking {
-        val key = intPreferencesKey("searchRadiusMeters")
-        assertEquals(1000, readStationRadius(flowOf(preferencesOf(key to 1000))))
-        assertEquals(500, readStationRadius(flowOf(preferencesOf(key to 42))))
-        assertEquals(500, readStationRadius(flow { throw IOException() }))
-    }
-}
 
 @Config(sdk = [34], fontScale = 1.0f, application = Application::class)
 class StationMapTest : StationChecks()
@@ -103,7 +88,6 @@ abstract class StationChecks {
         var state by mutableStateOf(
             MapUiState(
                 index = index,
-                radius = 500,
                 searchIndex = searchIdx,
                 addressSearchState = AddressSearchState.Success(listOf(samplePlace))
             )
@@ -203,7 +187,6 @@ abstract class StationChecks {
             permission = LocationPermissionState.Granted,
             myLocation = stop.location,
             index = index,
-            radius = 500,
             selectedStopId = stop.id
         )
 
@@ -288,7 +271,6 @@ abstract class StationChecks {
             permission = LocationPermissionState.Granted,
             myLocation = stop.location,
             index = index,
-            radius = 500,
             selectedStopId = stop.id
         )
 
@@ -371,7 +353,6 @@ abstract class StationChecks {
         val searchIdx = SearchIndex.from(data = baseline)
         val state = MapUiState(
             index = index,
-            radius = 500,
             searchIndex = searchIdx
         )
 
@@ -423,7 +404,6 @@ abstract class StationChecks {
         )
         val state = MapUiState(
             index = index,
-            radius = 500,
             searchIndex = searchIdx,
             addressSearchState = AddressSearchState.Success(listOf(samplePlace))
         )
@@ -496,7 +476,6 @@ abstract class StationChecks {
                 permission = LocationPermissionState.Granted,
                 myLocation = stop.location,
                 index = index,
-                radius = 500,
                 selectedStopId = stop.id,
                 focusOverlay = overlay
             )
@@ -637,7 +616,6 @@ abstract class StationChecks {
                             permission = LocationPermissionState.Granted,
                             myLocation = stop.location,
                             index = index,
-                            radius = 500,
                             focusOverlay = overlay
                         ),
                         onOpenSettings = {},
@@ -739,7 +717,6 @@ abstract class StationChecks {
                 myLocation = stop.location,
                 online = false,
                 index = index,
-                radius = 500,
                 searchIndex = searchIdx,
                 selectedStopId = stop.id,
                 busTracker = tracker,

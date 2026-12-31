@@ -4,7 +4,6 @@ enum class PlaceSource {
     Station,
     Favorite,
     CurrentLocation,
-    MapPin,
     Address
 }
 

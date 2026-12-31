@@ -178,7 +178,7 @@ class BackendSnapshotContractTest {
             assertEquals(expectedCounts, data102.manifest.counts)
             assertEquals(5000, data102.routes.first { it.id == 1 }.fareVnd)
             assertEquals(pkg102.zipSha256, (repo.activeSource() as ActiveDataSource.Remote).packageSha256)
-            assertEquals(DataUpdateResult.UpToDate("1.0.2"), updater.checkAndApply(manual = true))
+            assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = true))
 
             assertRoutingWorksOnSyncedDataset(data102)
         } finally {
@@ -288,7 +288,7 @@ class BackendSnapshotContractTest {
         assertEquals(originalFare, data102.routes.first { it.id == 1 }.fareVnd)
         val sha102 = (repo.activeSource() as ActiveDataSource.Remote).packageSha256
         assertNotEquals(sha101, sha102)
-        assertEquals(DataUpdateResult.UpToDate("1.0.2"), updater.checkAndApply(manual = true))
+        assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = true))
 
         assertRoutingWorksOnSyncedDataset(data102)
     }
