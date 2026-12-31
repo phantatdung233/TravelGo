@@ -11,7 +11,7 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
   it("publishes 1.0.0 -> 1.0.1 excluding orphan stops, serves package with ETag, and rolls back to 1.0.2", async () => {
     const ctx = await createTestContext();
     try {
-      const seeded = seedMinimalRoute(ctx.db);
+      const seeded = await seedMinimalRoute(ctx.db);
 
       // 1. Publish initial release 1.0.0.
       const rel100Res = await ctx.app.inject({
@@ -222,7 +222,7 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
   it("serializes concurrent publishRelease calls into distinct sequential versions with valid SHA-256 and enforces single-active DB index", async () => {
     const ctx = await createTestContext();
     try {
-      seedMinimalRoute(ctx.db);
+      await seedMinimalRoute(ctx.db);
 
       // Seed initial 1.0.0 release.
       const initRes = await ctx.app.inject({
@@ -282,16 +282,14 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(activeReleases[0].version).toBe("1.0.2");
 
       // Partial unique index prevents two active rows at SQLite level.
-      expect(() =>
-        ctx.db
-          .prepare(
-            `INSERT INTO dataset_releases (
-              version, released_at, size_bytes, sha256, storage_key,
-              notes, rollback_from_version, counts_json, is_active, created_at
-            ) VALUES ('9.9.9', '2026-12-31T00:00:00+07:00', 10, 'abc', 'baseline-9.9.9.zip', '', NULL, '{}', 1, '2026-12-31T00:00:00.000Z')`,
-          )
-          .run(),
-      ).toThrow();
+      await expect(
+        ctx.db.execute(
+          `INSERT INTO dataset_releases (
+            version, released_at, size_bytes, sha256, storage_key,
+            notes, rollback_from_version, counts_json, is_active, created_at
+          ) VALUES ('9.9.9', '2026-12-31T00:00:00+07:00', 10, 'abc', 'baseline-9.9.9.zip', '', NULL, '{}', 1, '2026-12-31T00:00:00.000Z')`,
+        ),
+      ).rejects.toThrow();
     } finally {
       await ctx.close();
     }

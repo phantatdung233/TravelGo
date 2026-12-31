@@ -6,18 +6,37 @@ const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const BACKEND_ROOT = path.resolve(MODULE_DIR, "..");
 export const DEFAULT_ADMIN_PASSWORD = "change-me-admin-password";
 export const DEFAULT_SESSION_SECRET = "change-me-session-secret";
+export const DEFAULT_GITHUB_PAGES_BRANCH = "gh-pages";
+
+const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REMOTE_TURSO_URL_REGEX = /^(?:libsql|https|wss):\/\//i;
 
 export interface AppConfig {
   port: number;
   host: string;
   databasePath: string;
+  tursoDatabaseUrl?: string;
+  tursoAuthToken?: string;
   releasesDir: string;
+  githubStorageRepo?: string;
+  githubStorageToken?: string;
+  githubPagesBranch: string;
+  githubPagesCname?: string;
+  autoSeedOnStart: boolean;
   adminPassword: string;
   sessionSecret: string;
   routingSnapUrl: string;
   corsOrigin: string;
   cookieSecure: boolean;
   seedRawDir: string;
+}
+
+function optionalNonEmpty(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function loadDotEnvIfPresent(envPath: string): void {
@@ -118,11 +137,83 @@ export function loadConfig(
     cookieSecure = isProduction;
   }
 
+  const tursoDatabaseUrl = optionalNonEmpty(
+    overrides.tursoDatabaseUrl !== undefined
+      ? overrides.tursoDatabaseUrl
+      : env.TURSO_DATABASE_URL,
+  );
+  const tursoAuthToken = optionalNonEmpty(
+    overrides.tursoAuthToken !== undefined
+      ? overrides.tursoAuthToken
+      : env.TURSO_AUTH_TOKEN,
+  );
+  if (
+    isProduction &&
+    tursoDatabaseUrl &&
+    REMOTE_TURSO_URL_REGEX.test(tursoDatabaseUrl) &&
+    !tursoAuthToken
+  ) {
+    throw new Error(
+      "Môi trường production yêu cầu TURSO_AUTH_TOKEN khi cấu hình TURSO_DATABASE_URL từ xa.",
+    );
+  }
+
+  const githubStorageRepo = optionalNonEmpty(
+    overrides.githubStorageRepo !== undefined
+      ? overrides.githubStorageRepo
+      : env.GITHUB_STORAGE_REPO,
+  );
+  const githubStorageToken = optionalNonEmpty(
+    overrides.githubStorageToken !== undefined
+      ? overrides.githubStorageToken
+      : env.GITHUB_STORAGE_TOKEN,
+  );
+  if (githubStorageRepo && !githubStorageToken) {
+    throw new Error(
+      "Đã cấu hình GITHUB_STORAGE_REPO nhưng thiếu GITHUB_STORAGE_TOKEN.",
+    );
+  }
+  if (!githubStorageRepo && githubStorageToken) {
+    throw new Error(
+      "Đã cấu hình GITHUB_STORAGE_TOKEN nhưng thiếu GITHUB_STORAGE_REPO.",
+    );
+  }
+  if (githubStorageRepo && !GITHUB_REPO_REGEX.test(githubStorageRepo)) {
+    throw new Error(
+      `GITHUB_STORAGE_REPO không đúng định dạng "owner/repo": "${githubStorageRepo}".`,
+    );
+  }
+
+  const githubPagesBranch =
+    optionalNonEmpty(
+      overrides.githubPagesBranch !== undefined
+        ? overrides.githubPagesBranch
+        : env.GITHUB_PAGES_BRANCH,
+    ) ?? DEFAULT_GITHUB_PAGES_BRANCH;
+
+  const githubPagesCname = optionalNonEmpty(
+    overrides.githubPagesCname !== undefined
+      ? overrides.githubPagesCname
+      : env.GITHUB_PAGES_CNAME,
+  );
+
+  const autoSeedOnStart =
+    overrides.autoSeedOnStart !== undefined
+      ? overrides.autoSeedOnStart
+      : (env.AUTO_SEED_ON_START ?? "").trim().toLowerCase() === "true";
+
   return {
     port: overrides.port ?? port,
     host: overrides.host ?? env.HOST ?? "0.0.0.0",
     databasePath,
+    tursoDatabaseUrl,
+    tursoAuthToken,
     releasesDir,
+    githubStorageRepo,
+    githubStorageToken,
+    githubPagesBranch,
+    githubPagesCname,
+    autoSeedOnStart,
     adminPassword,
     sessionSecret,
     routingSnapUrl:

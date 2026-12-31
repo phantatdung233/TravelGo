@@ -44,7 +44,7 @@ export async function registerAdminReleasesRoutes(
     "/api/admin/releases",
     { preHandler: deps.requireAdminAuth },
     async () => {
-      return { items: deps.releaseService.listReleases() };
+      return { items: await deps.releaseService.listReleases() };
     },
   );
 

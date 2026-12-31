@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DatabaseSync } from "node:sqlite";
-import { withTransaction } from "../db/database.js";
+import type { SqlDatabase, SqlExecutor, SqlStatement } from "../db/database.js";
 import {
   computePolylineLengthMeters,
   parsePathPoints,
@@ -15,6 +14,7 @@ import type { ReleaseStorage } from "../storage/releaseStorage.js";
 const REGULAR_TYPE_PREFIXES = ["Phổ thông", "Công nhân"] as const;
 const INITIAL_VERSION = "1.0.0";
 const INITIAL_RELEASE_NOTES = "Initial baseline release";
+const SEED_BATCH_SIZE = 250;
 
 interface RawStationRow {
   StationId: number;
@@ -130,6 +130,15 @@ function hasCompletePath(pathText: string): boolean {
   const trimmed = pathText.trim();
   if (!trimmed) return false;
   return trimmed.split(/\s+/).length >= 2;
+}
+
+async function executeChunkedBatch(
+  tx: SqlExecutor,
+  statements: readonly SqlStatement[],
+): Promise<void> {
+  for (let i = 0; i < statements.length; i += SEED_BATCH_SIZE) {
+    await tx.batch(statements.slice(i, i + SEED_BATCH_SIZE));
+  }
 }
 
 export function normalizeRawBaseline(rawDir: string): NormalizedBaseline {
@@ -343,45 +352,35 @@ export interface SeedResult {
 }
 
 export async function seedBaseline(
-  db: DatabaseSync,
+  db: SqlDatabase,
   releaseStorage: ReleaseStorage,
   rawDir: string,
 ): Promise<SeedResult> {
-  const existingRouteCount = (
-    db.prepare("SELECT COUNT(*) AS cnt FROM routes").get() as { cnt: number }
-  ).cnt;
+  const existingRouteRow = await db.queryOne<{ cnt: number }>(
+    "SELECT COUNT(*) AS cnt FROM routes",
+  );
+  const existingRouteCount = Number(existingRouteRow?.cnt ?? 0);
 
   let seededData = false;
   if (existingRouteCount === 0) {
     const normalized = normalizeRawBaseline(rawDir);
     const now = new Date().toISOString();
 
-    withTransaction(db, () => {
-      const insertStop = db.prepare(
-        `INSERT INTO stops (id, name, address, lat, lng, search_key, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      );
-      for (const stop of normalized.stops) {
-        insertStop.run(
-          stop.id,
-          stop.name,
-          stop.address,
-          stop.lat,
-          stop.lng,
-          stop.searchKey,
-          now,
-        );
-      }
+    await db.withTransaction(async (tx) => {
+      const stopStmts: SqlStatement[] = normalized.stops.map((stop) => ({
+        sql: `INSERT INTO stops (id, name, address, lat, lng, search_key, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        args: [stop.id, stop.name, stop.address, stop.lat, stop.lng, stop.searchKey, now],
+      }));
+      await executeChunkedBatch(tx, stopStmts);
 
-      const insertRoute = db.prepare(
-        `INSERT INTO routes (
+      const routeStmts: SqlStatement[] = normalized.routes.map((route) => ({
+        sql: `INSERT INTO routes (
           id, route_no, name, type, operator, fare_vnd,
           headway_min, headway_max, start_minutes, end_minutes,
           time_of_trip, total_trip, timetable_in, timetable_out, status, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PUBLISHED', ?)`,
-      );
-      for (const route of normalized.routes) {
-        insertRoute.run(
+        args: [
           route.id,
           route.routeNo,
           route.name,
@@ -397,20 +396,19 @@ export async function seedBaseline(
           route.timetableIn,
           route.timetableOut,
           now,
-        );
-      }
+        ],
+      }));
+      await executeChunkedBatch(tx, routeStmts);
 
-      const insertDirection = db.prepare(
-        `INSERT INTO directions (id, route_id, direction, name)
-         VALUES (?, ?, ?, ?)`,
-      );
-      const insertVisit = db.prepare(
-        `INSERT INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)
-         VALUES (?, ?, ?, ?, ?)`,
-      );
+      const directionStmts: SqlStatement[] = normalized.directions.map((dir) => ({
+        sql: `INSERT INTO directions (id, route_id, direction, name)
+              VALUES (?, ?, ?, ?)`,
+        args: [dir.id, dir.routeId, dir.direction, dir.name],
+      }));
+      await executeChunkedBatch(tx, directionStmts);
 
+      const visitStmts: SqlStatement[] = [];
       for (const dir of normalized.directions) {
-        insertDirection.run(dir.id, dir.routeId, dir.direction, dir.name);
         for (let i = 0; i < dir.stopIds.length; i += 1) {
           const pathPoints = dir.segments[i]!.pathPoints;
           let lengthMeters = 0;
@@ -420,24 +418,30 @@ export async function seedBaseline(
               lengthMeters = computePolylineLengthMeters(parsed.points);
             }
           }
-          insertVisit.run(
-            dir.id,
-            dir.stationOrders[i]!,
-            dir.stopIds[i]!,
-            pathPoints,
-            lengthMeters,
-          );
+          visitStmts.push({
+            sql: `INSERT INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)
+                  VALUES (?, ?, ?, ?, ?)`,
+            args: [
+              dir.id,
+              dir.stationOrders[i]!,
+              dir.stopIds[i]!,
+              pathPoints,
+              lengthMeters,
+            ],
+          });
         }
       }
+      await executeChunkedBatch(tx, visitStmts);
     });
 
     seededData = true;
   }
 
   const releaseService = new ReleaseService(db, releaseStorage);
-  const existingReleaseCount = (
-    db.prepare("SELECT COUNT(*) AS cnt FROM dataset_releases").get() as { cnt: number }
-  ).cnt;
+  const existingReleaseRow = await db.queryOne<{ cnt: number }>(
+    "SELECT COUNT(*) AS cnt FROM dataset_releases",
+  );
+  const existingReleaseCount = Number(existingReleaseRow?.cnt ?? 0);
 
   let publishedInitialRelease = false;
   if (existingReleaseCount === 0) {
@@ -449,17 +453,26 @@ export async function seedBaseline(
     publishedInitialRelease = true;
   }
 
+  const [routesRow, directionsRow, stopsRow, visitsRow, activeVersion] =
+    await Promise.all([
+      db.queryOne<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM routes"),
+      db.queryOne<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM directions"),
+      db.queryOne<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM stops"),
+      db.queryOne<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM stop_visits"),
+      releaseService.getActiveVersion(),
+    ]);
+
   const counts: DatasetCountsDto = {
-    routes: (db.prepare("SELECT COUNT(*) AS cnt FROM routes").get() as { cnt: number }).cnt,
-    directions: (db.prepare("SELECT COUNT(*) AS cnt FROM directions").get() as { cnt: number }).cnt,
-    stops: (db.prepare("SELECT COUNT(*) AS cnt FROM stops").get() as { cnt: number }).cnt,
-    stopVisits: (db.prepare("SELECT COUNT(*) AS cnt FROM stop_visits").get() as { cnt: number }).cnt,
+    routes: Number(routesRow?.cnt ?? 0),
+    directions: Number(directionsRow?.cnt ?? 0),
+    stops: Number(stopsRow?.cnt ?? 0),
+    stopVisits: Number(visitsRow?.cnt ?? 0),
   };
 
   return {
     seededData,
     publishedInitialRelease,
-    activeVersion: releaseService.getActiveVersion(),
+    activeVersion,
     counts,
   };
 }

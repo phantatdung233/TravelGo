@@ -1,5 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
-import { withTransaction } from "../db/database.js";
+import type { SqlDatabase, SqlExecutor, SqlStatement } from "../db/database.js";
 import {
   computePolylineLengthMeters,
   isSubsidizedRoute,
@@ -116,12 +115,14 @@ export interface VisitWriteItem {
 }
 
 export class TransitService {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqlDatabase) {}
 
-  listRoutes(filter: RouteFilterParams = {}): { items: AdminRouteDto[]; total: number } {
-    const rows = this.db
-      .prepare("SELECT * FROM routes ORDER BY id ASC")
-      .all() as unknown as RouteRow[];
+  async listRoutes(
+    filter: RouteFilterParams = {},
+  ): Promise<{ items: AdminRouteDto[]; total: number }> {
+    const rows = await this.db.queryAll<RouteRow>(
+      "SELECT * FROM routes ORDER BY id ASC",
+    );
 
     const normalizedQuery = filter.q ? searchKey(filter.q) : "";
     const filtered = rows.filter((row) => {
@@ -145,7 +146,9 @@ export class TransitService {
       return true;
     });
 
-    const directionsByRoute = this.loadDirectionSummaries(filtered.map((r) => r.id));
+    const directionsByRoute = await this.loadDirectionSummaries(
+      filtered.map((r) => r.id),
+    );
     const items = filtered.map((row) =>
       this.mapRouteRow(row, directionsByRoute.get(row.id) ?? []),
     );
@@ -153,29 +156,28 @@ export class TransitService {
     return { items, total: items.length };
   }
 
-  getRoute(id: number): AdminRouteDto {
-    const row = this.db
-      .prepare("SELECT * FROM routes WHERE id = ?")
-      .get(id) as unknown as RouteRow | undefined;
+  async getRoute(id: number): Promise<AdminRouteDto> {
+    const row = await this.db.queryOne<RouteRow>(
+      "SELECT * FROM routes WHERE id = ?",
+      [id],
+    );
     if (!row) {
       throw new NotFoundError(`Không tìm thấy tuyến #${id}`, "ROUTE_NOT_FOUND");
     }
-    const dirs = this.loadDirectionSummaries([id]).get(id) ?? [];
+    const dirs = (await this.loadDirectionSummaries([id])).get(id) ?? [];
     return this.mapRouteRow(row, dirs);
   }
 
-  createRoute(input: RouteWriteInput): AdminRouteDto {
+  async createRoute(input: RouteWriteInput): Promise<AdminRouteDto> {
     const now = new Date().toISOString();
-    const newId = withTransaction(this.db, () => {
-      const result = this.db
-        .prepare(
-          `INSERT INTO routes (
-            route_no, name, type, operator, fare_vnd,
-            headway_min, headway_max, start_minutes, end_minutes,
-            time_of_trip, total_trip, timetable_in, timetable_out, status, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+    const newId = await this.db.withTransaction(async (tx) => {
+      const result = await tx.execute(
+        `INSERT INTO routes (
+          route_no, name, type, operator, fare_vnd,
+          headway_min, headway_max, start_minutes, end_minutes,
+          time_of_trip, total_trip, timetable_in, timetable_out, status, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
           input.routeNo.trim(),
           input.name.trim(),
           input.type.trim(),
@@ -191,39 +193,44 @@ export class TransitService {
           input.timetableOut,
           input.status,
           now,
-        );
+        ],
+      );
 
       const routeId = Number(result.lastInsertRowid);
-      const insertDir = this.db.prepare(
-        "INSERT INTO directions (id, route_id, direction, name) VALUES (?, ?, ?, ?)",
-      );
-      insertDir.run(`R${routeId}:0`, routeId, 0, "");
-      insertDir.run(`R${routeId}:1`, routeId, 1, "");
+      await tx.batch([
+        {
+          sql: "INSERT INTO directions (id, route_id, direction, name) VALUES (?, ?, ?, ?)",
+          args: [`R${routeId}:0`, routeId, 0, ""],
+        },
+        {
+          sql: "INSERT INTO directions (id, route_id, direction, name) VALUES (?, ?, ?, ?)",
+          args: [`R${routeId}:1`, routeId, 1, ""],
+        },
+      ]);
       return routeId;
     });
 
     return this.getRoute(newId);
   }
 
-  updateRoute(id: number, input: RouteWriteInput): AdminRouteDto {
-    const existing = this.db
-      .prepare("SELECT id FROM routes WHERE id = ?")
-      .get(id);
+  async updateRoute(id: number, input: RouteWriteInput): Promise<AdminRouteDto> {
+    const existing = await this.db.queryOne<{ id: number }>(
+      "SELECT id FROM routes WHERE id = ?",
+      [id],
+    );
     if (!existing) {
       throw new NotFoundError(`Không tìm thấy tuyến #${id}`, "ROUTE_NOT_FOUND");
     }
 
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `UPDATE routes SET
-          route_no = ?, name = ?, type = ?, operator = ?, fare_vnd = ?,
-          headway_min = ?, headway_max = ?, start_minutes = ?, end_minutes = ?,
-          time_of_trip = ?, total_trip = ?, timetable_in = ?, timetable_out = ?,
-          status = ?, updated_at = ?
-         WHERE id = ?`,
-      )
-      .run(
+    await this.db.execute(
+      `UPDATE routes SET
+        route_no = ?, name = ?, type = ?, operator = ?, fare_vnd = ?,
+        headway_min = ?, headway_max = ?, start_minutes = ?, end_minutes = ?,
+        time_of_trip = ?, total_trip = ?, timetable_in = ?, timetable_out = ?,
+        status = ?, updated_at = ?
+       WHERE id = ?`,
+      [
         input.routeNo.trim(),
         input.name.trim(),
         input.type.trim(),
@@ -240,23 +247,24 @@ export class TransitService {
         input.status,
         now,
         id,
-      );
+      ],
+    );
 
     return this.getRoute(id);
   }
 
-  deleteRoute(id: number): void {
-    const result = this.db.prepare("DELETE FROM routes WHERE id = ?").run(id);
+  async deleteRoute(id: number): Promise<void> {
+    const result = await this.db.execute("DELETE FROM routes WHERE id = ?", [id]);
     if (result.changes === 0) {
       throw new NotFoundError(`Không tìm thấy tuyến #${id}`, "ROUTE_NOT_FOUND");
     }
   }
 
-  listStops(params: {
+  async listStops(params: {
     q?: string;
     limit?: number;
     offset?: number;
-  } = {}): { items: AdminStopDto[]; total: number } {
+  } = {}): Promise<{ items: AdminStopDto[]; total: number }> {
     const limit = Math.min(Math.max(params.limit ?? 200, 1), 5000);
     const offset = Math.max(params.offset ?? 0, 0);
     const normalizedQuery = params.q ? searchKey(params.q) : "";
@@ -269,42 +277,44 @@ export class TransitService {
       const isNumeric = /^\d+$/.test(normalizedQuery);
       if (isNumeric) {
         const numericId = Number(normalizedQuery);
-        total = (
-          this.db
-            .prepare("SELECT COUNT(*) AS cnt FROM stops WHERE search_key LIKE ? OR id = ?")
-            .get(likePattern, numericId) as { cnt: number }
-        ).cnt;
-        rows = this.db
-          .prepare(
-            `SELECT * FROM stops
-             WHERE search_key LIKE ? OR id = ?
-             ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, id ASC
-             LIMIT ? OFFSET ?`,
-          )
-          .all(likePattern, numericId, numericId, limit, offset) as unknown as StopRow[];
+        const countRow = await this.db.queryOne<{ cnt: number }>(
+          "SELECT COUNT(*) AS cnt FROM stops WHERE search_key LIKE ? OR id = ?",
+          [likePattern, numericId],
+        );
+        total = Number(countRow?.cnt ?? 0);
+        rows = await this.db.queryAll<StopRow>(
+          `SELECT * FROM stops
+           WHERE search_key LIKE ? OR id = ?
+           ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, id ASC
+           LIMIT ? OFFSET ?`,
+          [likePattern, numericId, numericId, limit, offset],
+        );
       } else {
-        total = (
-          this.db
-            .prepare("SELECT COUNT(*) AS cnt FROM stops WHERE search_key LIKE ?")
-            .get(likePattern) as { cnt: number }
-        ).cnt;
-        rows = this.db
-          .prepare(
-            `SELECT * FROM stops
-             WHERE search_key LIKE ?
-             ORDER BY id ASC
-             LIMIT ? OFFSET ?`,
-          )
-          .all(likePattern, limit, offset) as unknown as StopRow[];
+        const countRow = await this.db.queryOne<{ cnt: number }>(
+          "SELECT COUNT(*) AS cnt FROM stops WHERE search_key LIKE ?",
+          [likePattern],
+        );
+        total = Number(countRow?.cnt ?? 0);
+        rows = await this.db.queryAll<StopRow>(
+          `SELECT * FROM stops
+           WHERE search_key LIKE ?
+           ORDER BY id ASC
+           LIMIT ? OFFSET ?`,
+          [likePattern, limit, offset],
+        );
       }
     } else {
-      total = (this.db.prepare("SELECT COUNT(*) AS cnt FROM stops").get() as { cnt: number }).cnt;
-      rows = this.db
-        .prepare("SELECT * FROM stops ORDER BY id ASC LIMIT ? OFFSET ?")
-        .all(limit, offset) as unknown as StopRow[];
+      const countRow = await this.db.queryOne<{ cnt: number }>(
+        "SELECT COUNT(*) AS cnt FROM stops",
+      );
+      total = Number(countRow?.cnt ?? 0);
+      rows = await this.db.queryAll<StopRow>(
+        "SELECT * FROM stops ORDER BY id ASC LIMIT ? OFFSET ?",
+        [limit, offset],
+      );
     }
 
-    const refsByStop = this.loadStopRouteRefs(rows.map((s) => s.id));
+    const refsByStop = await this.loadStopRouteRefs(rows.map((s) => s.id));
     const items = rows.map((row) =>
       this.mapStopRow(row, refsByStop.get(row.id) ?? []),
     );
@@ -312,37 +322,38 @@ export class TransitService {
     return { items, total };
   }
 
-  getStop(id: number): AdminStopDto {
-    const row = this.db
-      .prepare("SELECT * FROM stops WHERE id = ?")
-      .get(id) as unknown as StopRow | undefined;
+  async getStop(id: number): Promise<AdminStopDto> {
+    const row = await this.db.queryOne<StopRow>(
+      "SELECT * FROM stops WHERE id = ?",
+      [id],
+    );
     if (!row) {
       throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
     }
-    const refs = this.loadStopRouteRefs([id]).get(id) ?? [];
+    const refs = (await this.loadStopRouteRefs([id])).get(id) ?? [];
     return this.mapStopRow(row, refs);
   }
 
-  createStop(input: StopWriteInput): AdminStopDto {
+  async createStop(input: StopWriteInput): Promise<AdminStopDto> {
     const name = input.name.trim();
     const address = input.address.trim();
     const computedSearchKey = searchKey(`${name} ${address}`);
     const now = new Date().toISOString();
 
-    const result = this.db
-      .prepare(
-        `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(name, address, input.lat, input.lng, computedSearchKey, now);
+    const result = await this.db.execute(
+      `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [name, address, input.lat, input.lng, computedSearchKey, now],
+    );
 
     return this.getStop(Number(result.lastInsertRowid));
   }
 
-  updateStop(id: number, input: StopWriteInput): AdminStopDto {
-    const existing = this.db
-      .prepare("SELECT id FROM stops WHERE id = ?")
-      .get(id);
+  async updateStop(id: number, input: StopWriteInput): Promise<AdminStopDto> {
+    const existing = await this.db.queryOne<{ id: number }>(
+      "SELECT id FROM stops WHERE id = ?",
+      [id],
+    );
     if (!existing) {
       throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
     }
@@ -352,48 +363,50 @@ export class TransitService {
     const computedSearchKey = searchKey(`${name} ${address}`);
     const now = new Date().toISOString();
 
-    withTransaction(this.db, () => {
-      this.db
-        .prepare(
-          `UPDATE stops SET name = ?, address = ?, lat = ?, lng = ?, search_key = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(name, address, input.lat, input.lng, computedSearchKey, now, id);
+    await this.db.withTransaction(async (tx) => {
+      await tx.execute(
+        `UPDATE stops SET name = ?, address = ?, lat = ?, lng = ?, search_key = ?, updated_at = ?
+         WHERE id = ?`,
+        [name, address, input.lat, input.lng, computedSearchKey, now, id],
+      );
 
-      const affectedDirections = this.db
-        .prepare("SELECT DISTINCT direction_id FROM stop_visits WHERE stop_id = ?")
-        .all(id) as Array<{ direction_id: string }>;
+      const affectedDirections = await tx.queryAll<{ direction_id: string }>(
+        "SELECT DISTINCT direction_id FROM stop_visits WHERE stop_id = ?",
+        [id],
+      );
 
       for (const row of affectedDirections) {
-        this.refreshDirectionTerminalName(row.direction_id);
+        await this.refreshDirectionTerminalName(row.direction_id, tx);
       }
     });
 
     return this.getStop(id);
   }
 
-  deleteStop(id: number): void {
-    withTransaction(this.db, () => {
-      const existing = this.db
-        .prepare("SELECT id FROM stops WHERE id = ?")
-        .get(id);
+  async deleteStop(id: number): Promise<void> {
+    await this.db.withTransaction(async (tx) => {
+      const existing = await tx.queryOne<{ id: number }>(
+        "SELECT id FROM stops WHERE id = ?",
+        [id],
+      );
       if (!existing) {
         throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
       }
 
-      const refs = this.loadStopRouteRefs([id]).get(id) ?? [];
+      const refs = (await this.loadStopRouteRefs([id], tx)).get(id) ?? [];
       if (refs.length > 0) {
         throw new StopInUseError(id, refs);
       }
 
-      this.db.prepare("DELETE FROM stops WHERE id = ?").run(id);
+      await tx.execute("DELETE FROM stops WHERE id = ?", [id]);
     });
   }
 
-  getDirectionDetail(directionId: string): AdminDirectionDetailDto {
-    const dir = this.db
-      .prepare("SELECT id, route_id, direction, name FROM directions WHERE id = ?")
-      .get(directionId) as unknown as DirectionRow | undefined;
+  async getDirectionDetail(directionId: string): Promise<AdminDirectionDetailDto> {
+    const dir = await this.db.queryOne<DirectionRow>(
+      "SELECT id, route_id, direction, name FROM directions WHERE id = ?",
+      [directionId],
+    );
     if (!dir) {
       throw new NotFoundError(
         `Không tìm thấy chiều tuyến ${directionId}`,
@@ -401,16 +414,15 @@ export class TransitService {
       );
     }
 
-    const visitRows = this.db
-      .prepare(
-        `SELECT v.station_order, v.stop_id, s.name AS stop_name, s.address AS stop_address,
-                s.lat, s.lng, v.path_points, v.length_meters
-         FROM stop_visits v
-         INNER JOIN stops s ON s.id = v.stop_id
-         WHERE v.direction_id = ?
-         ORDER BY v.station_order ASC`,
-      )
-      .all(directionId) as unknown as VisitJoinRow[];
+    const visitRows = await this.db.queryAll<VisitJoinRow>(
+      `SELECT v.station_order, v.stop_id, s.name AS stop_name, s.address AS stop_address,
+              s.lat, s.lng, v.path_points, v.length_meters
+       FROM stop_visits v
+       INNER JOIN stops s ON s.id = v.stop_id
+       WHERE v.direction_id = ?
+       ORDER BY v.station_order ASC`,
+      [directionId],
+    );
 
     const visits: AdminVisitDto[] = visitRows.map((row) => ({
       stationOrder: row.station_order,
@@ -432,13 +444,14 @@ export class TransitService {
     };
   }
 
-  replaceDirectionVisits(
+  async replaceDirectionVisits(
     directionId: string,
     visits: readonly VisitWriteItem[],
-  ): AdminDirectionDetailDto {
-    const dir = this.db
-      .prepare("SELECT id, route_id, direction, name FROM directions WHERE id = ?")
-      .get(directionId) as unknown as DirectionRow | undefined;
+  ): Promise<AdminDirectionDetailDto> {
+    const dir = await this.db.queryOne<DirectionRow>(
+      "SELECT id, route_id, direction, name FROM directions WHERE id = ?",
+      [directionId],
+    );
     if (!dir) {
       throw new NotFoundError(
         `Không tìm thấy chiều tuyến ${directionId}`,
@@ -450,9 +463,10 @@ export class TransitService {
     const stopNameById = new Map<number, string>();
     if (uniqueStopIds.length > 0) {
       const placeholders = uniqueStopIds.map(() => "?").join(", ");
-      const foundStops = this.db
-        .prepare(`SELECT id, name FROM stops WHERE id IN (${placeholders})`)
-        .all(...uniqueStopIds) as Array<{ id: number; name: string }>;
+      const foundStops = await this.db.queryAll<{ id: number; name: string }>(
+        `SELECT id, name FROM stops WHERE id IN (${placeholders})`,
+        uniqueStopIds,
+      );
       for (const s of foundStops) {
         stopNameById.set(s.id, s.name);
       }
@@ -466,20 +480,19 @@ export class TransitService {
     }
 
     const now = new Date().toISOString();
-    withTransaction(this.db, () => {
-      const existingBaseRow = this.db
-        .prepare(
-          "SELECT MIN(station_order) AS min_order FROM stop_visits WHERE direction_id = ?",
-        )
-        .get(directionId) as { min_order: number | null } | undefined;
+    await this.db.withTransaction(async (tx) => {
+      const existingBaseRow = await tx.queryOne<{ min_order: number | null }>(
+        "SELECT MIN(station_order) AS min_order FROM stop_visits WHERE direction_id = ?",
+        [directionId],
+      );
       const baseStationOrder = existingBaseRow?.min_order ?? 0;
 
-      this.db.prepare("DELETE FROM stop_visits WHERE direction_id = ?").run(directionId);
-
-      const insertStmt = this.db.prepare(
-        `INSERT INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)
-         VALUES (?, ?, ?, ?, ?)`,
-      );
+      const statements: SqlStatement[] = [
+        {
+          sql: "DELETE FROM stop_visits WHERE direction_id = ?",
+          args: [directionId],
+        },
+      ];
 
       for (let i = 0; i < visits.length; i += 1) {
         const item = visits[i]!;
@@ -492,7 +505,11 @@ export class TransitService {
             lengthMeters = computePolylineLengthMeters(parsed.points);
           }
         }
-        insertStmt.run(directionId, stationOrder, item.stopId, normalizedPath, lengthMeters);
+        statements.push({
+          sql: `INSERT INTO stop_visits (direction_id, station_order, stop_id, path_points, length_meters)
+                VALUES (?, ?, ?, ?, ?)`,
+          args: [directionId, stationOrder, item.stopId, normalizedPath, lengthMeters],
+        });
       }
 
       let updatedName = "";
@@ -504,28 +521,35 @@ export class TransitService {
         updatedName = stopNameById.get(visits[0]!.stopId) ?? "";
       }
 
-      this.db
-        .prepare("UPDATE directions SET name = ? WHERE id = ?")
-        .run(updatedName, directionId);
+      statements.push(
+        {
+          sql: "UPDATE directions SET name = ? WHERE id = ?",
+          args: [updatedName, directionId],
+        },
+        {
+          sql: "UPDATE routes SET updated_at = ? WHERE id = ?",
+          args: [now, dir.route_id],
+        },
+      );
 
-      this.db
-        .prepare("UPDATE routes SET updated_at = ? WHERE id = ?")
-        .run(now, dir.route_id);
+      await tx.batch(statements);
     });
 
     return this.getDirectionDetail(directionId);
   }
 
-  private refreshDirectionTerminalName(directionId: string): void {
-    const visits = this.db
-      .prepare(
-        `SELECT s.name
-         FROM stop_visits v
-         INNER JOIN stops s ON s.id = v.stop_id
-         WHERE v.direction_id = ?
-         ORDER BY v.station_order ASC`,
-      )
-      .all(directionId) as Array<{ name: string }>;
+  private async refreshDirectionTerminalName(
+    directionId: string,
+    executor: SqlExecutor = this.db,
+  ): Promise<void> {
+    const visits = await executor.queryAll<{ name: string }>(
+      `SELECT s.name
+       FROM stop_visits v
+       INNER JOIN stops s ON s.id = v.stop_id
+       WHERE v.direction_id = ?
+       ORDER BY v.station_order ASC`,
+      [directionId],
+    );
 
     let updatedName = "";
     if (visits.length >= 2) {
@@ -533,29 +557,30 @@ export class TransitService {
     } else if (visits.length === 1) {
       updatedName = visits[0]!.name;
     }
-    this.db
-      .prepare("UPDATE directions SET name = ? WHERE id = ?")
-      .run(updatedName, directionId);
+    await executor.execute("UPDATE directions SET name = ? WHERE id = ?", [
+      updatedName,
+      directionId,
+    ]);
   }
 
-  private loadDirectionSummaries(
+  private async loadDirectionSummaries(
     routeIds: readonly number[],
-  ): Map<number, AdminDirectionSummaryDto[]> {
+    executor: SqlExecutor = this.db,
+  ): Promise<Map<number, AdminDirectionSummaryDto[]>> {
     const map = new Map<number, AdminDirectionSummaryDto[]>();
     if (routeIds.length === 0) {
       return map;
     }
     const placeholders = routeIds.map(() => "?").join(", ");
-    const rows = this.db
-      .prepare(
-        `SELECT d.id, d.route_id, d.direction, d.name, COUNT(v.id) AS stop_count
-         FROM directions d
-         LEFT JOIN stop_visits v ON v.direction_id = d.id
-         WHERE d.route_id IN (${placeholders})
-         GROUP BY d.id
-         ORDER BY d.route_id ASC, d.direction ASC`,
-      )
-      .all(...routeIds) as unknown as DirectionSummaryRow[];
+    const rows = await executor.queryAll<DirectionSummaryRow>(
+      `SELECT d.id, d.route_id, d.direction, d.name, COUNT(v.id) AS stop_count
+       FROM directions d
+       LEFT JOIN stop_visits v ON v.direction_id = d.id
+       WHERE d.route_id IN (${placeholders})
+       GROUP BY d.id
+       ORDER BY d.route_id ASC, d.direction ASC`,
+      routeIds,
+    );
 
     for (const row of rows) {
       const list = map.get(row.route_id) ?? [];
@@ -563,29 +588,31 @@ export class TransitService {
         id: row.id,
         direction: row.direction,
         name: row.name,
-        stopCount: row.stop_count,
+        stopCount: Number(row.stop_count),
       });
       map.set(row.route_id, list);
     }
     return map;
   }
 
-  private loadStopRouteRefs(stopIds: readonly number[]): Map<number, StopRouteRefDto[]> {
+  private async loadStopRouteRefs(
+    stopIds: readonly number[],
+    executor: SqlExecutor = this.db,
+  ): Promise<Map<number, StopRouteRefDto[]>> {
     const map = new Map<number, StopRouteRefDto[]>();
     if (stopIds.length === 0) {
       return map;
     }
     const placeholders = stopIds.map(() => "?").join(", ");
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT v.stop_id, r.id AS route_id, r.route_no, d.direction
-         FROM stop_visits v
-         INNER JOIN directions d ON d.id = v.direction_id
-         INNER JOIN routes r ON r.id = d.route_id
-         WHERE v.stop_id IN (${placeholders})
-         ORDER BY r.id ASC, d.direction ASC`,
-      )
-      .all(...stopIds) as unknown as StopRefRow[];
+    const rows = await executor.queryAll<StopRefRow>(
+      `SELECT DISTINCT v.stop_id, r.id AS route_id, r.route_no, d.direction
+       FROM stop_visits v
+       INNER JOIN directions d ON d.id = v.direction_id
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE v.stop_id IN (${placeholders})
+       ORDER BY r.id ASC, d.direction ASC`,
+      stopIds,
+    );
 
     for (const row of rows) {
       const list = map.get(row.stop_id) ?? [];

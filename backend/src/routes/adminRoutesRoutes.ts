@@ -82,7 +82,7 @@ export async function registerAdminRoutesRoutes(
     { preHandler: deps.requireAdminAuth },
     async (request, reply) => {
       const body = createRouteSchema.parse(request.body ?? {});
-      const created = deps.transitService.createRoute(body);
+      const created = await deps.transitService.createRoute(body);
       return reply.status(201).send(created);
     },
   );
@@ -93,7 +93,7 @@ export async function registerAdminRoutesRoutes(
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID tuyến");
       const patch = updateRouteSchema.parse(request.body ?? {});
-      const existing = deps.transitService.getRoute(id);
+      const existing = await deps.transitService.getRoute(id);
       return deps.transitService.updateRoute(id, {
         routeNo: patch.routeNo ?? existing.routeNo,
         name: patch.name ?? existing.name,
@@ -118,7 +118,7 @@ export async function registerAdminRoutesRoutes(
     { preHandler: deps.requireAdminAuth },
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID tuyến");
-      deps.transitService.deleteRoute(id);
+      await deps.transitService.deleteRoute(id);
       return { deleted: true };
     },
   );

@@ -1,11 +1,10 @@
-import type { DatabaseSync } from "node:sqlite";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { createRequireAdminAuth } from "./auth/adminAuth.js";
 import { loadConfig, type AppConfig } from "./config.js";
-import { openDatabase } from "./db/database.js";
+import { openDatabase, type SqlDatabase } from "./db/database.js";
 import { AppError } from "./errors.js";
 import { registerAdminAuthRoutes } from "./routes/adminAuthRoutes.js";
 import { registerAdminDirectionsRoutes } from "./routes/adminDirectionsRoutes.js";
@@ -14,6 +13,7 @@ import { registerAdminRoutesRoutes } from "./routes/adminRoutesRoutes.js";
 import { registerAdminRoutingRoutes } from "./routes/adminRoutingRoutes.js";
 import { registerAdminStopsRoutes } from "./routes/adminStopsRoutes.js";
 import { registerPublicRoutes } from "./routes/publicRoutes.js";
+import { seedBaseline, type SeedResult } from "./seed/seedBaseline.js";
 import { ReleaseService } from "./services/releaseService.js";
 import {
   RoutingSnapService,
@@ -22,14 +22,12 @@ import {
 } from "./services/routingSnapService.js";
 import { TransitService } from "./services/transitService.js";
 import { ValidationService } from "./services/validationService.js";
-import {
-  LocalDiskReleaseStorage,
-  type ReleaseStorage,
-} from "./storage/releaseStorage.js";
+import { createReleaseStorage } from "./storage/createReleaseStorage.js";
+import type { ReleaseStorage } from "./storage/releaseStorage.js";
 
 export interface BuildAppOptions {
   config?: Partial<AppConfig>;
-  db?: DatabaseSync;
+  db?: SqlDatabase;
   releaseStorage?: ReleaseStorage;
   roadRoutingClient?: RoadRoutingClient;
   logger?: boolean;
@@ -58,9 +56,8 @@ export function resolveCorsOrigin(corsOrigin: string): boolean | string | string
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const config = loadConfig(options.config);
   const ownsDb = !options.db;
-  const db = options.db ?? openDatabase(config.databasePath);
-  const releaseStorage =
-    options.releaseStorage ?? new LocalDiskReleaseStorage(config.releasesDir);
+  const db = options.db ?? (await openDatabase(config));
+  const releaseStorage = options.releaseStorage ?? createReleaseStorage(config);
   const roadRoutingClient =
     options.roadRoutingClient ??
     new ValhallaRoadRoutingClient(config.routingSnapUrl);
@@ -150,9 +147,50 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   if (ownsDb) {
     app.addHook("onClose", async () => {
-      db.close();
+      await db.close();
     });
   }
 
   return app;
+}
+
+export interface BootstrapServerResult {
+  app: FastifyInstance;
+  seedResult: SeedResult | null;
+}
+
+export async function bootstrapServer(
+  options: BuildAppOptions = {},
+): Promise<BootstrapServerResult> {
+  const config = loadConfig(options.config);
+  const ownsDb = !options.db;
+  const db = options.db ?? (await openDatabase(config));
+  const releaseStorage = options.releaseStorage ?? createReleaseStorage(config);
+
+  try {
+    let seedResult: SeedResult | null = null;
+    if (config.autoSeedOnStart) {
+      seedResult = await seedBaseline(db, releaseStorage, config.seedRawDir);
+    }
+
+    const app = await buildApp({
+      ...options,
+      config,
+      db,
+      releaseStorage,
+    });
+
+    if (ownsDb) {
+      app.addHook("onClose", async () => {
+        await db.close();
+      });
+    }
+
+    return { app, seedResult };
+  } catch (error) {
+    if (ownsDb) {
+      await db.close();
+    }
+    throw error;
+  }
 }
