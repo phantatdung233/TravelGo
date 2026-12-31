@@ -9,7 +9,7 @@ Bộ dữ liệu tuyến và trạm cố định được chọn làm cơ sở c
 _Avoid_: dữ liệu hiện hành, mạng lưới thành phố
 
 **Tuyến**:
-Một số hiệu tuyến (RouteNo) trong bộ dữ liệu nền, mang thông tin vận hành; không mặc nhiên đang hoạt động lúc người dùng tìm đường.
+Một số hiệu tuyến (RouteNo) trong bộ dữ liệu nền, mang thông tin vận hành; không mặc nhiên đang hoạt động lúc người dùng tìm đường. Trên màn `Tuyến` của Android, người dùng tìm kiếm trực tiếp theo từ khoá không dấu (số hiệu, tên tuyến, tên trạm) và đánh dấu lưu tuyến.
 _Avoid_: line, chuyến
 
 **Chiều tuyến**:
@@ -27,7 +27,7 @@ _Avoid_: trạm của tuyến, stop-of-route
 Chuỗi toạ độ pathPoints của một lượt trạm, mô tả đường đi từ lượt trạm ngay trước tới trạm đó trong chiều tuyến; đoạn này thuộc trạm đích, không thuộc trạm nguồn, và lượt trạm đầu của chiều tuyến không có đoạn hình dạng. Mọi lượt trạm tiếp theo trong bộ dữ liệu nền đều có đủ đoạn hình dạng.
 
 **Tuyến phổ thông**:
-Tuyến thuộc nhóm vận hành "Phổ thông" hoặc "Công nhân" đủ toàn bộ thông tin vận hành, hai chiều tuyến và đoạn hình dạng trong bộ dữ liệu nền. Có thể lọc nhanh theo nhóm `Trợ giá` và `VinBus`. Các tuyến đặc biệt hoặc thiếu dữ liệu trong nguồn gốc được loại bỏ ở bước chuẩn hoá.
+Tuyến thuộc nhóm vận hành "Phổ thông" hoặc "Công nhân" đủ toàn bộ thông tin vận hành, hai chiều tuyến và đoạn hình dạng trong bộ dữ liệu nền (gồm cả tuyến trợ giá và tuyến xe buýt điện VinBus; trên Web Admin CMS có bộ lọc phân loại theo nhóm). Các tuyến đặc biệt hoặc thiếu dữ liệu trong nguồn gốc được loại bỏ ở bước chuẩn hoá.
 
 ## Tìm đường
 
@@ -38,7 +38,7 @@ Lộ trình theo mạng đường dành cho người đi bộ trong dữ liệu 
 Một lần xuống tuyến xe buýt đang đi để lên một tuyến xe buýt khác trong cùng hành trình; trạm xuống và trạm lên có thể là cùng một trạm, khác trạm thì khoảng cách đi bộ giữa hai trạm bị giới hạn.
 
 **Phương án**:
-Một hành trình hoàn chỉnh đề xuất cho một cặp điểm đi–đến, gồm các chặng đi bộ và chặng xe buýt theo đúng chiều tuyến; có thể sắp xếp theo `Ít chuyển`, `Nhanh nhất` (dựa trên tổng thời gian ước tính) hoặc `Đi bộ ít`.
+Một hành trình hoàn chỉnh đề xuất cho một cặp điểm đi–đến trong màn `Tìm đường`, gồm các chặng đi bộ và chặng xe buýt theo đúng chiều tuyến theo giới hạn `Số tuyến tối đa` (`1 tuyến` đi thẳng hoặc `2 tuyến`, tối đa 1 lần chuyển) và được xếp hạng cố định theo `Ít chuyển` (`FEWEST_TRANSFERS`: ưu tiên ít lần chuyển, sau đó tổng thời gian ước tính nhỏ nhất, rồi quãng đường đi bộ ngắn nhất).
 
 **Chặng**:
 Một đoạn liền mạch trong phương án: hoặc đi bộ, hoặc trên một chiều tuyến từ trạm lên đến trạm xuống.
@@ -67,18 +67,12 @@ Mạng tuyến đã được kiểm tra và xác minh dùng để đánh giá đ
 
 ## Người dùng và dữ liệu cục bộ
 
-**Địa điểm yêu thích**:
-Một địa điểm do người dùng lưu trên máy, có tên, nhãn và toạ độ; không đồng bộ giữa các thiết bị.
-_Avoid_: bookmark, favourite place
+**Trạm yêu thích**:
+Một trạm dừng do người dùng đánh dấu lưu cục bộ trên máy (từ Bản đồ hoặc Chi tiết trạm), quản lý ở tab `Yêu thích → Trạm` và xuất hiện trong tìm kiếm Trang chủ; không đồng bộ giữa các thiết bị.
+_Avoid_: bookmark, favourite stop, địa điểm yêu thích
 
-**Tuyến đã lưu**:
-Một tuyến xe buýt được người dùng đánh dấu cục bộ để lọc nhanh ở mục `Đã lưu` trên màn `Tuyến` và quản lý trong `Địa điểm yêu thích`.
+**Tuyến yêu thích** (hoặc **Tuyến đã lưu**):
+Một tuyến xe buýt được người dùng đánh dấu cục bộ để truy cập nhanh ở tab `Yêu thích → Tuyến` và trên Trang chủ; không đồng bộ giữa các thiết bị.
 
 **Lịch sử tìm đường**:
-Danh sách tối đa 20 cặp điểm đi–đến gần nhất đã tìm thành công, lưu cục bộ trên máy để mở lại nhanh.
-
-**Nhãn dành riêng**:
-Nhãn `"Nhà"` hoặc `"Nơi làm"` (tương thích ngược với nhãn cũ `"Nơi làm việc"`) mà mỗi nhãn chỉ gắn được cho một địa điểm yêu thích tại một thời điểm.
-
-**Lộ trình quen thuộc**:
-Một chạm tìm đường giữa `Nhà` và `Nơi làm` khi cả hai nhãn dành riêng đã được gán.
+Danh sách tối đa 20 cặp điểm đi–đến gần nhất đã tìm thành công, lưu cục bộ trên máy để mở lại nhanh từ Trang chủ hoặc `Cài đặt → Lịch sử tìm đường`.

@@ -1,0 +1,5 @@
+# Android tối thiểu 8.0 (API 26) và bảng màu thương hiệu
+
+Cập nhật theo Spec #74 (Stitch Design Redesign) và Spec #75 (Package-by-Feature), đồng bộ tên tệp sang `0005-android-toi-thieu-8.md`. TravelGo giữ `minSdk = 26` (`compileSdk` và `targetSdk` quản lý độc lập) và sử dụng bảng màu thương hiệu xanh lá–hổ phách thống nhất cho cả chế độ Sáng và Tối (`TravelGoLightColorScheme` / `TravelGoDarkColorScheme` cùng các semantic token bản đồ/yêu thích khai báo tập trung tại `core/designsystem/theme/Color.kt`) kèm tuỳ chọn người dùng (`Theo hệ thống` / `Sáng` / `Tối`) lưu bằng DataStore Preferences.
+
+Quyết định này thay thế quy ước dùng Material You Dynamic Color mặc định trên Android 12+ trước đây để đảm bảo nhận diện thương hiệu và độ tương phản đồng nhất ngoài trời trên mọi phiên bản Android 8.0+. Toàn bộ màn hình và thành phần UI ngoài `core/designsystem/theme/Color.kt` chỉ lấy màu qua `MaterialTheme.colorScheme` hoặc semantic token khai báo trong `Color.kt` (nền thương hiệu đặc thù dùng XML vector drawable trong `res/drawable/`), và được bảo vệ tự động bởi `:app:verifyUiAntiSlop`.
