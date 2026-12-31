@@ -245,8 +245,8 @@ private fun DirectionContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         item(key = "route-map-card") {
-            val previewOverlay = remember(state.route, state.selected, direction) {
-                direction.toMapFocusOverlay(route = state.route, directionIndex = state.selected)
+            val previewOverlay = remember(state.route, direction) {
+                direction.toMapFocusOverlay(route = state.route)
             }
             val mapTabOverlay = remember(state.route, state.directions, state.selected) {
                 toMultiDirectionMapFocusOverlay(
@@ -255,7 +255,7 @@ private fun DirectionContent(
                     selectedIndex = state.selected
                 )
             }
-            val activeDirectionIndex = direction.directionIndex ?: state.selected
+            val activeDirectionIndex = direction.directionIndex
             val busNowMillis = rememberSimulationClockMillis(
                 enabled = state.busTracker != null,
                 nowMillisProvider = nowMillisProvider
@@ -333,9 +333,9 @@ private fun DirectionContent(
                         .padding(Spacing.xxs),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    state.directions.forEachIndexed { index, _ ->
+                    state.directions.forEachIndexed { index, dir ->
                         val isSelected = state.selected == index
-                        val label = directionTabLabel(index)
+                        val label = directionTabLabel(dir.directionIndex)
                         Surface(
                             onClick = { onSelect(index) },
                             shape = CircleShape,
@@ -363,7 +363,7 @@ private fun DirectionContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (index == 0) {
+                                    imageVector = if (dir.directionIndex == 0) {
                                         Icons.Outlined.DirectionsBus
                                     } else {
                                         Icons.Outlined.SwapHoriz

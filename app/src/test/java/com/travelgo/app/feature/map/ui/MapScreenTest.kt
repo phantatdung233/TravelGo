@@ -724,4 +724,66 @@ abstract class MapScreenChecks {
             assertEquals(null, busOverlayById("sim-bus-1-1-0"))
         }
     }
+
+    @Test fun darkThemeMovingBusMarkersKeepDistinctIconsAndNeverReattachStaleDirectionBusesOnRebuild() {
+        val start = LatLng(10.770, 106.696)
+        val end = LatLng(10.790, 106.716)
+        var polylines by mutableStateOf(
+            listOf(MapPolyline(listOf(start, end), MapLineRole.Outbound, dashed = false))
+        )
+        var buses by mutableStateOf(
+            listOf(
+                MapBusMarker("sim-bus-dark-0-0", start, bearingDegrees = 0f, direction = MapBusDirection.Outbound),
+                MapBusMarker("sim-bus-dark-1-0", end, bearingDegrees = 180f, direction = MapBusDirection.Return)
+            )
+        )
+
+        compose.setContent {
+            TravelGoTheme(darkTheme = true) {
+                TravelGoMap(
+                    polylines = polylines,
+                    busMarkers = buses,
+                    offline = true
+                )
+            }
+        }
+
+        val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
+        fun busIds(): Set<String> = map.overlays
+            .filterIsInstance<org.osmdroid.views.overlay.Marker>()
+            .mapNotNull { it.id }
+            .filter { it.startsWith("sim-bus-") }
+            .toSet()
+
+        compose.runOnIdle {
+            assertEquals(setOf("sim-bus-dark-0-0", "sim-bus-dark-1-0"), busIds())
+            val outMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.id == "sim-bus-dark-0-0" }
+            val retMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.id == "sim-bus-dark-1-0" }
+            assertNotNull(outMarker.icon)
+            assertNotNull(retMarker.icon)
+            assertNotSame(outMarker.icon, retMarker.icon)
+        }
+
+        // Simultaneously rebuild polylines and switch direction buses -> stale bus IDs must be pruned during rebuild
+        compose.runOnIdle {
+            polylines = listOf(MapPolyline(listOf(end, start), MapLineRole.Return, dashed = false))
+            buses = listOf(
+                MapBusMarker("sim-bus-dark-1-0", end, bearingDegrees = 270f, direction = MapBusDirection.Return)
+            )
+        }
+        compose.runOnIdle {
+            assertEquals(setOf("sim-bus-dark-1-0"), busIds())
+        }
+
+        // Simultaneously clear polylines and buses -> zero stale bus markers remain attached
+        compose.runOnIdle {
+            polylines = emptyList()
+            buses = emptyList()
+        }
+        compose.runOnIdle {
+            assertEquals(emptySet<String>(), busIds())
+        }
+    }
 }

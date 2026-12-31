@@ -24,8 +24,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.travelgo.app.core.designsystem.map.LocalTabActive
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
@@ -44,6 +42,8 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
+import com.travelgo.app.testutil.FakeLifecycleOwner
+import com.travelgo.app.testutil.settleImmediateFrames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,21 +59,6 @@ class StationEtaScreenTest : StationEtaChecks()
 
 @Config(sdk = [34], fontScale = 1.3f, qualifiers = "w360dp-h800dp", application = Application::class)
 class StationEtaLargeFontTest : StationEtaChecks()
-
-private class EtaFakeLifecycleOwner(
-    initialState: Lifecycle.State = Lifecycle.State.RESUMED
-) : LifecycleOwner {
-    private val registry = LifecycleRegistry(this).apply {
-        currentState = initialState
-    }
-
-    override val lifecycle: Lifecycle
-        get() = registry
-
-    fun moveTo(state: Lifecycle.State) {
-        registry.currentState = state
-    }
-}
 
 @RunWith(RobolectricTestRunner::class)
 abstract class StationEtaChecks {
@@ -239,18 +224,10 @@ abstract class StationEtaChecks {
         error("Could not find timestamp where route $routeId at stop $stopId has ETA == ${targetSeconds}s")
     }
 
-    protected fun settleImmediateFrames() {
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
-    }
-
     @Test
     fun focusedStopSheetDisplaysLiveCompactEtaTicksAndFallsBackToFare() {
         val fixture = buildEtaFixture()
-        val lifecycleOwner = EtaFakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
         // Find exact boundary timestamp where Route 1 has 60s left ("~1 phút") -> 1s later becomes 59s ("Đang tới")
         val tSixtySec = findMillisWithExactSeconds(
@@ -301,7 +278,7 @@ abstract class StationEtaChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         // Route 1 at 60s shows "~1 phút" (replacing fare "7.000đ")
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
@@ -321,7 +298,7 @@ abstract class StationEtaChecks {
         // Advance 1 second: 60s -> 59s -> transitions live to "Đang tới"
         currentTime = tSixtySec + 1_000L
         compose.mainClock.advanceTimeBy(1_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
@@ -329,7 +306,7 @@ abstract class StationEtaChecks {
         // Advance to dwelling timestamp (0s): still displays "Đang tới"
         currentTime = tDwelling
         compose.mainClock.advanceTimeBy(1_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
@@ -338,7 +315,7 @@ abstract class StationEtaChecks {
         compose.runOnUiThread {
             state = state.copy(busTracker = null)
         }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("7.000đ")
@@ -347,7 +324,7 @@ abstract class StationEtaChecks {
     @Test
     fun focusedStopSheetPausesEtaClockWhenCollapsedTabInactiveOverlayOrSearching() {
         val fixture = buildEtaFixture()
-        val lifecycleOwner = EtaFakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
         val tSixtySec = findMillisWithExactSeconds(
             tracker = fixture.tracker,
@@ -395,20 +372,20 @@ abstract class StationEtaChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("~1 phút")
 
         // 1. Collapse FocusedStopSheet via locate button -> clock must pause
         compose.onNodeWithContentDescription("Về vị trí của tôi").performClick()
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-collapsed-bar").assertIsDisplayed()
         val callsWhileCollapsed = providerCalls
 
         currentTime = tSixtySec + 1_000L
         compose.mainClock.advanceTimeBy(5_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         assertEquals(
             "ETA clock must not tick while FocusedStopSheet is collapsed",
             callsWhileCollapsed,
@@ -420,19 +397,19 @@ abstract class StationEtaChecks {
         compose.onNodeWithTag("map-stop-collapsed-bar").performClick()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(400L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Đang tới")
 
         // 2. Switch tab away (LocalTabActive = false) -> clock must pause
         compose.runOnUiThread { tabActive = false }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val callsWhileTabInactive = providerCalls
 
         currentTime = tSixtySec
         compose.mainClock.advanceTimeBy(5_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         assertEquals(
             "ETA clock must not tick while LocalTabActive is false",
             callsWhileTabInactive,
@@ -444,7 +421,7 @@ abstract class StationEtaChecks {
 
         // Return to tab -> refreshes immediately back to "~1 phút"
         compose.runOnUiThread { tabActive = true }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertTextEquals("~1 phút")
 
@@ -457,11 +434,11 @@ abstract class StationEtaChecks {
                 )
             )
         }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val callsWhileOverlayOpen = providerCalls
 
         compose.mainClock.advanceTimeBy(5_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         assertEquals(
             "ETA clock must not tick while focusOverlay is active",
             callsWhileOverlayOpen,
@@ -470,15 +447,15 @@ abstract class StationEtaChecks {
 
         // Close focus overlay -> resumes
         compose.runOnUiThread { state = state.copy(focusOverlay = null) }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         // 4. Enter search query (>= 2 chars) -> ETA clock must pause
         compose.onNodeWithTag("map-search-input").performTextReplacement("bến")
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val callsWhileSearching = providerCalls
 
         compose.mainClock.advanceTimeBy(5_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         assertEquals(
             "ETA clock must not tick while searching",
             callsWhileSearching,
@@ -489,7 +466,7 @@ abstract class StationEtaChecks {
     @Test
     fun stationDetailDisplaysLiveDetailedEtaTicksAndFallsBackToHeadway() {
         val fixture = buildEtaFixture()
-        val lifecycleOwner = EtaFakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
         val tSixtySec = findMillisWithExactSeconds(
             tracker = fixture.tracker,
@@ -538,7 +515,7 @@ abstract class StationEtaChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         // Route 1 at 60s shows "Xe tới ~1 phút" (replacing static headway "10-15 phút/chuyến")
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
@@ -563,7 +540,7 @@ abstract class StationEtaChecks {
         // Advance 1 second: 60s -> 59s -> transitions live to "Xe đang tới"
         currentTime = tSixtySec + 1_000L
         compose.mainClock.advanceTimeBy(1_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Xe đang tới")
@@ -571,18 +548,18 @@ abstract class StationEtaChecks {
         // Advance to dwelling timestamp (0s): still displays "Xe đang tới"
         currentTime = tDwelling
         compose.mainClock.advanceTimeBy(1_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Xe đang tới")
 
         // Pause when LocalTabActive = false
         compose.runOnUiThread { tabActive = false }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val callsWhileInactive = providerCalls
         currentTime = tSixtySec
         compose.mainClock.advanceTimeBy(5_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         assertEquals(
             "StationDetail ETA clock must pause while LocalTabActive is false",
             callsWhileInactive,
@@ -594,16 +571,162 @@ abstract class StationEtaChecks {
             tabActive = true
             state = state.copy(busTracker = null)
         }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("10-15 phút/chuyến")
     }
 
     @Test
+    fun focusedStopSheetPausesAndResumesImmediatelyAcrossLifecycleResumedStartedResumed() {
+        val fixture = buildEtaFixture()
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val tSixtySec = findMillisWithExactSeconds(
+            tracker = fixture.tracker,
+            stopId = fixture.stop.id,
+            routeId = fixture.routeWithEta.id,
+            targetSeconds = 60
+        )
+
+        var currentTime = tSixtySec
+        var providerCalls = 0
+        val state = MapUiState(
+            permission = LocationPermissionState.Granted,
+            myLocation = fixture.stop.location,
+            index = fixture.index,
+            radius = 500,
+            selectedStopId = fixture.stop.id,
+            busTracker = fixture.tracker
+        )
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalTabActive provides true
+            ) {
+                TravelGoTheme {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                        StationMap(
+                            state = state,
+                            onOpenSettings = {},
+                            onRetryTiles = {},
+                            onTileError = {},
+                            onStation = {},
+                            onRetry = {},
+                            nowMillisProvider = {
+                                providerCalls++
+                                currentTime
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.settleImmediateFrames()
+        compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("~1 phút")
+
+        // Background lifecycle: RESUMED -> STARTED -> must pause ticks completely
+        compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.STARTED) }
+        compose.settleImmediateFrames()
+        val callsWhilePaused = providerCalls
+
+        currentTime = tSixtySec + 1_000L
+        compose.mainClock.advanceTimeBy(5_000L)
+        compose.settleImmediateFrames()
+        assertEquals(
+            "FocusedStopSheet ETA clock must pause while lifecycle is STARTED",
+            callsWhilePaused,
+            providerCalls
+        )
+        compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertTextEquals("~1 phút")
+
+        // Foreground lifecycle: STARTED -> RESUMED -> must refresh immediately without waiting 1s
+        compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.RESUMED) }
+        compose.settleImmediateFrames()
+        compose.onNodeWithTag("map-stop-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Đang tới")
+    }
+
+    @Test
+    fun stationDetailPausesAndResumesImmediatelyAcrossLifecycleResumedStartedResumed() {
+        val fixture = buildEtaFixture()
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val tSixtySec = findMillisWithExactSeconds(
+            tracker = fixture.tracker,
+            stopId = fixture.stop.id,
+            routeId = fixture.routeWithEta.id,
+            targetSeconds = 60
+        )
+
+        var currentTime = tSixtySec
+        var providerCalls = 0
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalTabActive provides true
+            ) {
+                TravelGoTheme {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                        StationDetailScreen(
+                            id = fixture.stop.id,
+                            state = MapUiState(
+                                index = fixture.index,
+                                busTracker = fixture.tracker
+                            ),
+                            onRetry = {},
+                            onBack = {},
+                            onRoute = {},
+                            nowMillisProvider = {
+                                providerCalls++
+                                currentTime
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.settleImmediateFrames()
+        compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Xe tới ~1 phút")
+
+        // Background lifecycle: RESUMED -> STARTED -> must pause ticks completely
+        compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.STARTED) }
+        compose.settleImmediateFrames()
+        val callsWhilePaused = providerCalls
+
+        currentTime = tSixtySec + 1_000L
+        compose.mainClock.advanceTimeBy(5_000L)
+        compose.settleImmediateFrames()
+        assertEquals(
+            "StationDetail ETA clock must pause while lifecycle is STARTED",
+            callsWhilePaused,
+            providerCalls
+        )
+        compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertTextEquals("Xe tới ~1 phút")
+
+        // Foreground lifecycle: STARTED -> RESUMED -> must refresh immediately without waiting 1s
+        compose.runOnUiThread { lifecycleOwner.moveTo(Lifecycle.State.RESUMED) }
+        compose.settleImmediateFrames()
+        compose.onNodeWithTag("station-detail-route-eta-${fixture.routeWithEta.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Xe đang tới")
+    }
+
+    @Test
     fun stationDetailTopRowRendersWithoutOverlapOrClippingAt360dp() {
         val fixture = buildEtaFixture()
-        val lifecycleOwner = EtaFakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
         // Pick a wide ETA label for Route 150 (longest routeNo "150" + fare "15.000đ" + multi-minute ETA)
         val tLongEta = findMillisWithMaxEtaSeconds(
@@ -640,7 +763,7 @@ abstract class StationEtaChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         val viewport = compose.onNodeWithTag("station-detail-viewport")
             .fetchSemanticsNode()
@@ -691,7 +814,7 @@ abstract class StationEtaChecks {
     @Test
     fun focusedStopSheetEtaRowRendersSingleLineWithoutOverlapOrClippingAt360dp() {
         val fixture = buildEtaFixture()
-        val lifecycleOwner = EtaFakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
 
         val tLongEta = findMillisWithMaxEtaSeconds(
             tracker = fixture.tracker,
@@ -732,7 +855,7 @@ abstract class StationEtaChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         val viewport = compose.onNodeWithTag("map-eta-viewport")
             .fetchSemanticsNode()

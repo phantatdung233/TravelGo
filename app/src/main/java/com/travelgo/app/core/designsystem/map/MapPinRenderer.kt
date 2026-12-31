@@ -2,13 +2,31 @@ package com.travelgo.app.core.designsystem.map
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.util.LruCache
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private val markerBitmapCache = ConcurrentHashMap<String, Bitmap>()
+private const val MOVING_BUS_CACHE_MAX_KB = 2 * 1024
+
+// Static pin/GPS bitmaps stay in a small dedicated cache so quantized moving-bus bitmaps never evict them.
+private val staticMarkerBitmapCache = ConcurrentHashMap<String, Bitmap>()
+
+private val movingBusBitmapCache = object : LruCache<String, Bitmap>(MOVING_BUS_CACHE_MAX_KB) {
+    override fun sizeOf(key: String, value: Bitmap): Int =
+        (value.allocationByteCount / 1024).coerceAtLeast(1)
+}
+
+internal fun movingBusBitmapCacheSizeKb(): Int = movingBusBitmapCache.size()
+
+internal fun movingBusBitmapCacheMaxSizeKb(): Int = movingBusBitmapCache.maxSize()
+
+internal fun staticMarkerBitmapCacheSize(): Int = staticMarkerBitmapCache.size
 
 internal enum class PinGlyph { BUS, ORIGIN, TRANSFER, ALIGHT, DESTINATION }
 
@@ -21,7 +39,7 @@ internal fun cachedGpsLocationBitmap(
     sizePx: Int
 ): Bitmap {
     val key = "gps-person:$haloColor:$haloStrokeColor:$ringColor:$coreColor:$shadowColor:$sizePx"
-    return markerBitmapCache.computeIfAbsent(key) {
+    return staticMarkerBitmapCache.computeIfAbsent(key) {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -108,7 +126,7 @@ internal fun cachedIntermediateStopBitmap(
     sizePx: Int
 ): Bitmap {
     val key = "stop-dot:$fillColor:$borderColor:$sizePx"
-    return markerBitmapCache.computeIfAbsent(key) {
+    return staticMarkerBitmapCache.computeIfAbsent(key) {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -135,6 +153,26 @@ private fun quantizeBearingDegrees(bearingDegrees: Float): Int {
     return ((normalized / 5f).roundToInt() * 5) % 360
 }
 
+private fun buildUnifiedBadgePath(
+    cx: Float,
+    cy: Float,
+    circleRadius: Float,
+    pointerPath: Path,
+    bearingAngle: Float
+): Path {
+    val circlePath = Path().apply {
+        addCircle(cx, cy, circleRadius, Path.Direction.CW)
+    }
+    val rotatedPointer = Path(pointerPath).apply {
+        val matrix = Matrix()
+        matrix.setRotate(bearingAngle, cx, cy)
+        transform(matrix)
+    }
+    return Path().apply {
+        op(circlePath, rotatedPointer, Path.Op.UNION)
+    }
+}
+
 internal fun cachedMovingBusBitmap(
     fillColor: Int,
     borderColor: Int,
@@ -145,80 +183,108 @@ internal fun cachedMovingBusBitmap(
 ): Bitmap {
     val quantizedBearing = quantizeBearingDegrees(bearingDegrees)
     val key = "moving-bus:$fillColor:$borderColor:$glyphColor:$shadowColor:$quantizedBearing:$sizePx"
-    return markerBitmapCache.computeIfAbsent(key) {
-        val safeSize = sizePx.coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    movingBusBitmapCache.get(key)?.let { return it }
 
-        val cx = safeSize / 2f
-        val cy = safeSize / 2f
-        val innerRadius = safeSize * 0.27f
-        val borderWidth = (safeSize * 0.05f).coerceAtLeast(1.8f)
-        val outerRadius = innerRadius + borderWidth
-        val shadowDy = (safeSize * 0.022f).coerceAtLeast(1f)
-
-        // Mũi tên chỉ hướng gốc quay lên Bắc (0°), sau đó xoay theo chiều kim đồng hồ theo góc phương vị.
-        val tipInnerY = cy - safeSize * 0.415f
-        val baseY = cy - safeSize * 0.22f
-        val baseHalfWidth = safeSize * 0.145f
-        val pointerPath = Path().apply {
-            moveTo(cx, tipInnerY)
-            lineTo(cx - baseHalfWidth, baseY)
-            lineTo(cx + baseHalfWidth, baseY)
-            close()
-        }
-        val bearingAngle = quantizedBearing.toFloat()
-
-        // 1. Bóng đổ mềm tách nhẹ huy hiệu xe khỏi nền đường
-        canvas.save()
-        canvas.translate(0f, shadowDy)
-        paint.style = Paint.Style.FILL
-        paint.color = shadowColor
-        canvas.drawCircle(cx, cy, outerRadius, paint)
-        canvas.save()
-        canvas.rotate(bearingAngle, cx, cy)
-        canvas.drawPath(pointerPath, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = borderWidth * 2f
-        paint.strokeJoin = Paint.Join.ROUND
-        canvas.drawPath(pointerPath, paint)
-        canvas.restore()
-        canvas.restore()
-
-        // 2. Viền trắng sắc nét bao quanh vòng tròn và mũi tên chỉ hướng
-        paint.style = Paint.Style.FILL
-        paint.color = borderColor
-        canvas.drawCircle(cx, cy, outerRadius, paint)
-        canvas.save()
-        canvas.rotate(bearingAngle, cx, cy)
-        canvas.drawPath(pointerPath, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = borderWidth * 2f
-        paint.strokeJoin = Paint.Join.ROUND
-        canvas.drawPath(pointerPath, paint)
-        canvas.restore()
-
-        // 3. Nền màu theo chiều tuyến (xanh dương / vàng) và thân mũi tên liền mạch
-        paint.style = Paint.Style.FILL
-        paint.color = fillColor
-        canvas.drawCircle(cx, cy, innerRadius, paint)
-        canvas.save()
-        canvas.rotate(bearingAngle, cx, cy)
-        canvas.drawPath(pointerPath, paint)
-        canvas.restore()
-
-        // 4. Biểu tượng xe buýt đặt thẳng đứng ở tâm (không xoay theo góc đường)
-        drawBusGlyph(
-            canvas = canvas,
-            cx = cx,
-            cy = cy,
-            r = innerRadius * 0.62f,
-            fgColor = glyphColor,
-            bgColor = fillColor
-        )
-        bitmap
+    val rendered = renderMovingBusBitmap(
+        fillColor = fillColor,
+        borderColor = borderColor,
+        glyphColor = glyphColor,
+        shadowColor = shadowColor,
+        quantizedBearing = quantizedBearing,
+        sizePx = sizePx
+    )
+    synchronized(movingBusBitmapCache) {
+        movingBusBitmapCache.get(key)?.let { return it }
+        movingBusBitmapCache.put(key, rendered)
+        return rendered
     }
+}
+
+private fun renderMovingBusBitmap(
+    fillColor: Int,
+    borderColor: Int,
+    glyphColor: Int,
+    shadowColor: Int,
+    quantizedBearing: Int,
+    sizePx: Int
+): Bitmap {
+    val safeSize = sizePx.coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    val cx = safeSize / 2f
+    val cy = safeSize / 2f
+    val innerRadius = safeSize * 0.27f
+    val borderWidth = (safeSize * 0.05f).coerceAtLeast(1.8f)
+    val outerRadius = innerRadius + borderWidth
+    val shadowDy = (safeSize * 0.022f).coerceAtLeast(1f)
+
+    // Mũi tên chỉ hướng gốc quay lên Bắc (0°), sau đó xoay theo chiều kim đồng hồ theo góc phương vị.
+    val tipInnerY = cy - safeSize * 0.415f
+    val baseY = cy - safeSize * 0.22f
+    val baseHalfWidth = safeSize * 0.145f
+    val innerPointerPath = Path().apply {
+        moveTo(cx, tipInnerY)
+        lineTo(cx + baseHalfWidth, baseY)
+        lineTo(cx - baseHalfWidth, baseY)
+        close()
+    }
+
+    // Mũi tên viền ngoài mở rộng đều borderWidth dọc 2 cạnh với đầu bo tròn (Minkowski offset).
+    val dx = baseHalfWidth
+    val dy = baseY - tipInnerY
+    val sideLen = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+    val nx = dy / sideLen
+    val ny = -dx / sideLen
+    val leftNormalDeg = Math.toDegrees(atan2(ny.toDouble(), (-nx).toDouble())).toFloat()
+    val rightNormalDeg = Math.toDegrees(atan2(ny.toDouble(), nx.toDouble())).toFloat()
+    val tipSweepDeg = ((rightNormalDeg - leftNormalDeg) % 360f + 360f) % 360f
+    val tipArcRect = RectF(
+        cx - borderWidth,
+        tipInnerY - borderWidth,
+        cx + borderWidth,
+        tipInnerY + borderWidth
+    )
+    val outerPointerPath = Path().apply {
+        moveTo(cx - dx - nx * borderWidth, baseY + ny * borderWidth)
+        arcTo(tipArcRect, leftNormalDeg, tipSweepDeg)
+        lineTo(cx + dx + nx * borderWidth, baseY + ny * borderWidth)
+        lineTo(cx, cy)
+        close()
+    }
+
+    val bearingAngle = quantizedBearing.toFloat()
+    val outerSilhouette = buildUnifiedBadgePath(cx, cy, outerRadius, outerPointerPath, bearingAngle)
+    val innerSilhouette = buildUnifiedBadgePath(cx, cy, innerRadius, innerPointerPath, bearingAngle)
+
+    // 1. Bóng đổ mềm 1 lượt duy nhất trên đường bao hợp nhất (không chồng alpha tạo vệt đậm)
+    canvas.save()
+    canvas.translate(0f, shadowDy)
+    paint.color = shadowColor
+    canvas.drawPath(outerSilhouette, paint)
+    canvas.restore()
+
+    // 2. Viền trắng sắc nét 1 lượt duy nhất bao quanh vòng tròn và mũi tên chỉ hướng
+    paint.color = borderColor
+    canvas.drawPath(outerSilhouette, paint)
+
+    // 3. Nền màu theo chiều tuyến (xanh dương / vàng) và thân mũi tên liền mạch
+    paint.color = fillColor
+    canvas.drawPath(innerSilhouette, paint)
+
+    // 4. Biểu tượng xe buýt đặt thẳng đứng ở tâm (không xoay theo góc đường)
+    drawBusGlyph(
+        canvas = canvas,
+        cx = cx,
+        cy = cy,
+        r = innerRadius * 0.62f,
+        fgColor = glyphColor,
+        bgColor = fillColor
+    )
+    return bitmap
 }
 
 internal fun cachedPinBitmap(
@@ -232,7 +298,7 @@ internal fun cachedPinBitmap(
     showGroundShadow: Boolean
 ): Bitmap {
     val key = "pin:$pinColor:$borderColor:$glyphColor:$shadowColor:$widthPx:$heightPx:$glyph:$showGroundShadow"
-    return markerBitmapCache.computeIfAbsent(key) {
+    return staticMarkerBitmapCache.computeIfAbsent(key) {
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

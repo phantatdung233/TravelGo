@@ -63,6 +63,7 @@ import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
+import com.travelgo.app.core.designsystem.map.MapSimulatedRouteRef
 import com.travelgo.app.core.designsystem.map.MapViewport
 import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
 import com.travelgo.app.core.designsystem.map.toMapBusMarkers
@@ -214,47 +215,24 @@ fun StationMap(
         56.dp
     }
     val isStopCollapsed = focusedStop != null && !sheetExpanded
-    val etaClockMillis = rememberSimulationClockMillis(
-        enabled = state.focusOverlay == null &&
-            !searching &&
-            focusedStop != null &&
-            !isStopCollapsed &&
-            state.busTracker != null,
-        nowMillisProvider = nowMillisProvider
-    )
-    val stopEtas = remember(state.busTracker, focusedStop?.stop?.id, etaClockMillis) {
-        if (focusedStop != null && state.busTracker != null) {
-            state.busTracker.nextEtasForStop(focusedStop.stop.id, etaClockMillis)
-        } else {
-            emptyMap()
-        }
-    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxSheetHeight = (maxHeight * 0.72f).coerceAtLeast(240.dp)
         val focusOverlay = state.focusOverlay
         val activeSimRoute = if (!searching) focusOverlay?.activeSimulatedRoute else null
-        val busTracker = state.busTracker
-        val busSimulationNowMillis = rememberSimulationClockMillis(
-            enabled = activeSimRoute != null && busTracker != null,
-            nowMillisProvider = nowMillisProvider
-        )
-        val overlayBusMarkers = remember(activeSimRoute, busTracker, busSimulationNowMillis) {
-            if (activeSimRoute != null && busTracker != null) {
-                busTracker.busesForRoute(
-                    routeId = activeSimRoute.routeId,
-                    directionIndex = activeSimRoute.directionIndex,
-                    nowMillis = busSimulationNowMillis
-                ).toMapBusMarkers()
-            } else {
-                emptyList()
-            }
-        }
 
-        MapScreen(
+        StationMapCanvas(
             state = state,
+            searching = searching,
+            focusOverlay = focusOverlay,
+            activeSimRoute = activeSimRoute,
+            mapPoints = mapPoints,
+            dashedLineToStop = dashedLineToStop,
+            activeMarkerIndex = activeMarkerIndex,
+            searchBarHeightDp = searchBarHeightDp,
+            nowMillisProvider = nowMillisProvider,
             onTap = { point ->
-                if (focusOverlay != null) return@MapScreen
+                if (focusOverlay != null) return@StationMapCanvas
                 val stopsVisible = mapViewport == null || mapViewport!!.zoom >= MAP_STOPS_MIN_ZOOM
                 val hit = if (stopsVisible) {
                     index?.let { nearbyStops(it.stops.values, point, 120).firstOrNull() }
@@ -271,16 +249,6 @@ fun StationMap(
             onRetryTiles = onRetryTiles,
             onTileError = onTileError,
             onOpenSettings = onOpenSettings,
-            stationPoints = if (searching || focusOverlay != null) emptyList() else mapPoints,
-            polylines = when {
-                searching -> emptyList()
-                focusOverlay != null -> focusOverlay.activePolylines
-                else -> dashedLineToStop
-            },
-            styledMarkers = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeMarkers,
-            busMarkers = overlayBusMarkers,
-            cameraPoints = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeCameraPoints,
-            selectedStation = if (searching || focusOverlay != null) -1 else activeMarkerIndex,
             onMarker = { idx ->
                 mapStops.getOrNull(idx)?.let {
                     onSelectStop(it.id)
@@ -294,9 +262,6 @@ fun StationMap(
                 if (focusedStop != null) {
                     sheetExpanded = false
                 }
-            },
-            topOverlay = {
-                Spacer(modifier = Modifier.height(searchBarHeightDp))
             }
         )
 
@@ -330,7 +295,9 @@ fun StationMap(
                     location = location,
                     focusedStop = focusedStop,
                     services = services,
-                    stopEtas = stopEtas,
+                    busTracker = state.busTracker,
+                    etaClockEnabled = !searching,
+                    nowMillisProvider = nowMillisProvider,
                     isOffline = isOffline,
                     needsPermission = needsPermission,
                     isStopCollapsed = isStopCollapsed,
@@ -384,6 +351,67 @@ fun StationMap(
                 .padding(horizontal = Spacing.md, vertical = Spacing.xs)
         )
     }
+}
+
+@Composable
+private fun StationMapCanvas(
+    state: MapUiState,
+    searching: Boolean,
+    focusOverlay: MapFocusOverlay?,
+    activeSimRoute: MapSimulatedRouteRef?,
+    mapPoints: List<LatLng>,
+    dashedLineToStop: List<MapPolyline>,
+    activeMarkerIndex: Int,
+    searchBarHeightDp: androidx.compose.ui.unit.Dp,
+    nowMillisProvider: () -> Long,
+    onTap: (LatLng) -> Unit,
+    onRetryTiles: () -> Unit,
+    onTileError: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onMarker: (Int) -> Unit,
+    onViewportChanged: (MapViewport) -> Unit,
+    onLocateClick: () -> Unit
+) {
+    val busTracker = state.busTracker
+    val busSimulationNowMillis = rememberSimulationClockMillis(
+        enabled = activeSimRoute != null && busTracker != null,
+        nowMillisProvider = nowMillisProvider
+    )
+    val overlayBusMarkers = remember(activeSimRoute, busTracker, busSimulationNowMillis) {
+        if (activeSimRoute != null && busTracker != null) {
+            busTracker.busesForRoute(
+                routeId = activeSimRoute.routeId,
+                directionIndex = activeSimRoute.directionIndex,
+                nowMillis = busSimulationNowMillis
+            ).toMapBusMarkers()
+        } else {
+            emptyList()
+        }
+    }
+
+    MapScreen(
+        state = state,
+        onTap = onTap,
+        onRetryTiles = onRetryTiles,
+        onTileError = onTileError,
+        onOpenSettings = onOpenSettings,
+        stationPoints = if (searching || focusOverlay != null) emptyList() else mapPoints,
+        polylines = when {
+            searching -> emptyList()
+            focusOverlay != null -> focusOverlay.activePolylines
+            else -> dashedLineToStop
+        },
+        styledMarkers = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeMarkers,
+        busMarkers = overlayBusMarkers,
+        cameraPoints = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeCameraPoints,
+        selectedStation = if (searching || focusOverlay != null) -1 else activeMarkerIndex,
+        onMarker = onMarker,
+        onViewportChanged = onViewportChanged,
+        onLocateClick = onLocateClick,
+        topOverlay = {
+            Spacer(modifier = Modifier.height(searchBarHeightDp))
+        }
+    )
 }
 
 @Composable

@@ -12,6 +12,13 @@ data class Stop(
 
 data class Headway(val minimum: Int, val maximum: Int)
 
+fun Headway.averageMinutes(defaultMinutes: Double = 15.0): Double = when {
+    minimum > 0 && maximum >= minimum -> (minimum + maximum) / 2.0
+    minimum > 0 -> minimum.toDouble()
+    maximum > 0 -> maximum.toDouble()
+    else -> defaultMinutes
+}
+
 data class OperatingHours(val startMinutes: Int, val endMinutes: Int)
 
 data class Route(

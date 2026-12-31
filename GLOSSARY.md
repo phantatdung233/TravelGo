@@ -46,6 +46,10 @@ Một đoạn liền mạch trong phương án: hoặc đi bộ, hoặc trên m�
 **Thời gian ước tính**:
 Tổng thời gian tính theo quy tắc công bố của TravelGo từ độ dài đoạn, tốc độ trung bình, giãn cách và kết quả đường đi bộ; không phải giờ xe tới trạm theo thời gian thực.
 
+**Mô phỏng xe buýt & Dự báo xe tới (ETA)**:
+Vị trí xe buýt đang di chuyển theo chiều tuyến và dự báo thời gian xe sắp tới trạm (`Đang tới` / `~N phút` trên thẻ trạm Bản đồ; `Xe đang tới` / `Xe tới ~N phút` trên Chi tiết trạm) tính tất định hoàn toàn trên thiết bị từ `Bộ dữ liệu nền` (`Đoạn hình dạng`, `Lượt trạm`, `Giãn cách`, thời gian chuyến) và đồng hồ hệ thống; không phải luồng GPS trực tiếp từ máy chủ và không thay thế `Thời gian ước tính` của thuật toán tìm đường.
+_Avoid_: GPS trực tiếp, dữ liệu thời gian thực từ máy chủ
+
 **Thời gian chờ**:
 Thời gian dự phòng cho việc đợi xe ở mỗi lần lên tuyến, lấy bằng nửa giá trị giãn cách trung bình của tuyến.
 

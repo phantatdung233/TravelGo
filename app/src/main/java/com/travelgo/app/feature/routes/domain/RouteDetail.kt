@@ -11,7 +11,7 @@ data class DetailVisit(val stop: Stop)
 data class DirectionDetail(
     val visits: List<DetailVisit>,
     val segments: List<RouteSegment>,
-    val directionIndex: Int? = null
+    val directionIndex: Int = 0
 ) {
     val title: String = if (visits.size == 1) {
         visits.first().stop.name

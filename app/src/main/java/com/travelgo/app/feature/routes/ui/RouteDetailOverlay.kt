@@ -15,7 +15,6 @@ import com.travelgo.app.feature.routes.domain.DirectionDetail
 
 fun DirectionDetail.toMapFocusOverlay(
     route: Route,
-    directionIndex: Int,
     lineRole: MapLineRole = MapLineRole.Primary
 ): MapFocusOverlay {
     val polylines = segments.map { segment ->
@@ -23,7 +22,6 @@ fun DirectionDetail.toMapFocusOverlay(
     }
     val markers = buildDirectionMarkers(this)
     val allPoints = visits.map { it.stop.location } + segments.flatMap { it.points }
-    val resolvedDirectionIndex = this.directionIndex ?: directionIndex
     return MapFocusOverlay(
         title = "Tuyến ${route.routeNo} · ${directionTabLabel(directionIndex)}",
         subtitle = route.name,
@@ -32,7 +30,7 @@ fun DirectionDetail.toMapFocusOverlay(
         cameraPoints = computeFocusCameraPoints(allPoints),
         simulatedRoute = MapSimulatedRouteRef(
             routeId = route.id,
-            directionIndex = resolvedDirectionIndex
+            directionIndex = directionIndex
         )
     )
 }
@@ -46,24 +44,19 @@ fun toMultiDirectionMapFocusOverlay(
         return MapFocusOverlay(title = "Tuyến ${route.routeNo}", subtitle = route.name)
     }
     if (directions.size == 1) {
-        val first = directions.first()
-        return first.toMapFocusOverlay(route = route, directionIndex = first.directionIndex ?: 0)
+        return directions.first().toMapFocusOverlay(route = route)
     }
 
     val safeSelected = selectedIndex.coerceIn(0, directions.lastIndex)
     val outbound = directions[0]
     val inbound = directions[1]
-    val outboundDirectionIndex = outbound.directionIndex ?: 0
-    val inboundDirectionIndex = inbound.directionIndex ?: 1
 
     val outboundOverlay = outbound.toMapFocusOverlay(
         route = route,
-        directionIndex = 0,
         lineRole = MapLineRole.Outbound
     )
     val inboundOverlay = inbound.toMapFocusOverlay(
         route = route,
-        directionIndex = 1,
         lineRole = MapLineRole.Return
     )
 
@@ -77,27 +70,27 @@ fun toMultiDirectionMapFocusOverlay(
 
     val layers = listOf(
         MapFocusLayer(
-            id = "direction-0",
-            label = directionTabLabel(0),
+            id = "direction-${outbound.directionIndex}",
+            label = directionTabLabel(outbound.directionIndex),
             polylines = outboundOverlay.polylines,
             markers = outboundOverlay.markers,
             cameraPoints = outboundOverlay.cameraPoints,
             indicatorRole = MapLineRole.Outbound,
             simulatedRoute = MapSimulatedRouteRef(
                 routeId = route.id,
-                directionIndex = outboundDirectionIndex
+                directionIndex = outbound.directionIndex
             )
         ),
         MapFocusLayer(
-            id = "direction-1",
-            label = directionTabLabel(1),
+            id = "direction-${inbound.directionIndex}",
+            label = directionTabLabel(inbound.directionIndex),
             polylines = inboundOverlay.polylines,
             markers = inboundOverlay.markers,
             cameraPoints = inboundOverlay.cameraPoints,
             indicatorRole = MapLineRole.Return,
             simulatedRoute = MapSimulatedRouteRef(
                 routeId = route.id,
-                directionIndex = inboundDirectionIndex
+                directionIndex = inbound.directionIndex
             )
         ),
         MapFocusLayer(
@@ -122,7 +115,8 @@ fun toMultiDirectionMapFocusOverlay(
         markers = active.markers,
         cameraPoints = active.cameraPoints,
         layers = layers,
-        activeLayerIndex = safeSelected
+        activeLayerIndex = safeSelected,
+        simulatedRoute = active.simulatedRoute
     )
 }
 

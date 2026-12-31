@@ -100,7 +100,11 @@ data class MapFocusOverlay(
         get() = layers.getOrNull(activeLayerIndex)?.cameraPoints ?: cameraPoints
 
     val activeSimulatedRoute: MapSimulatedRouteRef?
-        get() = layers.getOrNull(activeLayerIndex)?.simulatedRoute ?: simulatedRoute
+        get() = if (layers.isNotEmpty()) {
+            layers.getOrNull(activeLayerIndex)?.simulatedRoute
+        } else {
+            simulatedRoute
+        }
 }
 
 /**

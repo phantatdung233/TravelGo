@@ -3,7 +3,6 @@ package com.travelgo.app.feature.map.ui
 import android.app.Application
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -47,6 +46,8 @@ import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.feature.map.data.readStationRadius
+import com.travelgo.app.testutil.findMapView
+import com.travelgo.app.testutil.settleImmediateFrames
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -58,7 +59,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.robolectric.RobolectricTestRunner
@@ -679,24 +679,6 @@ abstract class StationChecks {
         assertEquals("Expected equal widths across 3 pills (1 vs 2)", pill1.width, pill2.width, 2f)
     }
 
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) {
-            for (index in 0 until view.childCount) {
-                findMapView(view.getChildAt(index))?.let { return it }
-            }
-        }
-        return null
-    }
-
-    private fun settleImmediateFrames() {
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
-    }
-
     @Test fun movingBusesAppearOnlyOnRouteFocusOverlaySwitchAcrossAll3LayersTickAndClearOnCloseOrPlanOverlay() {
         val baseline = runBlocking {
             AssetDataRepository(::readTestBaselineResource).loadBaseline()
@@ -791,7 +773,7 @@ abstract class StationChecks {
             }
         }
 
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val map = compose.runOnIdle { findMapView(hostView!!.rootView)!! }
         fun simBusMarkers(): List<Marker> = map.overlays
             .filterIsInstance<Marker>()
@@ -805,7 +787,7 @@ abstract class StationChecks {
 
         // 2. Open route focus overlay -> Chiều đi shows only direction 0 buses
         compose.runOnUiThread { state = state.copy(focusOverlay = routeOverlay) }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
 
         val expectedDir0T0 = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = 100_000L)
@@ -835,7 +817,7 @@ abstract class StationChecks {
         // 3. Clock tick advances buses in-place without rebuilding route polyline
         currentTime = 108_000L
         compose.mainClock.advanceTimeBy(1_000L)
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
 
         val expectedDir0T1 = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = 108_000L)
         compose.runOnIdle {
@@ -852,7 +834,7 @@ abstract class StationChecks {
 
         // 4. Switch to Chiều về -> only direction 1 buses
         compose.onNodeWithTag("map-focus-layer-1").performClick()
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val expectedDir1 = tracker.busesForRoute(route01.id, directionIndex = 1, nowMillis = 108_000L)
         assertTrue(expectedDir1.isNotEmpty())
         compose.runOnIdle {
@@ -863,7 +845,7 @@ abstract class StationChecks {
 
         // 5. Switch to Cả 2 -> both direction 0 and direction 1 buses simultaneously
         compose.onNodeWithTag("map-focus-layer-2").performClick()
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         val expectedBoth = tracker.busesForRoute(route01.id, directionIndex = null, nowMillis = 108_000L)
         assertEquals(expectedDir0T1.size + expectedDir1.size, expectedBoth.size)
         compose.runOnIdle {
@@ -875,26 +857,26 @@ abstract class StationChecks {
 
         // 6. Searching hides moving buses temporarily
         compose.onNodeWithTag("map-search-input").performTextReplacement("01")
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.runOnIdle {
             assertEquals("Searching on map must hide simulated route buses", emptyList<Marker>(), simBusMarkers())
         }
         compose.onNodeWithTag("map-search-clear").performClick()
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.runOnIdle {
             assertEquals(expectedBoth.size, simBusMarkers().size)
         }
 
         // 7. Closing focus overlay immediately clears all moving buses
         compose.onNodeWithTag("map-clear-focus-overlay").performClick()
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.runOnIdle {
             assertEquals("Closing route overlay must clear simulated buses", emptyList<Marker>(), simBusMarkers())
         }
 
         // 8. Opening a journey plan overlay (simulatedRoute == null) draws zero simulated buses
         compose.runOnUiThread { state = state.copy(focusOverlay = planOverlay) }
-        settleImmediateFrames()
+        compose.settleImmediateFrames()
         compose.runOnIdle {
             assertEquals("Journey plan overlay must not draw simulated buses", emptyList<Marker>(), simBusMarkers())
         }

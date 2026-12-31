@@ -43,9 +43,11 @@ fun directionTabLabel(index: Int): String = when (index) {
     else -> "Chiều ${index + 1}"
 }
 
+const val SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS = 60
+
 fun formatSimulatedEtaCompact(secondsUntilArrival: Int): String {
     val safeSeconds = secondsUntilArrival.coerceAtLeast(0)
-    return if (safeSeconds < 60) {
+    return if (safeSeconds < SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS) {
         "Đang tới"
     } else {
         "~${safeSeconds / 60} phút"
@@ -54,7 +56,7 @@ fun formatSimulatedEtaCompact(secondsUntilArrival: Int): String {
 
 fun formatSimulatedEtaDetailed(secondsUntilArrival: Int): String {
     val safeSeconds = secondsUntilArrival.coerceAtLeast(0)
-    return if (safeSeconds < 60) {
+    return if (safeSeconds < SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS) {
         "Xe đang tới"
     } else {
         "Xe tới ~${safeSeconds / 60} phút"

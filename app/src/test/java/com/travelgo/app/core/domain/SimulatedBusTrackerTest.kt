@@ -10,13 +10,16 @@ import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.RouteDirection
+import com.travelgo.app.core.model.SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
+import com.travelgo.app.core.model.averageMinutes
 import com.travelgo.app.core.model.formatSimulatedEtaCompact
 import com.travelgo.app.core.model.formatSimulatedEtaDetailed
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -497,5 +500,87 @@ class SimulatedBusTrackerTest {
         val hubEtas = tracker.nextEtasForStop(35, lateNight)
         assertEquals(expectedRouteIds, hubEtas.keys)
         assertTrue(hubEtas.values.all { it.secondsUntilArrival >= 0 && it.stopId == 35 })
+    }
+
+    @Test
+    fun clampsMalformedHugeTimeOfTripWithoutIntOverflow() {
+        val stopA = testStop(1, 10.770, 106.700)
+        val stopB = testStop(2, 10.780, 106.700)
+        val routeHuge = testRoute(
+            id = 99,
+            headway = Headway(10, 10),
+            timeOfTrip = "999999999",
+            directionIds = listOf("R99:0")
+        )
+        val dirHuge = RouteDirection(
+            id = "R99:0",
+            routeId = 99,
+            direction = 0,
+            name = "A → B",
+            visits = listOf(
+                StopVisit(1, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(2, 2, straightSegment(stopA, stopB))
+            )
+        )
+        val tracker = SimulatedBusTracker.forRoute(routeHuge, listOf(dirHuge), mapOf(1 to stopA, 2 to stopB))
+        val eta = tracker.nextEtaForStop(stopId = 1, routeId = 99, nowMillis = 1_750_000_000_000L)!!
+        assertTrue(
+            "Huge timeOfTrip must clamp cleanly without Int overflow (got ${eta.secondsUntilArrival}s)",
+            eta.secondsUntilArrival in 0..21_600
+        )
+        assertEquals(6, tracker.busesForRoute(99, 0, 1_750_000_000_000L).size)
+    }
+
+    @Test
+    fun headwayAverageMinutesAndEtaArrivingSoonThresholdStayConsistent() {
+        assertEquals(12.5, Headway(10, 15).averageMinutes(), 1e-6)
+        assertEquals(10.0, Headway(10, 10).averageMinutes(), 1e-6)
+        assertEquals(8.0, Headway(8, 0).averageMinutes(), 1e-6)
+        assertEquals(12.0, Headway(0, 12).averageMinutes(), 1e-6)
+        assertEquals(15.0, Headway(0, 0).averageMinutes(), 1e-6)
+        assertEquals(20.0, Headway(-1, -1).averageMinutes(defaultMinutes = 20.0), 1e-6)
+
+        assertEquals(60, SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS)
+        assertTrue(SimulatedStopEta(1, 1, 0, secondsUntilArrival = 0, isDwellingAtStop = true).isArrivingSoon)
+        assertTrue(SimulatedStopEta(1, 1, 0, secondsUntilArrival = 59, isDwellingAtStop = false).isArrivingSoon)
+        assertFalse(SimulatedStopEta(1, 1, 0, secondsUntilArrival = 60, isDwellingAtStop = false).isArrivingSoon)
+    }
+
+    @Test
+    fun stopEtaQueriesCompileOnlyLightweightSchedulesWithoutScanningPolylineGeometry() = runBlocking {
+        val data = AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        val tracker = SimulatedBusTracker.from(data)
+        val probeTime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli()
+
+        // Querying all ETAs at major hub stop 35 must compile lightweight schedules ONLY (zero geometry compilation)
+        val hubEtas = tracker.nextEtasForStop(35, probeTime)
+        assertTrue("Expected multiple route ETAs at hub stop 35", hubEtas.size >= 5)
+        assertTrue("Expected lightweight schedules to be compiled", tracker.compiledScheduleCountForTest() >= hubEtas.size)
+        assertEquals(
+            "Stop ETA queries must NOT compile full polyline geometry",
+            0,
+            tracker.compiledGeometryCountForTest()
+        )
+
+        // Calling busesForRoute lazily compiles geometry for ONLY the requested route
+        val route01 = data.routes.single { it.routeNo == "01" }
+        val outbound = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = probeTime)
+        assertTrue(outbound.isNotEmpty())
+        assertEquals(1, tracker.compiledGeometryCountForTest())
+
+        // Schedule and geometry remain 100% synchronized: every dwelling bus still yields ETA == 0s
+        for (sec in 0 until 600) {
+            val t = probeTime + sec * 1_000L
+            val buses = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = t)
+            for (bus in buses) {
+                val stopId = bus.dwellingStopId
+                if (bus.isDwelling && stopId != null) {
+                    val eta = tracker.nextEtaForStop(stopId, route01.id, t)!!
+                    assertEquals(0, eta.secondsUntilArrival)
+                    assertTrue(eta.isDwellingAtStop)
+                    assertTrue(eta.isArrivingSoon)
+                }
+            }
+        }
     }
 }

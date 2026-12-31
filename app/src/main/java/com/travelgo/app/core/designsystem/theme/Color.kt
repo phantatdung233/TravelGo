@@ -13,6 +13,10 @@ val RouteOutboundBlue = Color(0xFF1E88E5)
 val RouteReturnYellow = Color(0xFFF59E0B)
 val FavoriteYellow = Color(0xFFF5C000)
 val UserLocationBlue = Color(0xFF1976D2)
+val MapBusBadgeBorder = Color(0xFFFFFFFF)
+val MapBusOutboundGlyph = Color(0xFFFFFFFF)
+val MapBusReturnGlyph = Color(0xFF1F1600)
+val MapBadgeShadow = Color(0x3D161D17)
 
 val TravelGoLightColorScheme = lightColorScheme(
     primary = Color(0xFF0CA656),

@@ -43,6 +43,8 @@ import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
+import com.travelgo.app.core.domain.SimulatedBusTracker
+import com.travelgo.app.core.domain.StationRoute
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.formatFareCompact
 import com.travelgo.app.core.model.formatHeadwayPerTrip
@@ -70,7 +72,6 @@ fun StationDetailScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StationDetailScreen(
     id: Int?,
@@ -85,17 +86,6 @@ fun StationDetailScreen(
     val index = state.index
     val stop = index?.stops?.get(id)
     val isSaved = stop != null && stop.id in state.savedStopIds
-    val etaClockMillis = rememberSimulationClockMillis(
-        enabled = stop != null && state.busTracker != null,
-        nowMillisProvider = nowMillisProvider
-    )
-    val stopEtas = remember(state.busTracker, stop?.id, etaClockMillis) {
-        if (stop != null && state.busTracker != null) {
-            state.busTracker.nextEtasForStop(stop.id, etaClockMillis)
-        } else {
-            emptyMap()
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -189,114 +179,146 @@ fun StationDetailScreen(
                 )
             }
             else -> {
-                val services = index.services(stop.id)
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                val services = remember(index, stop.id) { index.services(stop.id) }
+                StationDetailRoutesBody(
+                    stop = stop,
+                    services = services,
+                    busTracker = state.busTracker,
+                    onRoute = onRoute,
+                    onFindRouteToStop = onFindRouteToStop,
+                    nowMillisProvider = nowMillisProvider
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StationDetailRoutesBody(
+    stop: Stop,
+    services: List<StationRoute>,
+    busTracker: SimulatedBusTracker?,
+    onRoute: (Int) -> Unit,
+    onFindRouteToStop: ((Stop) -> Unit)?,
+    nowMillisProvider: () -> Long
+) {
+    val etaClockMillis = rememberSimulationClockMillis(
+        enabled = busTracker != null && services.isNotEmpty(),
+        nowMillisProvider = nowMillisProvider
+    )
+    val stopEtas = remember(busTracker, stop.id, etaClockMillis) {
+        if (busTracker != null) {
+            busTracker.nextEtasForStop(stop.id, etaClockMillis)
+        } else {
+            emptyMap()
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        if (onFindRouteToStop != null) {
+            item(key = "find-route-to-stop") {
+                Button(
+                    onClick = { onFindRouteToStop(stop) },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .testTag("station-detail-find-route")
                 ) {
-                    if (onFindRouteToStop != null) {
-                        item(key = "find-route-to-stop") {
-                            Button(
-                                onClick = { onFindRouteToStop(stop) },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = Spacing.minTouchTarget)
-                                    .testTag("station-detail-find-route")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Directions,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = Spacing.xs)
-                                )
-                                Text("Tìm đường")
-                            }
+                    Icon(
+                        imageVector = Icons.Outlined.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = Spacing.xs)
+                    )
+                    Text("Tìm đường")
+                }
+            }
+        }
+        item(key = "section-header") {
+            Text(
+                text = "Tuyến đi qua",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        itemsIndexed(services, key = { _, s -> s.route.id }) { _, service ->
+            val route = service.route
+            val eta = stopEtas[route.id]
+            val trailingText = if (eta != null) {
+                formatSimulatedEtaDetailed(eta.secondsUntilArrival)
+            } else {
+                formatHeadwayPerTrip(route.headway)
+            }
+            val isArrivingSoon = eta?.isArrivingSoon == true
+            AppCard(
+                onClick = { onRoute(route.id) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                        itemVerticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(end = Spacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RouteBadgePill(
+                                label = "Tuyến ${route.routeNo}"
+                            )
+                            FarePill(text = formatFareCompact(route.fareVnd))
                         }
-                    }
-                    item(key = "section-header") {
                         Text(
-                            text = "Tuyến đi qua",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = trailingText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isArrivingSoon) FontWeight.SemiBold else null,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.testTag("station-detail-route-eta-${route.id}")
                         )
                     }
-                    itemsIndexed(services, key = { _, s -> s.route.id }) { idx, service ->
-                        val route = service.route
-                        val eta = stopEtas[route.id]
-                        val trailingText = if (eta != null) {
-                            formatSimulatedEtaDetailed(eta.secondsUntilArrival)
-                        } else {
-                            formatHeadwayPerTrip(route.headway)
-                        }
-                        val isArrivingSoon = eta != null && eta.secondsUntilArrival < 60
-                        AppCard(
-                            onClick = { onRoute(route.id) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Spacing.md),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                            ) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                                    itemVerticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(end = Spacing.xs),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RouteBadgePill(
-                                            label = "Tuyến ${route.routeNo}"
-                                        )
-                                        FarePill(text = formatFareCompact(route.fareVnd))
-                                    }
-                                    Text(
-                                        text = trailingText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isArrivingSoon) FontWeight.SemiBold else null,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.testTag("station-detail-route-eta-${route.id}")
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = route.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        service.directions.forEach { dir ->
-                                            Text(
-                                                text = dir,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = route.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            service.directions.forEach { dir ->
+                                Text(
+                                    text = dir,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

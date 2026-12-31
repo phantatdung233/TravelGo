@@ -113,9 +113,11 @@ class RouteDetailViewModel internal constructor(
                 val resolved = withContext(computeDispatcher) {
                     val route = data.routes.find { it.id == targetRouteId }
                     val stops = data.stops.associateBy { it.id }
-                    val rawDirections = route?.directionIds.orEmpty().mapNotNull { id ->
-                        data.directions.find { it.id == id && it.visits.isNotEmpty() }
-                    }
+                    val rawDirections = route?.directionIds.orEmpty()
+                        .mapNotNull { id ->
+                            data.directions.find { it.id == id && it.visits.isNotEmpty() }
+                        }
+                        .sortedBy { it.direction }
                     val directions = rawDirections.map { it.detail(stops) }
                     val busTracker = if (route != null && rawDirections.isNotEmpty()) {
                         SimulatedBusTracker.forRoute(route, rawDirections, stops)

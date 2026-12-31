@@ -35,6 +35,10 @@ import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.travelgo.app.core.designsystem.theme.MapBadgeShadow
+import com.travelgo.app.core.designsystem.theme.MapBusBadgeBorder
+import com.travelgo.app.core.designsystem.theme.MapBusOutboundGlyph
+import com.travelgo.app.core.designsystem.theme.MapBusReturnGlyph
 import com.travelgo.app.core.designsystem.theme.RouteOutboundBlue
 import com.travelgo.app.core.designsystem.theme.RouteReturnYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
@@ -127,6 +131,7 @@ fun TravelGoMap(
     val latestCenterChanged by rememberUpdatedState(onCenterChanged)
     val latestViewportChanged by rememberUpdatedState(onViewportChanged)
     val latestOffline by rememberUpdatedState(offline)
+    val latestBusMarkers by rememberUpdatedState(busMarkers)
     val viewportHandler = remember { Handler(Looper.getMainLooper()) }
     var lastEmittedViewport by remember { mutableStateOf<MapViewport?>(null) }
     var pendingViewportRunnable by remember { mutableStateOf<Runnable?>(null) }
@@ -309,6 +314,12 @@ fun TravelGoMap(
         }
     }
     val busMarkerPool = remember(map) { LinkedHashMap<String, Marker>() }
+    DisposableEffect(map) {
+        onDispose {
+            busMarkerPool.values.forEach { it.onDetach(map) }
+            busMarkerPool.clear()
+        }
+    }
 
     val stopPinWidthPx = (28 * density).roundToInt().coerceAtLeast(1)
     val stopPinHeightPx = (35 * density).roundToInt().coerceAtLeast(1)
@@ -511,7 +522,17 @@ fun TravelGoMap(
         }
         map.overlays.addAll(markers)
         map.overlays.addAll(styledMarkerOverlays)
-        map.overlays.addAll(busMarkerPool.values)
+        val activeBusIds = latestBusMarkers.mapTo(HashSet(latestBusMarkers.size)) { it.id }
+        val poolIterator = busMarkerPool.entries.iterator()
+        while (poolIterator.hasNext()) {
+            val (id, marker) = poolIterator.next()
+            if (id in activeBusIds) {
+                map.overlays.add(marker)
+            } else {
+                marker.onDetach(map)
+                poolIterator.remove()
+            }
+        }
         locationMarker.icon = gpsLocationIcon
         locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
@@ -520,26 +541,29 @@ fun TravelGoMap(
     }
 
     // Cập nhật marker xe buýt tại chỗ trong pool riêng mỗi giây mà không dựng lại toàn bộ polyline/marker trạm.
-    LaunchedEffect(map, busMarkers, resources, movingBusSizePx, colors) {
+    LaunchedEffect(map, busMarkers, resources, movingBusSizePx) {
         val activeIds = busMarkers.mapTo(HashSet(busMarkers.size)) { it.id }
         val iterator = busMarkerPool.entries.iterator()
         while (iterator.hasNext()) {
             val (id, marker) = iterator.next()
             if (id !in activeIds) {
                 map.overlays.remove(marker)
+                marker.onDetach(map)
                 iterator.remove()
             }
         }
+        val busBadgeBorderArgb = MapBusBadgeBorder.toArgb()
+        val busBadgeShadowArgb = MapBadgeShadow.toArgb()
         for (bus in busMarkers) {
-            val fillArgb = when (bus.direction) {
-                MapBusDirection.Outbound -> RouteOutboundBlue
-                MapBusDirection.Return -> RouteReturnYellow
-            }.toArgb()
+            val (fillArgb, glyphArgb) = when (bus.direction) {
+                MapBusDirection.Outbound -> RouteOutboundBlue.toArgb() to MapBusOutboundGlyph.toArgb()
+                MapBusDirection.Return -> RouteReturnYellow.toArgb() to MapBusReturnGlyph.toArgb()
+            }
             val bitmap = cachedMovingBusBitmap(
                 fillColor = fillArgb,
-                borderColor = borderArgb,
-                glyphColor = borderArgb,
-                shadowColor = shadowArgb,
+                borderColor = busBadgeBorderArgb,
+                glyphColor = glyphArgb,
+                shadowColor = busBadgeShadowArgb,
                 bearingDegrees = bus.bearingDegrees,
                 sizePx = movingBusSizePx
             )
