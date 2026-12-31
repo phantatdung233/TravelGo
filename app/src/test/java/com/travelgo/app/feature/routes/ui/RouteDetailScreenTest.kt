@@ -2,9 +2,12 @@ package com.travelgo.app.feature.routes.ui
 
 import android.app.Application
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -21,9 +24,11 @@ import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
+import com.travelgo.app.core.designsystem.map.MapSimulatedRouteRef
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
+import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.feature.routes.domain.detail
 import kotlinx.coroutines.flow.Flow
@@ -31,10 +36,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -232,7 +242,121 @@ abstract class RouteDetailChecks {
         assertTrue(overlay.layers[2].polylines.any { it.role == MapLineRole.Outbound })
         assertTrue(overlay.layers[2].polylines.any { it.role == MapLineRole.Return })
         assertEquals(0, overlay.layers[2].markers.count { it.role == MapMarkerRole.Neutral })
+        assertEquals(MapSimulatedRouteRef(route.id, 0), overlay.layers[0].simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 1), overlay.layers[1].simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, null), overlay.layers[2].simulatedRoute)
         assertTrue(overlay.activePolylines.isNotEmpty())
+    }
+
+    private fun findMapView(view: View): MapView? {
+        if (view is MapView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findMapView(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun settleImmediateFrames() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
+
+    @Test fun miniMapShowsMovingBusesUpdatesOnClockTickSwitchesDirectionAndOmitsSimulationLabel() {
+        val data = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val stops = data.stops.associateBy { it.id }
+        val route = data.routes.single { it.routeNo == "01" }
+        val rawDirections = route.directionIds.map { id -> data.directions.single { it.id == id } }
+        val tracker = SimulatedBusTracker.forRoute(route, rawDirections, stops)
+        var state by mutableStateOf(
+            RouteDetailState.Ready(
+                route = route,
+                directions = rawDirections.map { it.detail(stops) },
+                selected = 0,
+                busTracker = tracker
+            )
+        )
+        var currentTime = 100_000L
+        var hostView: View? = null
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            hostView = LocalView.current
+            TravelGoTheme {
+                RouteDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onSelect = { state = state.copy(selected = it) },
+                    onStation = {},
+                    onRetry = {},
+                    nowMillisProvider = { currentTime }
+                )
+            }
+        }
+
+        settleImmediateFrames()
+        compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
+
+        val map = compose.runOnIdle { findMapView(hostView!!.rootView)!! }
+        fun simBusMarkers(): List<Marker> = map.overlays
+            .filterIsInstance<Marker>()
+            .filter { it.id?.startsWith("sim-bus-") == true }
+
+        val expectedDir0T0 = tracker.busesForRoute(route.id, directionIndex = 0, nowMillis = 100_000L)
+        assertTrue("Precondition: route 01 outbound has simulated buses", expectedDir0T0.isNotEmpty())
+
+        lateinit var firstPolyline: Polyline
+        compose.runOnIdle {
+            firstPolyline = map.overlays.filterIsInstance<Polyline>().first()
+            val markers = simBusMarkers()
+            assertEquals(expectedDir0T0.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            markers.forEach { marker ->
+                val expected = expectedDir0T0.single { it.id == marker.id }
+                assertEquals(expected.position.latitude, marker.position.latitude, 1e-5)
+                assertEquals(expected.position.longitude, marker.position.longitude, 1e-5)
+                assertEquals(null, marker.infoWindow)
+            }
+        }
+
+        // Advance simulation clock -> buses move in-place without recreating polylines
+        currentTime = 108_000L
+        compose.mainClock.advanceTimeBy(1_000L)
+        settleImmediateFrames()
+
+        val expectedDir0T1 = tracker.busesForRoute(route.id, directionIndex = 0, nowMillis = 108_000L)
+        compose.runOnIdle {
+            assertSame(
+                "Mini-map polyline must not be rebuilt on simulation clock ticks",
+                firstPolyline,
+                map.overlays.filterIsInstance<Polyline>().first()
+            )
+            val markers = simBusMarkers()
+            assertEquals(expectedDir0T1.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            val anyMoved = markers.any { marker ->
+                val before = expectedDir0T0.single { it.id == marker.id }.position
+                kotlin.math.abs(marker.position.latitude - before.latitude) > 1e-6 ||
+                    kotlin.math.abs(marker.position.longitude - before.longitude) > 1e-6
+            }
+            assertTrue("Expected at least one moving bus to advance after clock tick", anyMoved)
+        }
+
+        // Switch to Chiều về -> mini-map immediately swaps to direction 1 buses
+        compose.runOnUiThread { state = state.copy(selected = 1) }
+        settleImmediateFrames()
+
+        val expectedDir1 = tracker.busesForRoute(route.id, directionIndex = 1, nowMillis = 108_000L)
+        assertTrue("Precondition: route 01 return has simulated buses", expectedDir1.isNotEmpty())
+        compose.runOnIdle {
+            val markers = simBusMarkers()
+            assertEquals(expectedDir1.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            assertTrue(markers.all { it.id.startsWith("sim-bus-${route.id}-1-") })
+        }
     }
 }
 
@@ -279,6 +403,15 @@ class RouteDetailViewModelTest {
         assertEquals(route01.id, ready.route.id)
         assertEquals(0, ready.selected)
         assertFalse(ready.isSaved)
+        assertNotNull("RouteDetailState.Ready should initialize busTracker for the route", ready.busTracker)
+        assertTrue(
+            "Route busTracker should emit outbound buses",
+            ready.busTracker!!.busesForRoute(route01.id, directionIndex = 0, nowMillis = 100_000L).isNotEmpty()
+        )
+        assertTrue(
+            "Route busTracker should emit return buses",
+            ready.busTracker!!.busesForRoute(route01.id, directionIndex = 1, nowMillis = 100_000L).isNotEmpty()
+        )
 
         model.select(1)
         assertEquals(1, (model.state.value as RouteDetailState.Ready).selected)

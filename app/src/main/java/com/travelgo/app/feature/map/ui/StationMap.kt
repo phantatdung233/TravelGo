@@ -64,6 +64,8 @@ import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.designsystem.map.MapViewport
+import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
+import com.travelgo.app.core.designsystem.map.toMapBusMarkers
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.RouteOutboundBlue
 import com.travelgo.app.core.designsystem.theme.RouteReturnYellow
@@ -131,7 +133,8 @@ fun StationMap(
     onRequestPermission: (() -> Unit)? = null,
     onToggleSavedStop: ((Int) -> Unit)? = null,
     onClearFocusOverlay: () -> Unit = {},
-    onSelectFocusOverlayLayer: (Int) -> Unit = {}
+    onSelectFocusOverlayLayer: (Int) -> Unit = {},
+    nowMillisProvider: () -> Long = System::currentTimeMillis
 ) {
     val index = state.index
     var query by rememberSaveable { mutableStateOf(state.searchQuery) }
@@ -215,6 +218,23 @@ fun StationMap(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxSheetHeight = (maxHeight * 0.72f).coerceAtLeast(240.dp)
         val focusOverlay = state.focusOverlay
+        val activeSimRoute = if (!searching) focusOverlay?.activeSimulatedRoute else null
+        val busTracker = state.busTracker
+        val busSimulationNowMillis = rememberSimulationClockMillis(
+            enabled = activeSimRoute != null && busTracker != null,
+            nowMillisProvider = nowMillisProvider
+        )
+        val overlayBusMarkers = remember(activeSimRoute, busTracker, busSimulationNowMillis) {
+            if (activeSimRoute != null && busTracker != null) {
+                busTracker.busesForRoute(
+                    routeId = activeSimRoute.routeId,
+                    directionIndex = activeSimRoute.directionIndex,
+                    nowMillis = busSimulationNowMillis
+                ).toMapBusMarkers()
+            } else {
+                emptyList()
+            }
+        }
 
         MapScreen(
             state = state,
@@ -243,6 +263,7 @@ fun StationMap(
                 else -> dashedLineToStop
             },
             styledMarkers = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeMarkers,
+            busMarkers = overlayBusMarkers,
             cameraPoints = if (searching || focusOverlay == null) emptyList() else focusOverlay.activeCameraPoints,
             selectedStation = if (searching || focusOverlay != null) -1 else activeMarkerIndex,
             onMarker = { idx ->

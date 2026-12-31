@@ -1,6 +1,9 @@
 package com.travelgo.app.feature.map.ui
 
 import android.app.Application
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -8,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -29,9 +33,11 @@ import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
+import com.travelgo.app.core.designsystem.map.MapSimulatedRouteRef
 import com.travelgo.app.core.designsystem.map.MapViewport
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.SearchIndex
+import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.GeocodePlace
@@ -45,10 +51,16 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -665,5 +677,226 @@ abstract class StationChecks {
         assertEquals("Expected equal top and bottom inset in selector track", topGap, bottomGap, 2f)
         assertEquals("Expected equal widths across 3 pills (0 vs 1)", pill0.width, pill1.width, 2f)
         assertEquals("Expected equal widths across 3 pills (1 vs 2)", pill1.width, pill2.width, 2f)
+    }
+
+    private fun findMapView(view: View): MapView? {
+        if (view is MapView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findMapView(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun settleImmediateFrames() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
+
+    @Test fun movingBusesAppearOnlyOnRouteFocusOverlaySwitchAcrossAll3LayersTickAndClearOnCloseOrPlanOverlay() {
+        val baseline = runBlocking {
+            AssetDataRepository(::readTestBaselineResource).loadBaseline()
+        }
+        val index = StationIndex(baseline)
+        val searchIdx = SearchIndex.from(data = baseline)
+        val tracker = SimulatedBusTracker.from(baseline)
+        val stop = index.stops.getValue(35)
+        val route01 = baseline.routes.single { it.routeNo == "01" }
+        val p1 = stop.location
+        val p2 = LatLng(10.751, 106.651)
+
+        val routeOverlay = MapFocusOverlay(
+            title = "Tuyến ${route01.routeNo}",
+            subtitle = route01.name,
+            layers = listOf(
+                MapFocusLayer(
+                    id = "direction-0",
+                    label = "Chiều đi",
+                    polylines = listOf(MapPolyline(listOf(p1, p2), MapLineRole.Outbound)),
+                    cameraPoints = listOf(p1, p2),
+                    indicatorRole = MapLineRole.Outbound,
+                    simulatedRoute = MapSimulatedRouteRef(route01.id, 0)
+                ),
+                MapFocusLayer(
+                    id = "direction-1",
+                    label = "Chiều về",
+                    polylines = listOf(MapPolyline(listOf(p2, p1), MapLineRole.Return)),
+                    cameraPoints = listOf(p1, p2),
+                    indicatorRole = MapLineRole.Return,
+                    simulatedRoute = MapSimulatedRouteRef(route01.id, 1)
+                ),
+                MapFocusLayer(
+                    id = "direction-both",
+                    label = "Cả 2",
+                    polylines = listOf(
+                        MapPolyline(listOf(p1, p2), MapLineRole.Outbound),
+                        MapPolyline(listOf(p2, p1), MapLineRole.Return)
+                    ),
+                    cameraPoints = listOf(p1, p2),
+                    indicatorRole = null,
+                    simulatedRoute = MapSimulatedRouteRef(route01.id, null)
+                )
+            ),
+            activeLayerIndex = 0
+        )
+        val planOverlay = MapFocusOverlay(
+            title = "Tuyến 01",
+            subtitle = "≈ 20 phút · 5.000đ",
+            polylines = listOf(MapPolyline(listOf(p1, p2), MapLineRole.Primary)),
+            cameraPoints = listOf(p1, p2),
+            simulatedRoute = null
+        )
+
+        var state by mutableStateOf(
+            MapUiState(
+                permission = LocationPermissionState.Granted,
+                myLocation = stop.location,
+                online = false,
+                index = index,
+                radius = 500,
+                searchIndex = searchIdx,
+                selectedStopId = stop.id,
+                busTracker = tracker,
+                focusOverlay = null
+            )
+        )
+        var currentTime = 100_000L
+        var hostView: View? = null
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            hostView = LocalView.current
+            TravelGoTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                    StationMap(
+                        state = state,
+                        onOpenSettings = {},
+                        onRetryTiles = {},
+                        onTileError = {},
+                        onStation = {},
+                        onRetry = {},
+                        onClearFocusOverlay = { state = state.copy(focusOverlay = null) },
+                        onSelectFocusOverlayLayer = { layerIdx ->
+                            state.focusOverlay?.let { current ->
+                                state = state.copy(focusOverlay = current.copy(activeLayerIndex = layerIdx))
+                            }
+                        },
+                        nowMillisProvider = { currentTime }
+                    )
+                }
+            }
+        }
+
+        settleImmediateFrames()
+        val map = compose.runOnIdle { findMapView(hostView!!.rootView)!! }
+        fun simBusMarkers(): List<Marker> = map.overlays
+            .filterIsInstance<Marker>()
+            .filter { it.id?.startsWith("sim-bus-") == true }
+
+        // 1. Default main map without focus overlay -> zero simulated buses, zero "Mô phỏng" label
+        compose.runOnIdle {
+            assertEquals("Default main map must not draw simulated buses", emptyList<Marker>(), simBusMarkers())
+        }
+        compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
+
+        // 2. Open route focus overlay -> Chiều đi shows only direction 0 buses
+        compose.runOnUiThread { state = state.copy(focusOverlay = routeOverlay) }
+        settleImmediateFrames()
+        compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
+
+        val expectedDir0T0 = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = 100_000L)
+        assertTrue(expectedDir0T0.isNotEmpty())
+        lateinit var outboundPolyline: Polyline
+        compose.runOnIdle {
+            outboundPolyline = map.overlays.filterIsInstance<Polyline>().single()
+            val markers = simBusMarkers()
+            assertEquals(expectedDir0T0.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            assertTrue(markers.all { it.id.startsWith("sim-bus-${route01.id}-0-") })
+            val firstBus = markers.first()
+            assertEquals(null, firstBus.infoWindow)
+            val screenPoint = android.graphics.Point()
+            map.projection.toPixels(firstBus.position, screenPoint)
+            val tapEvent = MotionEvent.obtain(
+                0L, 10L, MotionEvent.ACTION_UP,
+                screenPoint.x.toFloat(), screenPoint.y.toFloat(), 0
+            )
+            try {
+                assertFalse(firstBus.onSingleTapConfirmed(tapEvent, map))
+                assertFalse(firstBus.isInfoWindowOpen)
+            } finally {
+                tapEvent.recycle()
+            }
+        }
+
+        // 3. Clock tick advances buses in-place without rebuilding route polyline
+        currentTime = 108_000L
+        compose.mainClock.advanceTimeBy(1_000L)
+        settleImmediateFrames()
+
+        val expectedDir0T1 = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = 108_000L)
+        compose.runOnIdle {
+            assertSame(outboundPolyline, map.overlays.filterIsInstance<Polyline>().single())
+            val markers = simBusMarkers()
+            assertEquals(expectedDir0T1.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            val anyMoved = markers.any { marker ->
+                val before = expectedDir0T0.single { it.id == marker.id }.position
+                kotlin.math.abs(marker.position.latitude - before.latitude) > 1e-6 ||
+                    kotlin.math.abs(marker.position.longitude - before.longitude) > 1e-6
+            }
+            assertTrue("Expected moving buses on main map overlay to advance after tick", anyMoved)
+        }
+
+        // 4. Switch to Chiều về -> only direction 1 buses
+        compose.onNodeWithTag("map-focus-layer-1").performClick()
+        settleImmediateFrames()
+        val expectedDir1 = tracker.busesForRoute(route01.id, directionIndex = 1, nowMillis = 108_000L)
+        assertTrue(expectedDir1.isNotEmpty())
+        compose.runOnIdle {
+            val markers = simBusMarkers()
+            assertEquals(expectedDir1.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            assertTrue(markers.all { it.id.startsWith("sim-bus-${route01.id}-1-") })
+        }
+
+        // 5. Switch to Cả 2 -> both direction 0 and direction 1 buses simultaneously
+        compose.onNodeWithTag("map-focus-layer-2").performClick()
+        settleImmediateFrames()
+        val expectedBoth = tracker.busesForRoute(route01.id, directionIndex = null, nowMillis = 108_000L)
+        assertEquals(expectedDir0T1.size + expectedDir1.size, expectedBoth.size)
+        compose.runOnIdle {
+            val markers = simBusMarkers()
+            assertEquals(expectedBoth.map { it.id }.toSet(), markers.map { it.id }.toSet())
+            assertTrue(markers.any { it.id.startsWith("sim-bus-${route01.id}-0-") })
+            assertTrue(markers.any { it.id.startsWith("sim-bus-${route01.id}-1-") })
+        }
+
+        // 6. Searching hides moving buses temporarily
+        compose.onNodeWithTag("map-search-input").performTextReplacement("01")
+        settleImmediateFrames()
+        compose.runOnIdle {
+            assertEquals("Searching on map must hide simulated route buses", emptyList<Marker>(), simBusMarkers())
+        }
+        compose.onNodeWithTag("map-search-clear").performClick()
+        settleImmediateFrames()
+        compose.runOnIdle {
+            assertEquals(expectedBoth.size, simBusMarkers().size)
+        }
+
+        // 7. Closing focus overlay immediately clears all moving buses
+        compose.onNodeWithTag("map-clear-focus-overlay").performClick()
+        settleImmediateFrames()
+        compose.runOnIdle {
+            assertEquals("Closing route overlay must clear simulated buses", emptyList<Marker>(), simBusMarkers())
+        }
+
+        // 8. Opening a journey plan overlay (simulatedRoute == null) draws zero simulated buses
+        compose.runOnUiThread { state = state.copy(focusOverlay = planOverlay) }
+        settleImmediateFrames()
+        compose.runOnIdle {
+            assertEquals("Journey plan overlay must not draw simulated buses", emptyList<Marker>(), simBusMarkers())
+        }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppErrorBanner
+import com.travelgo.app.core.designsystem.map.MapBusMarker
 import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.MapPolyline
@@ -62,6 +63,7 @@ fun MapScreen(
     stationPoints: List<LatLng> = emptyList(),
     polylines: List<MapPolyline> = emptyList(),
     styledMarkers: List<MapMarker> = emptyList(),
+    busMarkers: List<MapBusMarker> = emptyList(),
     cameraPoints: List<LatLng> = emptyList(),
     selectedStation: Int = -1,
     onMarker: (Int) -> Unit = {},
@@ -92,6 +94,7 @@ fun MapScreen(
                 points = stationPoints,
                 polylines = polylines,
                 styledMarkers = styledMarkers,
+                busMarkers = busMarkers,
                 cameraPoints = cameraPoints,
                 highlightedIndex = selectedStation,
                 onPointClick = { if (it in stationPoints.indices) onMarker(it) },

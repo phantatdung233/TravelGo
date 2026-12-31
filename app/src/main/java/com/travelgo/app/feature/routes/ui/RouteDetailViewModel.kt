@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.travelgo.app.core.domain.DataRepository
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
+import com.travelgo.app.core.domain.SimulatedBusTracker
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.feature.routes.domain.DirectionDetail
 import com.travelgo.app.feature.routes.domain.detail
@@ -27,7 +28,8 @@ sealed interface RouteDetailState {
         val route: Route,
         val directions: List<DirectionDetail>,
         val selected: Int = 0,
-        val isSaved: Boolean = false
+        val isSaved: Boolean = false,
+        val busTracker: SimulatedBusTracker? = null
     ) : RouteDetailState
 }
 
@@ -111,19 +113,26 @@ class RouteDetailViewModel internal constructor(
                 val resolved = withContext(computeDispatcher) {
                     val route = data.routes.find { it.id == targetRouteId }
                     val stops = data.stops.associateBy { it.id }
-                    val directions = route?.directionIds.orEmpty().mapNotNull { id ->
-                        data.directions.find { it.id == id && it.visits.isNotEmpty() }?.detail(stops)
+                    val rawDirections = route?.directionIds.orEmpty().mapNotNull { id ->
+                        data.directions.find { it.id == id && it.visits.isNotEmpty() }
                     }
-                    route to directions
+                    val directions = rawDirections.map { it.detail(stops) }
+                    val busTracker = if (route != null && rawDirections.isNotEmpty()) {
+                        SimulatedBusTracker.forRoute(route, rawDirections, stops)
+                    } else {
+                        null
+                    }
+                    Triple(route, directions, busTracker)
                 }
-                val (route, directions) = resolved
+                val (route, directions, busTracker) = resolved
                 mutableState.value = if (route == null || directions.isEmpty()) {
                     RouteDetailState.Empty
                 } else {
                     RouteDetailState.Ready(
                         route = route,
                         directions = directions,
-                        isSaved = savedRoute
+                        isSaved = savedRoute,
+                        busTracker = busTracker
                     )
                 }
             } catch (e: CancellationException) {

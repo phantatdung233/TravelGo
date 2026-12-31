@@ -8,7 +8,11 @@ data class RouteSegment(val points: List<LatLng>)
 
 data class DetailVisit(val stop: Stop)
 
-data class DirectionDetail(val visits: List<DetailVisit>, val segments: List<RouteSegment>) {
+data class DirectionDetail(
+    val visits: List<DetailVisit>,
+    val segments: List<RouteSegment>,
+    val directionIndex: Int? = null
+) {
     val title: String = if (visits.size == 1) {
         visits.first().stop.name
     } else {
@@ -24,5 +28,5 @@ fun RouteDirection.detail(stops: Map<Int, Stop>): DirectionDetail {
             if (path.size >= 2) path else listOf(rows[index - 1].stop.location, rows[index].stop.location)
         )
     }
-    return DirectionDetail(rows, segments)
+    return DirectionDetail(rows, segments, directionIndex = direction)
 }

@@ -298,5 +298,7 @@ class PlanMappersTest {
             listOf("Thị Nghè", "Hàng Xanh"),
             focus.markers.filter { it.role == MapMarkerRole.Intermediate }.map { it.label }
         )
+        assertNull("Journey plan overlay must not attach simulated route buses", focus.simulatedRoute)
+        assertNull("Journey plan overlay activeSimulatedRoute must stay null", focus.activeSimulatedRoute)
     }
 }

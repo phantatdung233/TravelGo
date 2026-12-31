@@ -1,6 +1,7 @@
 package com.travelgo.app.core.designsystem.map
 
 import androidx.compose.runtime.compositionLocalOf
+import com.travelgo.app.core.domain.SimulatedBusPosition
 import com.travelgo.app.core.model.LatLng
 
 enum class MapMode { Preview, Full }
@@ -46,13 +47,37 @@ data class MapMarker(
     val label: String? = null
 )
 
+enum class MapBusDirection { Outbound, Return }
+
+data class MapBusMarker(
+    val id: String,
+    val point: LatLng,
+    val bearingDegrees: Float,
+    val direction: MapBusDirection
+)
+
+fun SimulatedBusPosition.toMapBusMarker(): MapBusMarker = MapBusMarker(
+    id = id,
+    point = position,
+    bearingDegrees = bearingDegrees,
+    direction = if (directionIndex == 0) MapBusDirection.Outbound else MapBusDirection.Return
+)
+
+fun List<SimulatedBusPosition>.toMapBusMarkers(): List<MapBusMarker> = map { it.toMapBusMarker() }
+
+data class MapSimulatedRouteRef(
+    val routeId: Int,
+    val directionIndex: Int? = null
+)
+
 data class MapFocusLayer(
     val id: String,
     val label: String,
     val polylines: List<MapPolyline> = emptyList(),
     val markers: List<MapMarker> = emptyList(),
     val cameraPoints: List<LatLng> = emptyList(),
-    val indicatorRole: MapLineRole? = null
+    val indicatorRole: MapLineRole? = null,
+    val simulatedRoute: MapSimulatedRouteRef? = null
 )
 
 data class MapFocusOverlay(
@@ -62,7 +87,8 @@ data class MapFocusOverlay(
     val markers: List<MapMarker> = emptyList(),
     val cameraPoints: List<LatLng> = emptyList(),
     val layers: List<MapFocusLayer> = emptyList(),
-    val activeLayerIndex: Int = 0
+    val activeLayerIndex: Int = 0,
+    val simulatedRoute: MapSimulatedRouteRef? = null
 ) {
     val activePolylines: List<MapPolyline>
         get() = layers.getOrNull(activeLayerIndex)?.polylines ?: polylines
@@ -72,6 +98,9 @@ data class MapFocusOverlay(
 
     val activeCameraPoints: List<LatLng>
         get() = layers.getOrNull(activeLayerIndex)?.cameraPoints ?: cameraPoints
+
+    val activeSimulatedRoute: MapSimulatedRouteRef?
+        get() = layers.getOrNull(activeLayerIndex)?.simulatedRoute ?: simulatedRoute
 }
 
 /**

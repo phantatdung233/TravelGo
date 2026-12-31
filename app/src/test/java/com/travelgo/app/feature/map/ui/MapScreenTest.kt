@@ -26,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
+import com.travelgo.app.core.designsystem.map.MapBusDirection
+import com.travelgo.app.core.designsystem.map.MapBusMarker
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
@@ -570,6 +572,156 @@ abstract class MapScreenChecks {
             } finally {
                 tapEvent.recycle()
             }
+        }
+    }
+
+    @Test fun movingBusMarkersUpdateInPlaceWithoutRebuildingOverlaysStayBelowLocationAndIgnoreTaps() {
+        val start = LatLng(10.770, 106.696)
+        val end = LatLng(10.790, 106.716)
+        val myLoc = LatLng(10.780, 106.706)
+        val bus0Pos1 = LatLng(10.774, 106.700)
+        val bus1Pos1 = LatLng(10.785, 106.710)
+        val bus0Pos2 = LatLng(10.776, 106.702)
+        val bus1Pos2 = LatLng(10.783, 106.708)
+
+        var polylines by mutableStateOf(
+            listOf(MapPolyline(listOf(start, end), MapLineRole.Outbound, dashed = false))
+        )
+        var buses by mutableStateOf(
+            listOf(
+                MapBusMarker("sim-bus-1-0-0", bus0Pos1, bearingDegrees = 0f, direction = MapBusDirection.Outbound),
+                MapBusMarker("sim-bus-1-1-0", bus1Pos1, bearingDegrees = 180f, direction = MapBusDirection.Return)
+            )
+        )
+
+        compose.setContent {
+            TravelGoTheme {
+                TravelGoMap(
+                    polylines = polylines,
+                    styledMarkers = listOf(
+                        MapMarker(start, MapMarkerRole.Secondary, "Đầu tuyến"),
+                        MapMarker(end, MapMarkerRole.Neutral, "Cuối tuyến")
+                    ),
+                    busMarkers = buses,
+                    myLocation = myLoc,
+                    cameraPoints = listOf(start, end),
+                    offline = true
+                )
+            }
+        }
+
+        val map = compose.runOnIdle { findMap(compose.activity.window.decorView)!! }
+        fun busOverlayById(id: String): org.osmdroid.views.overlay.Marker? =
+            map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().find { it.id == id }
+
+        lateinit var initialPolyline: org.osmdroid.views.overlay.Polyline
+        lateinit var initialStartMarker: org.osmdroid.views.overlay.Marker
+        lateinit var initialBus0: org.osmdroid.views.overlay.Marker
+        lateinit var initialBus1: org.osmdroid.views.overlay.Marker
+        lateinit var initialBus0Icon: android.graphics.drawable.Drawable
+
+        compose.runOnIdle {
+            initialPolyline = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>().single()
+            initialStartMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.title == "Đầu tuyến" }
+            val endMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.title == "Cuối tuyến" }
+            val locationMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single {
+                    it.isEnabled &&
+                        kotlin.math.abs(it.position.latitude - myLoc.latitude) < 1e-6 &&
+                        kotlin.math.abs(it.position.longitude - myLoc.longitude) < 1e-6
+                }
+
+            initialBus0 = busOverlayById("sim-bus-1-0-0")!!
+            initialBus1 = busOverlayById("sim-bus-1-1-0")!!
+            initialBus0Icon = initialBus0.icon!!
+
+            // Z-order: polylines < styled markers < moving buses < user location marker
+            val polyIdx = map.overlays.indexOf(initialPolyline)
+            val endIdx = map.overlays.indexOf(endMarker)
+            val bus0Idx = map.overlays.indexOf(initialBus0)
+            val bus1Idx = map.overlays.indexOf(initialBus1)
+            val locIdx = map.overlays.indexOf(locationMarker)
+            assertTrue("Polyline must be below styled markers", polyIdx < endIdx)
+            assertTrue("Bus 0 must be above styled markers", endIdx < bus0Idx)
+            assertTrue("Bus 1 must be above styled markers", endIdx < bus1Idx)
+            assertTrue("Bus 0 must be below user location marker", bus0Idx < locIdx)
+            assertTrue("Bus 1 must be below user location marker", bus1Idx < locIdx)
+
+            // Zero InfoWindow and zero tap popup
+            assertEquals(null, initialBus0.infoWindow)
+            assertEquals(null, initialBus1.infoWindow)
+            val screenPoint = android.graphics.Point()
+            map.projection.toPixels(initialBus0.position, screenPoint)
+            val tapEvent = MotionEvent.obtain(
+                0L, 10L, MotionEvent.ACTION_UP,
+                screenPoint.x.toFloat(), screenPoint.y.toFloat(), 0
+            )
+            try {
+                assertFalse("Tapping a moving bus must not consume tap", initialBus0.onSingleTapConfirmed(tapEvent, map))
+                assertFalse("Tapping a moving bus must never open InfoWindow", initialBus0.isInfoWindowOpen)
+            } finally {
+                tapEvent.recycle()
+            }
+        }
+
+        // Tick 2: update bus positions & bearings -> MUST update in-place without rebuilding polylines/markers
+        compose.runOnIdle {
+            buses = listOf(
+                MapBusMarker("sim-bus-1-0-0", bus0Pos2, bearingDegrees = 90f, direction = MapBusDirection.Outbound),
+                MapBusMarker("sim-bus-1-1-0", bus1Pos2, bearingDegrees = 270f, direction = MapBusDirection.Return)
+            )
+        }
+        compose.runOnIdle {
+            val currentPolyline = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Polyline>().single()
+            val currentStartMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.title == "Đầu tuyến" }
+            val currentBus0 = busOverlayById("sim-bus-1-0-0")!!
+            val currentBus1 = busOverlayById("sim-bus-1-1-0")!!
+
+            assertSame("Polylines must NOT be rebuilt on bus ticks", initialPolyline, currentPolyline)
+            assertSame("Styled markers must NOT be rebuilt on bus ticks", initialStartMarker, currentStartMarker)
+            assertSame("Bus 0 Marker must be updated in-place", initialBus0, currentBus0)
+            assertSame("Bus 1 Marker must be updated in-place", initialBus1, currentBus1)
+            assertEquals(bus0Pos2.latitude, currentBus0.position.latitude, 1e-6)
+            assertEquals(bus0Pos2.longitude, currentBus0.position.longitude, 1e-6)
+            assertNotSame("Rotating bearing by 90° should update bus icon drawable", initialBus0Icon, currentBus0.icon)
+        }
+
+        // Rebuilding polylines must preserve active bus markers above styled markers and below locationMarker
+        compose.runOnIdle {
+            polylines = listOf(MapPolyline(listOf(start, end), MapLineRole.Return, dashed = false))
+        }
+        compose.runOnIdle {
+            val currentBus0 = busOverlayById("sim-bus-1-0-0")!!
+            val endMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single { it.title == "Cuối tuyến" }
+            val locationMarker = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>()
+                .single {
+                    it.isEnabled &&
+                        kotlin.math.abs(it.position.latitude - myLoc.latitude) < 1e-6 &&
+                        kotlin.math.abs(it.position.longitude - myLoc.longitude) < 1e-6
+                }
+            assertTrue(map.overlays.indexOf(endMarker) < map.overlays.indexOf(currentBus0))
+            assertTrue(map.overlays.indexOf(currentBus0) < map.overlays.indexOf(locationMarker))
+        }
+
+        // Removing a bus or clearing all buses cleans up map.overlays
+        compose.runOnIdle {
+            buses = listOf(
+                MapBusMarker("sim-bus-1-1-0", bus1Pos2, bearingDegrees = 270f, direction = MapBusDirection.Return)
+            )
+        }
+        compose.runOnIdle {
+            assertEquals(null, busOverlayById("sim-bus-1-0-0"))
+            assertSame(initialBus1, busOverlayById("sim-bus-1-1-0"))
+        }
+
+        compose.runOnIdle { buses = emptyList() }
+        compose.runOnIdle {
+            assertEquals(null, busOverlayById("sim-bus-1-0-0"))
+            assertEquals(null, busOverlayById("sim-bus-1-1-0"))
         }
     }
 }

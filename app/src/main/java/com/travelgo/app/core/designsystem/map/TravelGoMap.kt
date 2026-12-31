@@ -96,6 +96,7 @@ fun TravelGoMap(
     points: List<LatLng> = emptyList(),
     polylines: List<MapPolyline> = emptyList(),
     styledMarkers: List<MapMarker> = emptyList(),
+    busMarkers: List<MapBusMarker> = emptyList(),
     myLocation: LatLng? = null,
     mode: MapMode = MapMode.Full,
     onTap: (LatLng) -> Unit = {},
@@ -307,6 +308,7 @@ fun TravelGoMap(
             isEnabled = false
         }
     }
+    val busMarkerPool = remember(map) { LinkedHashMap<String, Marker>() }
 
     val stopPinWidthPx = (28 * density).roundToInt().coerceAtLeast(1)
     val stopPinHeightPx = (35 * density).roundToInt().coerceAtLeast(1)
@@ -315,6 +317,7 @@ fun TravelGoMap(
     val routePinWidthPx = (30 * density).roundToInt().coerceAtLeast(1)
     val routePinHeightPx = (38 * density).roundToInt().coerceAtLeast(1)
     val intermediateDotSizePx = (9.5f * density).roundToInt().coerceAtLeast(1)
+    val movingBusSizePx = (36 * density).roundToInt().coerceAtLeast(1)
     val gpsPuckSizePx = (48 * density).roundToInt().coerceAtLeast(1)
 
     val borderArgb = colors.surfaceContainerLowest.toArgb()
@@ -508,11 +511,61 @@ fun TravelGoMap(
         }
         map.overlays.addAll(markers)
         map.overlays.addAll(styledMarkerOverlays)
+        map.overlays.addAll(busMarkerPool.values)
         locationMarker.icon = gpsLocationIcon
         locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
         map.invalidate()
         onDispose { map.overlays.clear() }
+    }
+
+    // Cập nhật marker xe buýt tại chỗ trong pool riêng mỗi giây mà không dựng lại toàn bộ polyline/marker trạm.
+    LaunchedEffect(map, busMarkers, resources, movingBusSizePx, colors) {
+        val activeIds = busMarkers.mapTo(HashSet(busMarkers.size)) { it.id }
+        val iterator = busMarkerPool.entries.iterator()
+        while (iterator.hasNext()) {
+            val (id, marker) = iterator.next()
+            if (id !in activeIds) {
+                map.overlays.remove(marker)
+                iterator.remove()
+            }
+        }
+        for (bus in busMarkers) {
+            val fillArgb = when (bus.direction) {
+                MapBusDirection.Outbound -> RouteOutboundBlue
+                MapBusDirection.Return -> RouteReturnYellow
+            }.toArgb()
+            val bitmap = cachedMovingBusBitmap(
+                fillColor = fillArgb,
+                borderColor = borderArgb,
+                glyphColor = borderArgb,
+                shadowColor = shadowArgb,
+                bearingDegrees = bus.bearingDegrees,
+                sizePx = movingBusSizePx
+            )
+            val marker = busMarkerPool.getOrPut(bus.id) {
+                Marker(map).apply {
+                    id = bus.id
+                    infoWindow = null
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    setOnMarkerClickListener { _, _ -> false }
+                }
+            }
+            marker.position = GeoPoint(bus.point.latitude, bus.point.longitude)
+            val currentBitmap = (marker.icon as? BitmapDrawable)?.bitmap
+            if (currentBitmap !== bitmap) {
+                marker.icon = BitmapDrawable(resources, bitmap)
+            }
+            if (!map.overlays.contains(marker)) {
+                val locationIndex = map.overlays.indexOf(locationMarker)
+                if (locationIndex >= 0) {
+                    map.overlays.add(locationIndex, marker)
+                } else {
+                    map.overlays.add(marker)
+                }
+            }
+        }
+        map.invalidate()
     }
 
     // Keep the selected marker above overlapping stops, while always keeping
@@ -524,6 +577,11 @@ fun TravelGoMap(
             selected.icon = selectedStopIcon
             map.overlays.removeAt(original)
             map.overlays.add(selected)
+            busMarkerPool.values.forEach { busMarker ->
+                if (map.overlays.remove(busMarker)) {
+                    map.overlays.add(busMarker)
+                }
+            }
             if (map.overlays.remove(locationMarker)) {
                 map.overlays.add(locationMarker)
             }

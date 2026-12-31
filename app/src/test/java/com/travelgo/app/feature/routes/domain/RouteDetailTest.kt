@@ -2,13 +2,20 @@ package com.travelgo.app.feature.routes.domain
 
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
+import com.travelgo.app.core.designsystem.map.MapBusDirection
 import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
+import com.travelgo.app.core.designsystem.map.MapSimulatedRouteRef
+import com.travelgo.app.core.designsystem.map.toMapBusMarkers
+import com.travelgo.app.core.domain.SimulatedBusPosition
 import com.travelgo.app.core.model.Headway
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
+import com.travelgo.app.core.model.RouteDirection
+import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
+import com.travelgo.app.core.model.StopVisit
 import com.travelgo.app.core.model.formatFare
 import com.travelgo.app.core.model.formatHeadway
 import com.travelgo.app.core.model.formatHours
@@ -130,5 +137,66 @@ class RouteDetailTest {
         assertEquals(1, multi.layers[1].markers.count { it.role == MapMarkerRole.Neutral })
         assertEquals(0, multi.layers[2].markers.count { it.role == MapMarkerRole.Neutral })
         assertEquals(2, multi.layers[2].markers.count { it.role == MapMarkerRole.Secondary })
+
+        // Tham chiếu mô phỏng gắn chính xác cho từng lớp: Chiều đi (0), Chiều về (1), Cả 2 (null)
+        assertEquals(MapSimulatedRouteRef(route.id, 0), overlay.simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 0), overlay.activeSimulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 1), singleOverlay.simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 0), multi.layers[0].simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 1), multi.layers[1].simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, null), multi.layers[2].simulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 0), multi.activeSimulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, 1), multi.copy(activeLayerIndex = 1).activeSimulatedRoute)
+        assertEquals(MapSimulatedRouteRef(route.id, null), multi.copy(activeLayerIndex = 2).activeSimulatedRoute)
+    }
+
+    @Test fun preservesActualDirectionIndexForSingleDirectionRouteAndMapsBusDirections() {
+        val s1 = Stop(1, "Bến Thành", "Q1", LatLng(10.771, 106.698), "ben thanh")
+        val s2 = Stop(2, "Chợ Lớn", "Q5", LatLng(10.751, 106.651), "cho lon")
+        val stops = mapOf(s1.id to s1, s2.id to s2)
+        val route = Route(
+            id = 42,
+            routeNo = "42",
+            name = "Bến Thành - Chợ Lớn",
+            type = "Phổ thông",
+            operator = "Test",
+            fareVnd = 5000,
+            headway = Headway(10, 15),
+            operatingHours = OperatingHours(300, 1230),
+            timeOfTrip = "30",
+            totalTrip = "80",
+            timetableIn = "",
+            timetableOut = "",
+            directionIds = listOf("R42:1")
+        )
+        val returnOnlyDirection = RouteDirection(
+            id = "R42:1",
+            routeId = 42,
+            direction = 1,
+            name = "Chiều về",
+            visits = listOf(
+                StopVisit(s1.id, 1, ShapeSegment(emptyList(), 0.0)),
+                StopVisit(s2.id, 2, ShapeSegment(listOf(s1.location, s2.location), 2000.0))
+            )
+        ).detail(stops)
+
+        val singleMulti = toMultiDirectionMapFocusOverlay(
+            route = route,
+            directions = listOf(returnOnlyDirection),
+            selectedIndex = 0
+        )
+        assertEquals(MapSimulatedRouteRef(42, 1), singleMulti.activeSimulatedRoute)
+
+        val markers = listOf(
+            SimulatedBusPosition("b0", 42, directionIndex = 0, busIndex = 0, position = s1.location, bearingDegrees = 90f, isDwelling = false),
+            SimulatedBusPosition("b1", 42, directionIndex = 1, busIndex = 0, position = s2.location, bearingDegrees = 270f, isDwelling = true, dwellingStopId = s2.id)
+        ).toMapBusMarkers()
+        assertEquals(2, markers.size)
+        assertEquals(MapBusDirection.Outbound, markers[0].direction)
+        assertEquals(90f, markers[0].bearingDegrees, 0.01f)
+        assertEquals(s1.location, markers[0].point)
+        assertEquals(MapBusDirection.Return, markers[1].direction)
+        assertEquals(270f, markers[1].bearingDegrees, 0.01f)
+        assertEquals(s2.location, markers[1].point)
     }
 }

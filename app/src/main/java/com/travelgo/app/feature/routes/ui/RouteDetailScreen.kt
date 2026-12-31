@@ -57,6 +57,8 @@ import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
+import com.travelgo.app.core.designsystem.map.toMapBusMarkers
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.directionTabLabel
@@ -73,7 +75,8 @@ fun RouteDetailScreen(
     onStation: (Int) -> Unit,
     onRetry: () -> Unit,
     onToggleSaved: () -> Unit = {},
-    onOpenOnMap: ((MapFocusOverlay) -> Unit)? = null
+    onOpenOnMap: ((MapFocusOverlay) -> Unit)? = null,
+    nowMillisProvider: () -> Long = System::currentTimeMillis
 ) {
     val ready = state as? RouteDetailState.Ready
 
@@ -207,7 +210,8 @@ fun RouteDetailScreen(
                     state = state,
                     onSelect = onSelect,
                     onStation = onStation,
-                    onOpenOnMap = onOpenOnMap
+                    onOpenOnMap = onOpenOnMap,
+                    nowMillisProvider = nowMillisProvider
                 )
             }
         }
@@ -219,7 +223,8 @@ private fun DirectionContent(
     state: RouteDetailState.Ready,
     onSelect: (Int) -> Unit,
     onStation: (Int) -> Unit,
-    onOpenOnMap: ((MapFocusOverlay) -> Unit)?
+    onOpenOnMap: ((MapFocusOverlay) -> Unit)?,
+    nowMillisProvider: () -> Long
 ) {
     val direction = state.directions[state.selected]
     val tripMinutesLabel = state.route.timeOfTrip
@@ -250,6 +255,21 @@ private fun DirectionContent(
                     selectedIndex = state.selected
                 )
             }
+            val activeDirectionIndex = direction.directionIndex ?: state.selected
+            val busNowMillis = rememberSimulationClockMillis(
+                enabled = state.busTracker != null,
+                nowMillisProvider = nowMillisProvider
+            )
+            val busMarkers = remember(state.busTracker, state.route.id, activeDirectionIndex, busNowMillis) {
+                state.busTracker
+                    ?.busesForRoute(
+                        routeId = state.route.id,
+                        directionIndex = activeDirectionIndex,
+                        nowMillis = busNowMillis
+                    )
+                    ?.toMapBusMarkers()
+                    .orEmpty()
+            }
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -258,6 +278,7 @@ private fun DirectionContent(
                 ) {
                     TravelGoMap(
                         styledMarkers = previewOverlay.markers,
+                        busMarkers = busMarkers,
                         cameraPoints = previewOverlay.cameraPoints,
                         polylines = previewOverlay.polylines,
                         mode = MapMode.Full,

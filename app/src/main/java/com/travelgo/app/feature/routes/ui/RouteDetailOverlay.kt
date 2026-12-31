@@ -6,6 +6,7 @@ import com.travelgo.app.core.designsystem.map.MapLineRole
 import com.travelgo.app.core.designsystem.map.MapMarker
 import com.travelgo.app.core.designsystem.map.MapMarkerRole
 import com.travelgo.app.core.designsystem.map.MapPolyline
+import com.travelgo.app.core.designsystem.map.MapSimulatedRouteRef
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.computeCameraBounds
@@ -22,12 +23,17 @@ fun DirectionDetail.toMapFocusOverlay(
     }
     val markers = buildDirectionMarkers(this)
     val allPoints = visits.map { it.stop.location } + segments.flatMap { it.points }
+    val resolvedDirectionIndex = this.directionIndex ?: directionIndex
     return MapFocusOverlay(
         title = "Tuyến ${route.routeNo} · ${directionTabLabel(directionIndex)}",
         subtitle = route.name,
         polylines = polylines,
         markers = markers,
-        cameraPoints = computeFocusCameraPoints(allPoints)
+        cameraPoints = computeFocusCameraPoints(allPoints),
+        simulatedRoute = MapSimulatedRouteRef(
+            routeId = route.id,
+            directionIndex = resolvedDirectionIndex
+        )
     )
 }
 
@@ -40,12 +46,15 @@ fun toMultiDirectionMapFocusOverlay(
         return MapFocusOverlay(title = "Tuyến ${route.routeNo}", subtitle = route.name)
     }
     if (directions.size == 1) {
-        return directions.first().toMapFocusOverlay(route = route, directionIndex = 0)
+        val first = directions.first()
+        return first.toMapFocusOverlay(route = route, directionIndex = first.directionIndex ?: 0)
     }
 
     val safeSelected = selectedIndex.coerceIn(0, directions.lastIndex)
     val outbound = directions[0]
     val inbound = directions[1]
+    val outboundDirectionIndex = outbound.directionIndex ?: 0
+    val inboundDirectionIndex = inbound.directionIndex ?: 1
 
     val outboundOverlay = outbound.toMapFocusOverlay(
         route = route,
@@ -73,7 +82,11 @@ fun toMultiDirectionMapFocusOverlay(
             polylines = outboundOverlay.polylines,
             markers = outboundOverlay.markers,
             cameraPoints = outboundOverlay.cameraPoints,
-            indicatorRole = MapLineRole.Outbound
+            indicatorRole = MapLineRole.Outbound,
+            simulatedRoute = MapSimulatedRouteRef(
+                routeId = route.id,
+                directionIndex = outboundDirectionIndex
+            )
         ),
         MapFocusLayer(
             id = "direction-1",
@@ -81,7 +94,11 @@ fun toMultiDirectionMapFocusOverlay(
             polylines = inboundOverlay.polylines,
             markers = inboundOverlay.markers,
             cameraPoints = inboundOverlay.cameraPoints,
-            indicatorRole = MapLineRole.Return
+            indicatorRole = MapLineRole.Return,
+            simulatedRoute = MapSimulatedRouteRef(
+                routeId = route.id,
+                directionIndex = inboundDirectionIndex
+            )
         ),
         MapFocusLayer(
             id = "direction-both",
@@ -89,7 +106,11 @@ fun toMultiDirectionMapFocusOverlay(
             polylines = combinedPolylines,
             markers = combinedMarkers,
             cameraPoints = combinedCameraPoints,
-            indicatorRole = null
+            indicatorRole = null,
+            simulatedRoute = MapSimulatedRouteRef(
+                routeId = route.id,
+                directionIndex = null
+            )
         )
     )
 

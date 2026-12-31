@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 private val markerBitmapCache = ConcurrentHashMap<String, Bitmap>()
 
@@ -124,6 +125,98 @@ internal fun cachedIntermediateStopBitmap(
         paint.strokeWidth = strokeWidth
         paint.color = borderColor
         canvas.drawCircle(cx, cy, radius, paint)
+        bitmap
+    }
+}
+
+private fun quantizeBearingDegrees(bearingDegrees: Float): Int {
+    if (!bearingDegrees.isFinite()) return 0
+    val normalized = ((bearingDegrees % 360f) + 360f) % 360f
+    return ((normalized / 5f).roundToInt() * 5) % 360
+}
+
+internal fun cachedMovingBusBitmap(
+    fillColor: Int,
+    borderColor: Int,
+    glyphColor: Int,
+    shadowColor: Int,
+    bearingDegrees: Float,
+    sizePx: Int
+): Bitmap {
+    val quantizedBearing = quantizeBearingDegrees(bearingDegrees)
+    val key = "moving-bus:$fillColor:$borderColor:$glyphColor:$shadowColor:$quantizedBearing:$sizePx"
+    return markerBitmapCache.computeIfAbsent(key) {
+        val safeSize = sizePx.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        val cx = safeSize / 2f
+        val cy = safeSize / 2f
+        val innerRadius = safeSize * 0.27f
+        val borderWidth = (safeSize * 0.05f).coerceAtLeast(1.8f)
+        val outerRadius = innerRadius + borderWidth
+        val shadowDy = (safeSize * 0.022f).coerceAtLeast(1f)
+
+        // Mũi tên chỉ hướng gốc quay lên Bắc (0°), sau đó xoay theo chiều kim đồng hồ theo góc phương vị.
+        val tipInnerY = cy - safeSize * 0.415f
+        val baseY = cy - safeSize * 0.22f
+        val baseHalfWidth = safeSize * 0.145f
+        val pointerPath = Path().apply {
+            moveTo(cx, tipInnerY)
+            lineTo(cx - baseHalfWidth, baseY)
+            lineTo(cx + baseHalfWidth, baseY)
+            close()
+        }
+        val bearingAngle = quantizedBearing.toFloat()
+
+        // 1. Bóng đổ mềm tách nhẹ huy hiệu xe khỏi nền đường
+        canvas.save()
+        canvas.translate(0f, shadowDy)
+        paint.style = Paint.Style.FILL
+        paint.color = shadowColor
+        canvas.drawCircle(cx, cy, outerRadius, paint)
+        canvas.save()
+        canvas.rotate(bearingAngle, cx, cy)
+        canvas.drawPath(pointerPath, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = borderWidth * 2f
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(pointerPath, paint)
+        canvas.restore()
+        canvas.restore()
+
+        // 2. Viền trắng sắc nét bao quanh vòng tròn và mũi tên chỉ hướng
+        paint.style = Paint.Style.FILL
+        paint.color = borderColor
+        canvas.drawCircle(cx, cy, outerRadius, paint)
+        canvas.save()
+        canvas.rotate(bearingAngle, cx, cy)
+        canvas.drawPath(pointerPath, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = borderWidth * 2f
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(pointerPath, paint)
+        canvas.restore()
+
+        // 3. Nền màu theo chiều tuyến (xanh dương / vàng) và thân mũi tên liền mạch
+        paint.style = Paint.Style.FILL
+        paint.color = fillColor
+        canvas.drawCircle(cx, cy, innerRadius, paint)
+        canvas.save()
+        canvas.rotate(bearingAngle, cx, cy)
+        canvas.drawPath(pointerPath, paint)
+        canvas.restore()
+
+        // 4. Biểu tượng xe buýt đặt thẳng đứng ở tâm (không xoay theo góc đường)
+        drawBusGlyph(
+            canvas = canvas,
+            cx = cx,
+            cy = cy,
+            r = innerRadius * 0.62f,
+            fgColor = glyphColor,
+            bgColor = fillColor
+        )
         bitmap
     }
 }
