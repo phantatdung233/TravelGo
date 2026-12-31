@@ -125,6 +125,19 @@ describe('DirectionEditorPage', () => {
       await screen.findByText('Valhalla tạm thời quá tải — đã dùng đường thẳng dự phòng.'),
     ).toBeInTheDocument();
 
+    // Mặc định chế độ Chỉnh tay đang tắt để tránh nhấp nhầm lên bản đồ
+    expect(screen.queryByRole('button', { name: 'Chèn đỉnh' })).not.toBeInTheDocument();
+
+    // Stepping nhanh giữa các đoạn bằng nút Đoạn tiếp / Đoạn trước trên thẻ nổi
+    expect(screen.getByText('Đoạn #1/2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đoạn tiếp' }));
+    expect(screen.getByText('Đoạn #2/2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đoạn trước' }));
+    expect(screen.getByText('Đoạn #1/2')).toBeInTheDocument();
+
+    // Bật chế độ Chỉnh tay để mở khung chèn/xoá đỉnh toạ độ
+    await user.click(screen.getByRole('button', { name: 'Chỉnh tay' }));
+
     // Blank manual vertex inputs must show error instead of inserting (0, 0)
     await user.click(screen.getByRole('button', { name: 'Chèn đỉnh' }));
     expect(
@@ -161,6 +174,40 @@ describe('DirectionEditorPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Chiều về' }));
     await waitFor(() => {
       expect(api.getDirection).toHaveBeenCalledWith('R1:1');
+    });
+  });
+
+  it('filters routes in searchable route picker dropdown and switches route cleanly', async () => {
+    const user = userEvent.setup();
+    const secondRoute: AdminRouteDto = {
+      ...SAMPLE_ROUTE,
+      id: 19,
+      routeNo: '19',
+      name: 'Bến Thành - Đại Học Quốc Gia',
+    };
+    const api = createMockApiClient({
+      listRoutes: vi.fn().mockResolvedValue({ items: [SAMPLE_ROUTE, secondRoute], total: 2 }),
+      getDirection: vi.fn().mockResolvedValue(SAMPLE_DIRECTION),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/directions?routeId=1&direction=0']}>
+        <ApiProvider client={api}>
+          <DirectionEditorPage />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Bến Thành')).toBeInTheDocument();
+
+    // Mở bộ chọn tuyến và tìm không dấu
+    await user.click(screen.getByRole('button', { name: 'Chọn Tuyến' }));
+    await user.type(screen.getByLabelText('Tìm nhanh tuyến'), 'quoc gia');
+    expect(screen.queryByRole('option', { name: /Chợ Lớn/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: /Đại Học Quốc Gia/i }));
+
+    await waitFor(() => {
+      expect(api.getDirection).toHaveBeenCalledWith('R19:0');
     });
   });
 });

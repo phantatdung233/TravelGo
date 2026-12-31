@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  AlertCircle,
-  AlertTriangle,
-  Route as RouteIcon,
-  Save,
-  Sparkles,
-} from 'lucide-react';
+import { AlertCircle, AlertTriangle, Save, Sparkles } from 'lucide-react';
 import { isApiError } from '../api/client';
 import type {
-  AdminDirectionDetailDto,
   AdminRouteDto,
   AdminStopDto,
   AdminVisitDto,
@@ -18,6 +11,7 @@ import type {
 import { DirectionMapEditor } from '../components/DirectionMapEditor';
 import { DirectionSegmentPanel } from '../components/DirectionSegmentPanel';
 import { DirectionVisitsPanel } from '../components/DirectionVisitsPanel';
+import { RoutePickerDropdown } from '../components/RoutePickerDropdown';
 import { useApiClient } from '../context/ApiContext';
 import { formatDistance } from '../utils/formatters';
 import {
@@ -87,10 +81,11 @@ export function DirectionEditorPage() {
   );
   const [activeDirection, setActiveDirection] = useState<0 | 1>(initialDirParam);
 
-  const [directionDetail, setDirectionDetail] = useState<AdminDirectionDetailDto | null>(null);
   const [visits, setVisits] = useState<AdminVisitDto[]>([]);
   const [stationOrderBase, setStationOrderBase] = useState<number>(0);
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null);
+  const [focusSignal, setFocusSignal] = useState<number>(0);
+  const [editMode, setEditMode] = useState<boolean>(false);
   const [loadingDirection, setLoadingDirection] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -126,7 +121,7 @@ export function DirectionEditorPage() {
       })
       .catch((err) => {
         if (!active) return;
-        setError(isApiError(err) ? err.message : 'Không thể tải danh sách tuyến.');
+        setError(isApiError(err) ? err.message : 'Không tải được danh sách tuyến.');
       })
       .finally(() => {
         if (active) setLoadingRoutes(false);
@@ -150,6 +145,7 @@ export function DirectionEditorPage() {
     setError(null);
     setWarningToast(null);
     setNotice(null);
+    setEditMode(false);
     setSnappingSegment(false);
     setSnappingAll(false);
 
@@ -157,7 +153,6 @@ export function DirectionEditorPage() {
       .getDirection(directionId)
       .then((detail) => {
         if (!active || directionSessionRef.current !== session) return;
-        setDirectionDetail(detail);
         setVisits(detail.visits);
         setStationOrderBase(detail.visits.length > 0 ? detail.visits[0].stationOrder : 0);
         setSelectedSegmentIndex(detail.visits.length >= 2 ? 1 : null);
@@ -165,11 +160,10 @@ export function DirectionEditorPage() {
       })
       .catch((err) => {
         if (!active || directionSessionRef.current !== session) return;
-        setDirectionDetail(null);
         setVisits([]);
         setStationOrderBase(0);
         setSelectedSegmentIndex(null);
-        setError(isApiError(err) ? err.message : 'Không thể tải chiều tuyến.');
+        setError(isApiError(err) ? err.message : 'Không tải được chiều tuyến.');
       })
       .finally(() => {
         if (active && directionSessionRef.current === session) {
@@ -215,6 +209,11 @@ export function DirectionEditorPage() {
     setSearchParams({ routeId: String(nextRouteId), direction: String(nextDir) });
   };
 
+  const handleSelectSegmentAndFocus = useCallback((idx: number) => {
+    setSelectedSegmentIndex(idx);
+    setFocusSignal((n) => n + 1);
+  }, []);
+
   const applySegmentPoints = useCallback((segmentIdx: number, nextPoints: LatLng[]) => {
     const serialized = serializePathPoints(nextPoints);
     const lengthMeters = computePolylineMeters(nextPoints);
@@ -235,7 +234,6 @@ export function DirectionEditorPage() {
     const [moved] = next.splice(index, 1);
     next.splice(target, 0, moved);
 
-    // Reset affected segments to straight lines so they reflect the new stop connections
     const affected = new Set([index, index + 1, target, target + 1]);
     const refreshed = next.map((visit, idx) => {
       const stationOrder = stationOrderBase + idx;
@@ -258,7 +256,9 @@ export function DirectionEditorPage() {
     });
 
     setVisits(refreshed);
-    setSelectedSegmentIndex(target >= 1 ? target : refreshed.length >= 2 ? 1 : null);
+    const nextSeg = target >= 1 ? target : refreshed.length >= 2 ? 1 : null;
+    setSelectedSegmentIndex(nextSeg);
+    if (nextSeg !== null) setFocusSignal((n) => n + 1);
     setIsDirty(true);
   };
 
@@ -315,6 +315,7 @@ export function DirectionEditorPage() {
     setVisits(nextVisits);
     if (nextVisits.length >= 2) {
       setSelectedSegmentIndex(nextVisits.length - 1);
+      setFocusSignal((n) => n + 1);
     }
     setStopSearch('');
     setStopResults([]);
@@ -358,20 +359,13 @@ export function DirectionEditorPage() {
       setIsDirty(true);
 
       if (!result.snapped || result.warning) {
-        setWarningToast(
-          result.warning ??
-            'Không thể kết nối dịch vụ định tuyến; đã dùng đường thẳng dự phòng.',
-        );
+        setWarningToast(result.warning ?? 'Đã dùng đường thẳng dự phòng.');
       } else {
-        setNotice(
-          `Đã tự động bám đường cho đoạn #${targetIndex} (${formatDistance(
-            result.lengthMeters,
-          )}).`,
-        );
+        setNotice(`Đã bám đường đoạn #${targetIndex} (${formatDistance(result.lengthMeters)}).`);
       }
     } catch (err) {
       if (directionSessionRef.current !== session) return;
-      setError(isApiError(err) ? err.message : 'Auto-snap đoạn hình dạng thất bại.');
+      setError(isApiError(err) ? err.message : 'Auto-snap thất bại.');
     } finally {
       if (directionSessionRef.current === session) {
         setSnappingSegment(false);
@@ -417,9 +411,7 @@ export function DirectionEditorPage() {
         };
 
         if (!res.snapped) {
-          stoppedReason =
-            res.warning ??
-            'Dịch vụ định tuyến gặp lỗi hoặc bị giới hạn tốc độ.';
+          stoppedReason = res.warning ?? 'Dịch vụ định tuyến tạm lỗi.';
           stoppedAtSegment = i;
           break;
         }
@@ -433,12 +425,10 @@ export function DirectionEditorPage() {
 
       if (stoppedAtSegment !== null) {
         setWarningToast(
-          `Đã dừng auto-snap toàn chiều tại đoạn #${stoppedAtSegment} (hoàn thành ${snappedCount}/${
-            updated.length - 1
-          } đoạn): ${stoppedReason}`,
+          `Dừng tại đoạn #${stoppedAtSegment} (${snappedCount}/${updated.length - 1}): ${stoppedReason}`,
         );
       } else {
-        setNotice(`Đã auto-snap bám đường bộ cho toàn bộ ${updated.length - 1} đoạn.`);
+        setNotice(`Đã bám đường ${updated.length - 1} đoạn.`);
       }
     } catch (err) {
       if (directionSessionRef.current !== session) return;
@@ -497,7 +487,7 @@ export function DirectionEditorPage() {
     (vertexIndex: number) => {
       if (selectedSegmentIndex === null || selectedSegmentIndex < 1) return;
       if (selectedVertices.length <= 2) {
-        setWarningToast('Mỗi đoạn hình dạng cần giữ tối thiểu 2 đỉnh toạ độ.');
+        setWarningToast('Cần giữ tối thiểu 2 đỉnh.');
         return;
       }
       const nextPoints = removeVertex(selectedVertices, vertexIndex);
@@ -513,7 +503,7 @@ export function DirectionEditorPage() {
       { lat: selectedVisit.lat, lng: selectedVisit.lng },
     );
     applySegmentPoints(selectedSegmentIndex, straight);
-    setNotice(`Đã đặt lại đoạn #${selectedSegmentIndex} thành đường thẳng.`);
+    setNotice(`Đã đặt đoạn #${selectedSegmentIndex} về đường thẳng.`);
   };
 
   const handleManualAddVertex = () => {
@@ -547,50 +537,78 @@ export function DirectionEditorPage() {
           pathPoints: idx === 0 ? '' : visit.pathPoints,
         })),
       });
-      setDirectionDetail(saved);
       setVisits(saved.visits);
       setStationOrderBase(saved.visits.length > 0 ? saved.visits[0].stationOrder : 0);
       setIsDirty(false);
-      setNotice(`Đã lưu ${saved.visits.length} lượt trạm cho ${saved.id}.`);
+      setNotice(`Đã lưu ${saved.visits.length} trạm.`);
     } catch (err) {
-      setError(isApiError(err) ? err.message : 'Không thể lưu chiều tuyến.');
+      setError(isApiError(err) ? err.message : 'Không lưu được chiều tuyến.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Chiều &amp; Lộ trình
-          </h1>
-          <p className="text-sm text-slate-500">
-            Biên tập thứ tự Lượt trạm và Đoạn hình dạng (Auto-snap bám đường bộ hoặc chỉnh tay đỉnh
-            polyline).
-          </p>
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-2rem)]">
+      {/* Single Slim Unified Top Bar */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 rounded-2xl border border-[#BCCABC]/70 bg-white px-3.5 py-2.5">
+        <RoutePickerDropdown
+          routes={routes}
+          selectedRouteId={selectedRouteId}
+          disabled={loadingRoutes || snappingAll}
+          onSelect={(id) => updateRouteSelection(id, activeDirection)}
+        />
+
+        <div className="inline-flex rounded-full bg-[#E3EAE0] p-1" role="tablist">
+          {([0, 1] as const).map((dir) => {
+            const selected = activeDirection === dir;
+            return (
+              <button
+                key={dir}
+                type="button"
+                role="tab"
+                disabled={snappingAll}
+                aria-selected={selected}
+                onClick={() => {
+                  if (selectedRouteId !== null) {
+                    updateRouteSelection(selectedRouteId, dir);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                  selected
+                    ? 'bg-[#0CA656] text-white'
+                    : 'text-[#3D4A3F] hover:text-[#161D17]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full border ${
+                    dir === 0 ? 'bg-[#1E88E5]' : 'bg-[#F59E0B]'
+                  } ${selected ? 'border-white/90' : 'border-white'}`}
+                />
+                <span>{dir === 0 ? 'Chiều đi' : 'Chiều về'}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void handleSnapAllSegments()}
             disabled={snappingAll || snappingSegment || visits.length < 2}
-            className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
           >
-            <Sparkles className="h-4 w-4" />
-            <span>{snappingAll ? 'Đang auto-snap...' : 'Auto-snap toàn chiều'}</span>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{snappingAll ? 'Đang snap...' : 'Auto-snap toàn chiều'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleSaveDirection()}
             disabled={saving || snappingAll || !directionId}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#006B46] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005738] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0CA656] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0A8F49] disabled:opacity-50"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-3.5 w-3.5" />
             <span>
               {saving ? 'Đang lưu...' : isDirty ? 'Lưu chiều tuyến *' : 'Lưu chiều tuyến'}
             </span>
@@ -598,85 +616,20 @@ export function DirectionEditorPage() {
         </div>
       </div>
 
-      {/* Route Selector + Direction Tabs */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          <label htmlFor="direction-route-select" className="text-sm font-medium text-slate-700">
-            Chọn Tuyến:
-          </label>
-          <select
-            id="direction-route-select"
-            aria-label="Chọn Tuyến"
-            disabled={loadingRoutes || snappingAll}
-            value={selectedRouteId ?? ''}
-            onChange={(e) => {
-              const id = Number(e.target.value);
-              if (Number.isFinite(id) && id > 0) {
-                updateRouteSelection(id, activeDirection);
-              }
-            }}
-            className="min-w-64 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-[#006B46] disabled:opacity-50"
-          >
-            {routes.map((route) => (
-              <option key={route.id} value={route.id}>
-                Tuyến {route.routeNo} — {route.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
-          {([0, 1] as const).map((dir) => (
-            <button
-              key={dir}
-              type="button"
-              role="tab"
-              disabled={snappingAll}
-              aria-selected={activeDirection === dir}
-              onClick={() => {
-                if (selectedRouteId !== null) {
-                  updateRouteSelection(selectedRouteId, dir);
-                }
-              }}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors disabled:opacity-50 ${
-                activeDirection === dir
-                  ? 'bg-[#006B46] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {dir === 0 ? 'Chiều đi' : 'Chiều về'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {directionDetail && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/70 bg-white px-4 py-2.5 text-sm">
-          <div className="flex items-center gap-2 font-medium text-slate-800">
-            <RouteIcon className="h-4 w-4 text-[#006B46]" />
-            <span>{directionDetail.id}</span>
-            <span className="text-slate-400">·</span>
-            <span>{directionDetail.name}</span>
-          </div>
-          <div className="text-xs text-slate-500">
-            {visits.length} lượt trạm · {Math.max(0, visits.length - 1)} đoạn hình dạng
-          </div>
-        </div>
-      )}
-
+      {/* Compact inline feedback banners */}
       {warningToast && (
         <div
           role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900"
         >
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             <span>{warningToast}</span>
           </div>
           <button
             type="button"
             onClick={() => setWarningToast(null)}
-            className="text-xs font-medium underline"
+            className="font-semibold underline"
           >
             Ẩn
           </button>
@@ -686,13 +639,13 @@ export function DirectionEditorPage() {
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-[#005738]"
+          className="flex shrink-0 items-center justify-between rounded-2xl border border-[#0CA656]/25 bg-[#BBEFC4]/45 px-4 py-2 text-xs font-medium text-[#1A4627]"
         >
           <span>{notice}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-xs font-medium underline"
+            className="font-semibold underline"
           >
             Ẩn
           </button>
@@ -702,21 +655,21 @@ export function DirectionEditorPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#BA1A1A]"
+          className="flex shrink-0 items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-[#BA1A1A]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Main Split Editor */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Full-Height Split Workspace: Stop Timeline (left) + Full Map with Floating Segment Card (right) */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
         <DirectionVisitsPanel
           visits={visits}
           loadingDirection={loadingDirection}
           disabled={snappingAll}
           selectedSegmentIndex={selectedSegmentIndex}
-          onSelectSegment={(idx) => setSelectedSegmentIndex(idx)}
+          onSelectSegment={handleSelectSegmentAndFocus}
           onMoveVisit={handleMoveVisit}
           onRemoveVisit={handleRemoveVisit}
           stopSearch={stopSearch}
@@ -726,35 +679,41 @@ export function DirectionEditorPage() {
           onAppendStop={handleAppendStop}
         />
 
-        {/* Right: Segment Toolbar + Map */}
-        <div className="flex flex-col gap-4 lg:col-span-7">
-          {selectedSegmentIndex !== null && previousVisit && selectedVisit && (
-            <DirectionSegmentPanel
-              segmentIndex={selectedSegmentIndex}
-              previousVisit={previousVisit}
-              selectedVisit={selectedVisit}
-              selectedVertices={selectedVertices}
-              snappingSegment={snappingSegment}
-              disabled={snappingAll}
-              newVertexLat={newVertexLat}
-              newVertexLng={newVertexLng}
-              onNewVertexLatChange={setNewVertexLat}
-              onNewVertexLngChange={setNewVertexLng}
-              onSnapSegment={() => void handleSnapSelectedSegment()}
-              onResetStraightLine={handleResetStraightLine}
-              onManualAddVertex={handleManualAddVertex}
-              onRemoveVertex={handleRemoveVertex}
-            />
-          )}
-
+        <div className="min-h-[520px] lg:col-span-8 xl:col-span-9">
           <DirectionMapEditor
             directionKey={directionId ?? 'none'}
             visits={visits}
             selectedSegmentIndex={selectedSegmentIndex}
-            onSelectSegment={(idx) => setSelectedSegmentIndex(idx)}
+            editMode={editMode}
+            focusSignal={focusSignal}
+            onSelectSegment={handleSelectSegmentAndFocus}
             onInsertVertex={handleInsertVertex}
             onMoveVertex={handleMoveVertex}
             onRemoveVertex={handleRemoveVertex}
+            bottomOverlay={
+              selectedSegmentIndex !== null && previousVisit && selectedVisit ? (
+                <DirectionSegmentPanel
+                  segmentIndex={selectedSegmentIndex}
+                  totalSegments={Math.max(0, visits.length - 1)}
+                  previousVisit={previousVisit}
+                  selectedVisit={selectedVisit}
+                  selectedVertices={selectedVertices}
+                  editMode={editMode}
+                  snappingSegment={snappingSegment}
+                  disabled={snappingAll}
+                  newVertexLat={newVertexLat}
+                  newVertexLng={newVertexLng}
+                  onToggleEditMode={() => setEditMode((prev) => !prev)}
+                  onSelectSegment={handleSelectSegmentAndFocus}
+                  onNewVertexLatChange={setNewVertexLat}
+                  onNewVertexLngChange={setNewVertexLng}
+                  onSnapSegment={() => void handleSnapSelectedSegment()}
+                  onResetStraightLine={handleResetStraightLine}
+                  onManualAddVertex={handleManualAddVertex}
+                  onRemoveVertex={handleRemoveVertex}
+                />
+              ) : undefined
+            }
           />
         </div>
       </div>

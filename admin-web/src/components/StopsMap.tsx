@@ -50,11 +50,12 @@ export function StopsMap({
       center: HCMC_CENTER,
       zoom: 13,
       zoomControl: true,
+      attributionControl: false,
+      preferCanvas: true,
     });
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap contributors',
     }).addTo(map);
 
     const backgroundLayer = L.layerGroup().addTo(map);
@@ -90,8 +91,8 @@ export function StopsMap({
         radius: 6,
         color: '#ffffff',
         weight: 2,
-        fillColor: '#006B46',
-        fillOpacity: 0.9,
+        fillColor: '#0CA656',
+        fillOpacity: 0.92,
       });
       circle.bindTooltip(
         createSafeTooltipElement(`${stop.name} (#${stop.id})`),
@@ -127,8 +128,8 @@ export function StopsMap({
     const icon = L.divIcon({
       className: '',
       html: `<div class="tg-stop-pin" style="width:28px;height:28px;background:${
-        isAddMode ? '#D97706' : '#006B46'
-      };color:#fff;">${isAddMode ? '+' : '★'}</div>`,
+        isAddMode ? '#F59E0B' : '#0CA656'
+      };color:#fff;">${isAddMode ? '+' : '●'}</div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -155,15 +156,15 @@ export function StopsMap({
   }, [draftLat, draftLng, isAddMode, selectedStopId]);
 
   return (
-    <div className="relative h-full min-h-[440px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+    <div className="relative h-full min-h-[440px] w-full overflow-hidden rounded-2xl border border-[#BCCABC] bg-[#EEF6EB]">
       <div
         ref={containerRef}
         data-testid="stops-leaflet-map"
         className={`h-full min-h-[440px] w-full ${isAddMode ? 'cursor-crosshair' : ''}`}
       />
       {isAddMode && (
-        <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-xl border border-amber-300 bg-amber-50/95 px-3 py-2 text-xs font-medium text-amber-900 shadow-sm">
-          Chế độ thêm trạm: Nhấp lên bản đồ để đặt vị trí trạm mới (có thể kéo thả marker).
+        <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-full border border-amber-300 bg-amber-50/95 px-3.5 py-1.5 text-xs font-semibold text-amber-900 shadow-sm">
+          Nhấp bản đồ để đặt vị trí
         </div>
       )}
     </div>

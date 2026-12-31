@@ -67,6 +67,9 @@ function buildInitialState(route: AdminRouteDto | null): FormState {
   };
 }
 
+const INPUT_CLASS =
+  'w-full rounded-xl border border-[#BCCABC] bg-white px-3 py-2 text-sm text-[#161D17] outline-none transition focus:border-[#0CA656] focus:ring-2 focus:ring-[#0CA656]/20';
+
 export function RouteFormModal({
   open,
   initialRoute,
@@ -115,17 +118,17 @@ export function RouteFormModal({
     const timeOfTrip = form.timeOfTrip.trim();
 
     if (!routeNo || !name) {
-      setLocalError('Số hiệu tuyến và tên tuyến không được để trống.');
+      setLocalError('Nhập số hiệu và tên tuyến.');
       return;
     }
 
     if (isPublished) {
       if (!operator) {
-        setLocalError('Đơn vị vận hành không được để trống khi xuất bản.');
+        setLocalError('Nhập đơn vị vận hành khi phát hành.');
         return;
       }
       if (!Number.isInteger(fareVnd) || fareVnd <= 0) {
-        setLocalError('Giá vé phải là số nguyên lớn hơn 0 khi xuất bản.');
+        setLocalError('Giá vé phải > 0 khi phát hành.');
         return;
       }
       if (
@@ -134,7 +137,7 @@ export function RouteFormModal({
         headwayMin <= 0 ||
         headwayMax < headwayMin
       ) {
-        setLocalError('Giãn cách phải là số nguyên dương và tối đa >= tối thiểu.');
+        setLocalError('Giãn cách không hợp lệ.');
         return;
       }
       if (endMinutes <= startMinutes) {
@@ -142,12 +145,12 @@ export function RouteFormModal({
         return;
       }
       if (!/^\d+(?:\s*-\s*\d+)?$/.test(timeOfTrip)) {
-        setLocalError('Thời gian chuyến không hợp lệ (VD: 35 hoặc 40-50).');
+        setLocalError('Thời gian chuyến không hợp lệ (35 hoặc 40-50).');
         return;
       }
     } else {
       if (!Number.isInteger(fareVnd) || fareVnd < 0) {
-        setLocalError('Giá vé phải là số nguyên >= 0.');
+        setLocalError('Giá vé phải >= 0.');
         return;
       }
       if (
@@ -156,7 +159,7 @@ export function RouteFormModal({
         headwayMin < 0 ||
         headwayMax < headwayMin
       ) {
-        setLocalError('Giãn cách phải là số nguyên >= 0 và tối đa >= tối thiểu.');
+        setLocalError('Giãn cách không hợp lệ.');
         return;
       }
       if (startMinutes < 0 || startMinutes > 1440 || endMinutes < 0 || endMinutes > 1440) {
@@ -187,21 +190,21 @@ export function RouteFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#161D17]/45 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="route-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 id="route-modal-title" className="text-lg font-semibold text-slate-900">
-            {initialRoute ? `Chỉnh sửa Tuyến ${initialRoute.routeNo}` : 'Tạo Tuyến mới'}
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl border border-[#BCCABC]/80 bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-[#E3EAE0] px-6 py-4">
+          <h2 id="route-modal-title" className="text-base font-semibold text-[#161D17]">
+            {initialRoute ? `Sửa tuyến ${initialRoute.routeNo}` : 'Tạo tuyến mới'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng biểu mẫu tuyến"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-full p-1 text-[#6D7B6E] hover:bg-[#EEF6EB] hover:text-[#161D17]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -211,16 +214,16 @@ export function RouteFormModal({
           {displayError && (
             <div
               role="alert"
-              className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-[#BA1A1A]"
+              className="mb-4 flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-[#BA1A1A]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{displayError}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label htmlFor="route-no" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="route-no" className="mb-1 block text-xs font-medium text-[#3D4A3F]">
                 Số hiệu tuyến *
               </label>
               <input
@@ -228,29 +231,32 @@ export function RouteFormModal({
                 type="text"
                 value={form.routeNo}
                 onChange={(e) => updateField('routeNo', e.target.value)}
-                placeholder="VD: 01, D4, 150"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="01, D4, 150"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
-              <label htmlFor="route-status" className="mb-1 block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="route-status"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
+              >
                 Trạng thái *
               </label>
               <select
                 id="route-status"
                 value={form.status}
                 onChange={(e) => updateField('status', e.target.value as RouteStatus)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                className={INPUT_CLASS}
               >
-                <option value="DRAFT">Bản nháp (DRAFT)</option>
-                <option value="PUBLISHED">Đang phát hành (PUBLISHED)</option>
-                <option value="ARCHIVED">Lưu trữ (ARCHIVED)</option>
+                <option value="DRAFT">Bản nháp</option>
+                <option value="PUBLISHED">Đang phát hành</option>
+                <option value="ARCHIVED">Lưu trữ</option>
               </select>
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="route-name" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="route-name" className="mb-1 block text-xs font-medium text-[#3D4A3F]">
                 Tên tuyến *
               </label>
               <input
@@ -258,14 +264,14 @@ export function RouteFormModal({
                 type="text"
                 value={form.name}
                 onChange={(e) => updateField('name', e.target.value)}
-                placeholder="VD: Bến Thành - Bến xe Chợ Lớn"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="Bến Thành - Chợ Lớn"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
-              <label htmlFor="route-type" className="mb-1 block text-xs font-medium text-slate-700">
-                Loại hình tuyến
+              <label htmlFor="route-type" className="mb-1 block text-xs font-medium text-[#3D4A3F]">
+                Loại hình
               </label>
               <input
                 id="route-type"
@@ -273,7 +279,7 @@ export function RouteFormModal({
                 type="text"
                 value={form.type}
                 onChange={(e) => updateField('type', e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                className={INPUT_CLASS}
               />
               <datalist id="route-type-presets">
                 <option value="Phổ thông - Có trợ giá" />
@@ -284,7 +290,10 @@ export function RouteFormModal({
             </div>
 
             <div>
-              <label htmlFor="route-operator" className="mb-1 block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="route-operator"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
+              >
                 Đơn vị vận hành *
               </label>
               <input
@@ -292,13 +301,13 @@ export function RouteFormModal({
                 type="text"
                 value={form.operator}
                 onChange={(e) => updateField('operator', e.target.value)}
-                placeholder="VD: Công ty TNHH MTV Xe khách Sài Gòn"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="SaigonBus"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
-              <label htmlFor="route-fare" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="route-fare" className="mb-1 block text-xs font-medium text-[#3D4A3F]">
                 Giá vé (VNĐ) *
               </label>
               <input
@@ -308,7 +317,7 @@ export function RouteFormModal({
                 step={1}
                 value={form.fareVnd}
                 onChange={(e) => updateField('fareVnd', e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -316,7 +325,7 @@ export function RouteFormModal({
               <div>
                 <label
                   htmlFor="route-headway-min"
-                  className="mb-1 block text-xs font-medium text-slate-700"
+                  className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                 >
                   Giãn cách min (phút)
                 </label>
@@ -326,13 +335,13 @@ export function RouteFormModal({
                   min={0}
                   value={form.headwayMin}
                   onChange={(e) => updateField('headwayMin', e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
                 <label
                   htmlFor="route-headway-max"
-                  className="mb-1 block text-xs font-medium text-slate-700"
+                  className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                 >
                   Giãn cách max (phút)
                 </label>
@@ -342,7 +351,7 @@ export function RouteFormModal({
                   min={0}
                   value={form.headwayMax}
                   onChange={(e) => updateField('headwayMax', e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
@@ -350,39 +359,39 @@ export function RouteFormModal({
             <div>
               <label
                 htmlFor="route-start-time"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
-                Giờ bắt đầu (HH:mm)
+                Giờ bắt đầu
               </label>
               <input
                 id="route-start-time"
                 type="time"
                 value={form.startTime}
                 onChange={(e) => updateField('startTime', e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label
                 htmlFor="route-end-time"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
-                Giờ kết thúc (HH:mm)
+                Giờ kết thúc
               </label>
               <input
                 id="route-end-time"
                 type="time"
                 value={form.endTime}
                 onChange={(e) => updateField('endTime', e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label
                 htmlFor="route-time-of-trip"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
                 Thời gian chuyến (phút)
               </label>
@@ -391,76 +400,76 @@ export function RouteFormModal({
                 type="text"
                 value={form.timeOfTrip}
                 onChange={(e) => updateField('timeOfTrip', e.target.value)}
-                placeholder="VD: 35 hoặc 40-50"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="35"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label
                 htmlFor="route-total-trip"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
-                Tổng số chuyến / ngày
+                Chuyến / ngày
               </label>
               <input
                 id="route-total-trip"
                 type="text"
                 value={form.totalTrip}
                 onChange={(e) => updateField('totalTrip', e.target.value)}
-                placeholder="VD: 120"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="120"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label
                 htmlFor="route-timetable-in"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
-                Biểu đồ giờ Chiều đi
+                Giờ chiều đi
               </label>
               <input
                 id="route-timetable-in"
                 type="text"
                 value={form.timetableIn}
                 onChange={(e) => updateField('timetableIn', e.target.value)}
-                placeholder="VD: 05:00 - 20:30"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="05:00 - 20:30"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label
                 htmlFor="route-timetable-out"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-medium text-[#3D4A3F]"
               >
-                Biểu đồ giờ Chiều về
+                Giờ chiều về
               </label>
               <input
                 id="route-timetable-out"
                 type="text"
                 value={form.timetableOut}
                 onChange={(e) => updateField('timetableOut', e.target.value)}
-                placeholder="VD: 05:00 - 20:30"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                placeholder="05:00 - 20:30"
+                className={INPUT_CLASS}
               />
             </div>
           </div>
 
-          <div className="mt-6 flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="mt-6 flex items-center justify-end gap-2 border-t border-[#E3EAE0] pt-4">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-full border border-[#BCCABC] bg-white px-4 py-2 text-sm font-medium text-[#3D4A3F] hover:bg-[#EEF6EB]"
             >
               Huỷ
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[#006B46] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005738] disabled:opacity-60"
+              className="rounded-full bg-[#0CA656] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0A8F49] disabled:opacity-60"
             >
               {submitting ? 'Đang lưu...' : initialRoute ? 'Lưu thay đổi' : 'Tạo tuyến'}
             </button>

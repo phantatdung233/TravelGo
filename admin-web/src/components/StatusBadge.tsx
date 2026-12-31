@@ -6,15 +6,15 @@ interface StatusBadgeProps {
 }
 
 const STATUS_STYLES: Record<RouteStatus, string> = {
-  PUBLISHED: 'bg-emerald-50 text-[#006B46] border-emerald-200',
+  PUBLISHED: 'bg-[#BBEFC4]/55 text-[#1A4627] border-[#0CA656]/25',
   DRAFT: 'bg-amber-50 text-amber-800 border-amber-200',
-  ARCHIVED: 'bg-slate-100 text-slate-600 border-slate-200',
+  ARCHIVED: 'bg-[#E3EAE0] text-[#3D4A3F] border-[#BCCABC]',
 };
 
 export function StatusBadge({ status }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[status]}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[status]}`}
     >
       {routeStatusLabel(status)}
     </span>

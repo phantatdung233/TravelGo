@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  MapPin,
   Plus,
   Save,
   Search,
@@ -90,7 +89,7 @@ export function StopsPage() {
       setTotal(result.total);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
-      setError(isApiError(err) ? err.message : 'Không thể tải danh sách trạm.');
+      setError(isApiError(err) ? err.message : 'Không tải được danh sách trạm.');
     } finally {
       if (reqId === requestIdRef.current) {
         setLoading(false);
@@ -127,7 +126,7 @@ export function StopsPage() {
         });
       } catch (err) {
         if (reqId !== detailRequestIdRef.current) return;
-        setError(isApiError(err) ? err.message : 'Không thể tải chi tiết trạm.');
+        setError(isApiError(err) ? err.message : 'Không tải được chi tiết trạm.');
       } finally {
         if (reqId === detailRequestIdRef.current) {
           setLoadingDetail(false);
@@ -188,7 +187,7 @@ export function StopsPage() {
     const lat = Number(latText);
     const lng = Number(lngText);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      setError('Toạ độ vĩ độ / kinh độ không hợp lệ.');
+      setError('Toạ độ không hợp lệ.');
       return;
     }
 
@@ -204,7 +203,7 @@ export function StopsPage() {
           lat: String(created.lat),
           lng: String(created.lng),
         });
-        setNotice(`Đã tạo trạm mới "${created.name}" (#${created.id}).`);
+        setNotice(`Đã tạo "${created.name}" (#${created.id}).`);
       } else {
         const updated = await api.updateStop(selectedStop.id, {
           name,
@@ -216,11 +215,11 @@ export function StopsPage() {
           ...updated,
           routeRefs: updated.routeRefs ?? prev?.routeRefs,
         }));
-        setNotice(`Đã cập nhật trạm "${updated.name}" (#${updated.id}).`);
+        setNotice(`Đã lưu "${updated.name}" (#${updated.id}).`);
       }
       await fetchStops();
     } catch (err) {
-      setError(isApiError(err) ? err.message : 'Không thể lưu thông tin trạm.');
+      setError(isApiError(err) ? err.message : 'Không lưu được trạm.');
     } finally {
       setSaving(false);
     }
@@ -233,7 +232,7 @@ export function StopsPage() {
     try {
       await api.deleteStop(selectedStop.id);
       detailRequestIdRef.current += 1;
-      setNotice(`Đã xoá trạm "${selectedStop.name}" (#${selectedStop.id}).`);
+      setNotice(`Đã xoá "${selectedStop.name}".`);
       setConfirmDeleteOpen(false);
       setSelectedStop(null);
       await fetchStops();
@@ -243,7 +242,7 @@ export function StopsPage() {
         setConflictMessage(err.message);
         setConflictRoutes(err.referencingRoutes ?? []);
       } else {
-        setError(isApiError(err) ? err.message : 'Không thể xoá trạm.');
+        setError(isApiError(err) ? err.message : 'Không xoá được trạm.');
       }
     } finally {
       setDeleting(false);
@@ -267,40 +266,39 @@ export function StopsPage() {
   const hasNextPage = (page + 1) * pageSize < total;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Trạm dừng</h1>
-          <p className="text-sm text-slate-500">
-            Tìm kiếm, chỉnh sửa toạ độ bằng kéo thả marker hoặc nhấp bản đồ để thêm trạm ({total}{' '}
-            trạm).
-          </p>
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-2rem)]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-bold tracking-tight text-[#161D17]">Trạm dừng</h1>
+          <span className="rounded-full bg-[#BBEFC4] px-2.5 py-0.5 text-xs font-semibold text-[#1A4627]">
+            {total.toLocaleString('vi-VN')} trạm
+          </span>
         </div>
 
         <button
           type="button"
           onClick={isAddMode ? handleCancelAddMode : handleStartAddMode}
-          className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
             isAddMode
               ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-              : 'bg-[#006B46] text-white hover:bg-[#005738]'
+              : 'bg-[#0CA656] text-white hover:bg-[#0A8F49]'
           }`}
         >
           {isAddMode ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          <span>{isAddMode ? 'Thoát chế độ thêm trạm' : 'Thêm trạm'}</span>
+          <span>{isAddMode ? 'Huỷ thêm' : 'Thêm trạm'}</span>
         </button>
       </div>
 
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-[#005738]"
+          className="flex shrink-0 items-center justify-between rounded-2xl border border-[#0CA656]/25 bg-[#BBEFC4]/45 px-4 py-2 text-sm text-[#1A4627]"
         >
           <span>{notice}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-xs font-medium underline"
+            className="text-xs font-semibold underline"
           >
             Ẩn
           </button>
@@ -310,40 +308,38 @@ export function StopsPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#BA1A1A]"
+          className="flex shrink-0 items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-[#BA1A1A]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left column: Search + List + Inspector */}
-        <div className="flex flex-col gap-4 lg:col-span-5">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left column: Full-height Search + List + Collapsible Inspector */}
+        <div className="flex min-h-0 flex-col gap-3 lg:col-span-4 xl:col-span-4">
           {/* Search + List */}
-          <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <div className="border-b border-slate-100 p-3">
+          <div className="flex min-h-[220px] flex-1 flex-col overflow-hidden rounded-2xl border border-[#BCCABC]/70 bg-white">
+            <div className="shrink-0 border-b border-[#E3EAE0] p-2.5">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6D7B6E]" />
                 <input
                   type="search"
                   aria-label="Tìm kiếm trạm"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm theo tên hoặc địa chỉ trạm..."
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                  placeholder="Tìm trạm..."
+                  className="w-full rounded-full border border-[#BCCABC] bg-[#EEF6EB]/45 py-1.5 pl-10 pr-4 text-sm text-[#161D17] outline-none transition focus:border-[#0CA656] focus:bg-white focus:ring-2 focus:ring-[#0CA656]/20"
                 />
               </div>
             </div>
 
-            <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+            <div className="min-h-0 flex-1 divide-y divide-[#E3EAE0]/70 overflow-y-auto">
               {loading ? (
-                <div className="px-4 py-6 text-center text-sm text-slate-500">
-                  Đang tải danh sách trạm...
-                </div>
+                <div className="px-4 py-6 text-center text-sm text-[#3D4A3F]">Đang tải...</div>
               ) : stops.length === 0 ? (
-                <div className="px-4 py-6 text-center text-sm text-slate-500">
-                  Không tìm thấy trạm nào phù hợp.
+                <div className="px-4 py-6 text-center text-sm text-[#3D4A3F]">
+                  Không có trạm phù hợp.
                 </div>
               ) : (
                 stops.map((stop) => {
@@ -353,19 +349,19 @@ export function StopsPage() {
                       key={stop.id}
                       type="button"
                       onClick={() => void handleSelectStop(stop)}
-                      className={`flex w-full items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors ${
+                      className={`flex w-full items-start justify-between gap-2 px-3.5 py-2 text-left transition-colors ${
                         isSelected
-                          ? 'bg-emerald-50 text-[#005738]'
-                          : 'hover:bg-slate-50 text-slate-800'
+                          ? 'bg-[#BBEFC4]/45 text-[#1A4627]'
+                          : 'text-[#161D17] hover:bg-[#F4FCF1]'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold">{stop.name}</div>
-                        <div className="truncate text-xs text-slate-500">
-                          {stop.address || 'Chưa có địa chỉ'}
+                        <div className="truncate text-xs text-[#3D4A3F]/80">
+                          {stop.address || '—'}
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                      <span className="shrink-0 rounded-full bg-[#EEF6EB] px-2 py-0.5 text-[11px] font-medium text-[#3D4A3F]">
                         #{stop.id}
                       </span>
                     </button>
@@ -373,8 +369,8 @@ export function StopsPage() {
                 })
               )}
             </div>
-            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="shrink-0 space-y-2 border-t border-[#E3EAE0] bg-[#EEF6EB]/55 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#3D4A3F]">
                 <span>
                   {total === 0
                     ? 'Đang hiển thị 0 / 0 trạm'
@@ -387,7 +383,7 @@ export function StopsPage() {
                     setPageSize(Number(e.target.value));
                     setPage(0);
                   }}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-[#006B46]"
+                  className="rounded-full border border-[#BCCABC] bg-white px-2.5 py-0.5 text-xs font-medium text-[#3D4A3F] outline-none focus:border-[#0CA656]"
                 >
                   {PAGE_SIZE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -401,7 +397,7 @@ export function StopsPage() {
                   type="button"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={!hasPrevPage || loading}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#BCCABC] bg-white px-3 py-1 text-xs font-medium text-[#3D4A3F] hover:bg-[#F4FCF1] disabled:opacity-45"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                   <span>Trang trước</span>
@@ -410,7 +406,7 @@ export function StopsPage() {
                   type="button"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={!hasNextPage || loading}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#BCCABC] bg-white px-3 py-1 text-xs font-medium text-[#3D4A3F] hover:bg-[#F4FCF1] disabled:opacity-45"
                 >
                   <span>Trang sau</span>
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -419,36 +415,43 @@ export function StopsPage() {
             </div>
           </div>
 
-          {/* Inspector / Create Form */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-            {!isAddMode && !selectedStop ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-slate-500">
-                <MapPin className="mb-2 h-6 w-6 text-slate-400" />
-                <p>Chọn một trạm trong danh sách hoặc trên bản đồ để chỉnh sửa,</p>
-                <p>hoặc bấm &ldquo;Thêm trạm&rdquo; để tạo trạm mới.</p>
-              </div>
-            ) : (
-              <form onSubmit={handleSaveStop} className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-slate-900">
-                    {isAddMode ? 'Tạo trạm mới' : `Chỉnh sửa Trạm #${selectedStop?.id}`}
+          {/* Inspector / Create Form (chỉ hiện khi chọn trạm hoặc đang thêm) */}
+          {(isAddMode || selectedStop) && (
+            <div className="shrink-0 overflow-y-auto rounded-2xl border border-[#BCCABC]/70 bg-white p-3.5">
+              <form onSubmit={handleSaveStop} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#161D17]">
+                    {isAddMode ? 'Trạm mới' : `Trạm #${selectedStop?.id}`}
                   </h2>
-                  {!isAddMode && selectedStop && (
+                  <div className="flex items-center gap-1.5">
+                    {!isAddMode && selectedStop && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-200 px-2.5 py-1 text-xs font-medium text-[#BA1A1A] hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Xoá trạm</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setConfirmDeleteOpen(true)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-[#BA1A1A] hover:bg-red-50"
+                      aria-label="Đóng chi tiết trạm"
+                      onClick={() => {
+                        setIsAddMode(false);
+                        setSelectedStop(null);
+                      }}
+                      className="rounded-full p-1 text-[#6D7B6E] hover:bg-[#EEF6EB]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Xoá trạm</span>
+                      <X className="h-4 w-4" />
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 <div>
                   <label
                     htmlFor="stop-name"
-                    className="mb-1 block text-xs font-medium text-slate-700"
+                    className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                   >
                     Tên trạm *
                   </label>
@@ -457,15 +460,15 @@ export function StopsPage() {
                     type="text"
                     value={form.name}
                     onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder="VD: Bến Thành"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                    placeholder="Bến Thành"
+                    className="w-full rounded-xl border border-[#BCCABC] px-3 py-1.5 text-sm text-[#161D17] outline-none focus:border-[#0CA656] focus:ring-2 focus:ring-[#0CA656]/20"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="stop-address"
-                    className="mb-1 block text-xs font-medium text-slate-700"
+                    className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                   >
                     Địa chỉ
                   </label>
@@ -474,16 +477,16 @@ export function StopsPage() {
                     type="text"
                     value={form.address}
                     onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
-                    placeholder="VD: Đường Lê Lợi, Quận 1"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46] focus:ring-2 focus:ring-[#006B46]/20"
+                    placeholder="Lê Lợi, Quận 1"
+                    className="w-full rounded-xl border border-[#BCCABC] px-3 py-1.5 text-sm text-[#161D17] outline-none focus:border-[#0CA656] focus:ring-2 focus:ring-[#0CA656]/20"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label
                       htmlFor="stop-lat"
-                      className="mb-1 block text-xs font-medium text-slate-700"
+                      className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                     >
                       Vĩ độ (lat)
                     </label>
@@ -493,13 +496,13 @@ export function StopsPage() {
                       step="any"
                       value={form.lat}
                       onChange={(e) => setForm((prev) => ({ ...prev, lat: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46]"
+                      className="w-full rounded-xl border border-[#BCCABC] px-3 py-1.5 text-sm text-[#161D17] outline-none focus:border-[#0CA656]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="stop-lng"
-                      className="mb-1 block text-xs font-medium text-slate-700"
+                      className="mb-1 block text-xs font-medium text-[#3D4A3F]"
                     >
                       Kinh độ (lng)
                     </label>
@@ -509,52 +512,39 @@ export function StopsPage() {
                       step="any"
                       value={form.lng}
                       onChange={(e) => setForm((prev) => ({ ...prev, lng: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#006B46]"
+                      className="w-full rounded-xl border border-[#BCCABC] px-3 py-1.5 text-sm text-[#161D17] outline-none focus:border-[#0CA656]"
                     />
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-500">
-                  Mẹo: Bạn có thể kéo thả marker trực tiếp trên bản đồ để cập nhật toạ độ.
-                </p>
-
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#006B46] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005738] disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0CA656] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A8F49] disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" />
                   <span>
-                    {saving
-                      ? 'Đang lưu...'
-                      : isAddMode
-                        ? 'Tạo trạm mới'
-                        : 'Lưu thay đổi'}
+                    {saving ? 'Đang lưu...' : isAddMode ? 'Tạo trạm mới' : 'Lưu thay đổi'}
                   </span>
                 </button>
 
-                {/* Serving routes section */}
                 {!isAddMode && selectedStop && (
-                  <div className="border-t border-slate-100 pt-3">
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Các tuyến đi qua trạm này
-                    </div>
+                  <div className="border-t border-[#E3EAE0] pt-2.5">
+                    <div className="mb-1.5 text-xs font-semibold text-[#3D4A3F]">Tuyến đi qua</div>
                     {loadingDetail ? (
-                      <div className="text-xs text-slate-500">Đang tải danh sách tuyến...</div>
+                      <div className="text-xs text-[#3D4A3F]/80">Đang tải...</div>
                     ) : !selectedStop.routeRefs || selectedStop.routeRefs.length === 0 ? (
-                      <div className="text-xs text-slate-500">
-                        Trạm chưa được gắn vào chiều tuyến nào.
-                      </div>
+                      <div className="text-xs text-[#3D4A3F]/80">Chưa có tuyến.</div>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {selectedStop.routeRefs.map((ref) => (
                           <Link
                             key={`${ref.routeId}-${ref.direction}`}
                             to={`/directions?routeId=${ref.routeId}&direction=${ref.direction}`}
-                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-[#006B46] hover:bg-emerald-100"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#0CA656] px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-[#0A8F49]"
                           >
                             <span>Tuyến {ref.routeNo}</span>
-                            <span className="text-emerald-700/75">
+                            <span className="text-white/80">
                               · {directionLabel(ref.direction)}
                             </span>
                           </Link>
@@ -564,12 +554,12 @@ export function StopsPage() {
                   </div>
                 )}
               </form>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Right column: Interactive Leaflet OSM Map */}
-        <div className="lg:col-span-7">
+        {/* Right column: Full-height Interactive Leaflet OSM Map */}
+        <div className="min-h-[440px] lg:col-span-8 xl:col-span-8">
           <StopsMap
             stops={stops}
             selectedStopId={isAddMode ? null : (selectedStop?.id ?? null)}
@@ -585,8 +575,8 @@ export function StopsPage() {
       {/* Confirm delete dialog */}
       <ConfirmDialog
         open={confirmDeleteOpen}
-        title={selectedStop ? `Xoá trạm "${selectedStop.name}"?` : ''}
-        description="Nếu trạm đang được sử dụng bởi bất kỳ Lượt trạm nào, hệ thống sẽ chặn thao tác xoá để bảo vệ tính toàn vẹn lộ trình."
+        title={selectedStop ? `Xoá "${selectedStop.name}"?` : ''}
+        description="Trạm đang có tuyến đi qua sẽ không thể xoá."
         confirmLabel="Xoá trạm"
         variant="danger"
         busy={deleting}
@@ -599,41 +589,36 @@ export function StopsPage() {
         open={conflictRoutes !== null}
         title="Không thể xoá trạm đang được sử dụng"
         hideConfirm
-        cancelLabel="Đã hiểu"
+        cancelLabel="Đóng"
         onClose={() => {
           setConflictRoutes(null);
           setConflictMessage(null);
         }}
       >
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+        <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <p>{conflictMessage ?? 'Trạm này đang xuất hiện trong các chiều tuyến sau:'}</p>
+          <p>{conflictMessage ?? 'Trạm đang thuộc các tuyến sau:'}</p>
         </div>
 
         {conflictRoutes && conflictRoutes.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Danh sách tuyến tham chiếu ({conflictRoutes.length}):
-            </p>
-            <ul className="max-h-48 space-y-1.5 overflow-y-auto">
-              {conflictRoutes.map((ref) => (
-                <li
-                  key={`${ref.routeId}-${ref.direction}`}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+            {conflictRoutes.map((ref) => (
+              <li
+                key={`${ref.routeId}-${ref.direction}`}
+                className="flex items-center justify-between rounded-2xl border border-[#E3EAE0] px-3.5 py-2 text-sm"
+              >
+                <span className="font-medium text-[#161D17]">
+                  Tuyến {ref.routeNo} — {directionLabel(ref.direction)}
+                </span>
+                <Link
+                  to={`/directions?routeId=${ref.routeId}&direction=${ref.direction}`}
+                  className="text-xs font-semibold text-[#0CA656] hover:underline"
                 >
-                  <span className="font-medium text-slate-800">
-                    Tuyến {ref.routeNo} — {directionLabel(ref.direction)}
-                  </span>
-                  <Link
-                    to={`/directions?routeId=${ref.routeId}&direction=${ref.direction}`}
-                    className="text-xs font-semibold text-[#006B46] hover:underline"
-                  >
-                    Mở lộ trình
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+                  Mở lộ trình
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </ConfirmDialog>
     </div>

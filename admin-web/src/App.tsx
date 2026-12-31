@@ -15,8 +15,8 @@ function ProtectedShell() {
 
   if (status === 'checking') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F4FAF6] text-sm font-medium text-slate-600">
-        Đang kiểm tra phiên đăng nhập...
+      <div className="flex min-h-screen items-center justify-center bg-[#F4FCF1] text-sm font-medium text-[#3D4A3F]">
+        Đang kiểm tra...
       </div>
     );
   }
