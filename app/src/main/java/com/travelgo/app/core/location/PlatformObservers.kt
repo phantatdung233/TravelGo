@@ -28,19 +28,51 @@ fun ObserveNetworkConnectivity(
 
     DisposableEffect(context) {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        fun refreshNetwork() {
+        val mainHandler = Handler(Looper.getMainLooper())
+        var disposed = false
+
+        fun readOnline(): Boolean {
             val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
-            val isOnline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            latestOnOnlineChanged(isOnline)
+            return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         }
+
+        val notifyRunnable = Runnable {
+            if (!disposed) {
+                latestOnOnlineChanged(readOnline())
+            }
+        }
+
+        fun scheduleRefresh() {
+            mainHandler.removeCallbacks(notifyRunnable)
+            mainHandler.post(notifyRunnable)
+        }
+
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = refreshNetwork()
-            override fun onLost(network: Network) = refreshNetwork()
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refreshNetwork()
+            override fun onAvailable(network: Network) = scheduleRefresh()
+            override fun onLost(network: Network) = scheduleRefresh()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = scheduleRefresh()
         }
-        refreshNetwork()
-        connectivity?.registerDefaultNetworkCallback(callback)
-        onDispose { connectivity?.unregisterNetworkCallback(callback) }
+
+        latestOnOnlineChanged(readOnline())
+        var registered = false
+        if (connectivity != null) {
+            try {
+                connectivity.registerDefaultNetworkCallback(callback)
+                registered = true
+            } catch (_: RuntimeException) {
+                registered = false
+            }
+        }
+        onDispose {
+            disposed = true
+            mainHandler.removeCallbacks(notifyRunnable)
+            if (registered) {
+                try {
+                    connectivity?.unregisterNetworkCallback(callback)
+                } catch (_: RuntimeException) {
+                }
+            }
+        }
     }
 }
 
@@ -101,6 +133,7 @@ fun ObserveLocationUpdates(
             if (listening || !enabled) return
             if (manager == null) {
                 if (emitNullWhenUnavailable) latestOnLocation(null)
+                latestOnUnavailable()
                 return
             }
             if (!context.hasLocationPermission()) {
@@ -116,24 +149,32 @@ fun ObserveLocationUpdates(
                 } else if (emitNullWhenUnavailable) {
                     latestOnLocation(null)
                 }
-                providers.forEach { provider ->
-                    manager.requestLocationUpdates(
-                        provider,
-                        LOCATION_UPDATE_INTERVAL_MS,
-                        LOCATION_UPDATE_MIN_DISTANCE_METERS,
-                        listener,
-                        Looper.getMainLooper()
-                    )
+                var registered = false
+                for (provider in providers) {
+                    try {
+                        manager.requestLocationUpdates(
+                            provider,
+                            LOCATION_UPDATE_INTERVAL_MS,
+                            LOCATION_UPDATE_MIN_DISTANCE_METERS,
+                            listener,
+                            Looper.getMainLooper()
+                        )
+                        registered = true
+                    } catch (_: IllegalArgumentException) {
+                    }
+                }
+                if (!registered) {
+                    latestOnUnavailable()
+                    return
                 }
                 listening = true
                 if (last == null && timeoutMillis != null) {
                     handler.postDelayed(timeoutRunnable, timeoutMillis)
                 }
             } catch (_: SecurityException) {
+                manager.removeUpdates(listener)
                 latestOnPermissionRevoked()
                 if (emitNullWhenUnavailable) latestOnLocation(null)
-                latestOnUnavailable()
-            } catch (_: IllegalArgumentException) {
                 latestOnUnavailable()
             }
         }
@@ -146,9 +187,6 @@ fun ObserveLocationUpdates(
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            start()
-        }
         onDispose {
             lifecycle.removeObserver(observer)
             stop()

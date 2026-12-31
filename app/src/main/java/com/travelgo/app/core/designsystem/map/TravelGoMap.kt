@@ -142,7 +142,10 @@ fun TravelGoMap(
     }
     val busMarkerPool = remember(map) { MovingBusMarkerPool(map) }
     DisposableEffect(map) {
-        onDispose { busMarkerPool.detachAll() }
+        onDispose {
+            busMarkerPool.detachAll()
+            locationMarker.onDetach(map)
+        }
     }
 
     val icons = rememberMapIconSet(colors)

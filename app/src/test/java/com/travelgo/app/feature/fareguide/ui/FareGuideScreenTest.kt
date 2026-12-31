@@ -90,6 +90,9 @@ abstract class FareGuideScreenChecks {
         compose.onNodeWithTag("fare-guide-filter-app").performClick()
         list.performScrollToNode(hasText("Mẹo dùng TravelGo hiệu quả"))
         compose.onNodeWithText("Mẹo dùng TravelGo hiệu quả").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Chọn điểm từ vị trí hiện tại, trạm đã lưu hoặc tìm địa chỉ; tuỳ chọn tối đa 1–2 tuyến trước khi tìm."
+        ).assertIsDisplayed()
         compose.onNodeWithText("4 bước đi xe buýt dễ dàng").assertDoesNotExist()
 
         list.performScrollToNode(hasTestTag("fare-guide-filter-row"))

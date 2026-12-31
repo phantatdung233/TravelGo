@@ -65,6 +65,7 @@ export function DirectionVisitsPanel({
   }, [api, stopSearch]);
 
   const handleAppend = (stop: AdminStopDto) => {
+    if (disabled) return;
     actions.onAppendStop(stop);
     setStopSearch('');
     setStopResults([]);

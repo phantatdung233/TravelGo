@@ -27,20 +27,33 @@ class DebouncedGeocoder(
     private var job: Job? = null
     private var requestVersion: Long = 0L
 
+    fun prepareSearch(query: String): AddressSearchState {
+        job?.cancel()
+        job = null
+        requestVersion++
+        return if (query.trim().length < GEOCODE_MIN_QUERY_LENGTH) {
+            AddressSearchState.Idle
+        } else {
+            AddressSearchState.Loading
+        }
+    }
+
     fun search(
         query: String,
         nearProvider: () -> LatLng?,
         applyDebounce: Boolean = true,
+        emitInitialState: Boolean = true,
         onState: (AddressSearchState) -> Unit
     ) {
-        job?.cancel()
-        val reqId = ++requestVersion
-        val trimmed = query.trim()
-        if (trimmed.length < GEOCODE_MIN_QUERY_LENGTH) {
-            onState(AddressSearchState.Idle)
+        val initial = prepareSearch(query)
+        if (emitInitialState) {
+            onState(initial)
+        }
+        if (initial == AddressSearchState.Idle) {
             return
         }
-        onState(AddressSearchState.Loading)
+        val reqId = requestVersion
+        val trimmed = query.trim()
         job = scope.launch {
             if (applyDebounce && debounceMillis > 0L) {
                 delay(debounceMillis)

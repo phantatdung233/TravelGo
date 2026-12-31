@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/client';
 import type {
@@ -55,6 +55,33 @@ export function useDirectionEditor() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const directionSessionRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const applySnappedVisits = useCallback((updater: SetStateAction<AdminVisitDto[]>) => {
+    setVisits(updater);
+    setIsDirty(true);
+  }, []);
+
+  const snapFeedback = useMemo(
+    () => ({
+      clear: () => {
+        setError(null);
+        setWarningToast(null);
+        setNotice(null);
+      },
+      onError: (message: string) => setError(message),
+      onWarning: (message: string) => setWarningToast(message),
+      onNotice: (message: string) => setNotice(message),
+    }),
+    [],
+  );
 
   const {
     snappingSegment,
@@ -67,11 +94,8 @@ export function useDirectionEditor() {
     visits,
     selectedSegmentIndex,
     sessionRef: directionSessionRef,
-    setVisits,
-    setIsDirty,
-    setError,
-    setWarningToast,
-    setNotice,
+    onApplyVisits: applySnappedVisits,
+    feedback: snapFeedback,
   });
 
   useEffect(() => {
@@ -109,6 +133,7 @@ export function useDirectionEditor() {
     if (!directionId) return;
     let active = true;
     setLoadingDirection(true);
+    setSaving(false);
     setError(null);
     setWarningToast(null);
     setNotice(null);
@@ -145,12 +170,12 @@ export function useDirectionEditor() {
 
   const updateRouteSelection = useCallback(
     (nextRouteId: number, nextDir: 0 | 1) => {
-      if (snappingAll) return;
+      if (snappingAll || saving) return;
       setSelectedRouteId(nextRouteId);
       setActiveDirection(nextDir);
       setSearchParams({ routeId: String(nextRouteId), direction: String(nextDir) });
     },
-    [snappingAll, setSearchParams],
+    [snappingAll, saving, setSearchParams],
   );
 
   const selectSegmentAndFocus = useCallback((idx: number) => {
@@ -287,6 +312,7 @@ export function useDirectionEditor() {
 
   const handleSaveDirection = useCallback(async () => {
     if (!directionId) return;
+    const session = directionSessionRef.current;
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -297,16 +323,23 @@ export function useDirectionEditor() {
           pathPoints: idx === 0 ? '' : visit.pathPoints,
         })),
       });
+      if (!isMountedRef.current || directionSessionRef.current !== session) return;
       setVisits(saved.visits);
       setStationOrderBase(saved.visits.length > 0 ? saved.visits[0].stationOrder : 0);
       setIsDirty(false);
       setNotice(`Đã lưu ${saved.visits.length} trạm.`);
     } catch (err) {
+      if (!isMountedRef.current || directionSessionRef.current !== session) return;
       setError(getApiErrorMessage(err, 'Không lưu được chiều tuyến.'));
     } finally {
-      setSaving(false);
+      if (isMountedRef.current && directionSessionRef.current === session) {
+        setSaving(false);
+      }
     }
   }, [api, directionId, visits]);
+
+  const clearWarningToast = useCallback(() => setWarningToast(null), []);
+  const clearNotice = useCallback(() => setNotice(null), []);
 
   const selectedSegment = useMemo(() => {
     if (selectedSegmentIndex === null || !previousVisit || !selectedVisit) return null;
@@ -376,8 +409,8 @@ export function useDirectionEditor() {
     error,
     warningToast,
     notice,
-    clearWarningToast: () => setWarningToast(null),
-    clearNotice: () => setNotice(null),
+    clearWarningToast,
+    clearNotice,
     updateRouteSelection,
     snapAllSegments,
     saveDirection: handleSaveDirection,

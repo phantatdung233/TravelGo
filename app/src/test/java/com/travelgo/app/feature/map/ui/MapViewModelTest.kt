@@ -26,6 +26,8 @@ import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -224,6 +226,33 @@ class MapViewModelTest {
 
         model.updateSearchQuery("")
         assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+    }
+
+    @Test fun updateSearchQueryEmitsSearchQueryAndAddressStateAtomically() = runBlocking {
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult = GeocodeResult.Empty
+        }
+        val model = MapViewModel(
+            dataRepository = fakeDataRepo(),
+            computeDispatcher = Dispatchers.Unconfined,
+            geocodingProvider = fakeGeocode,
+            addressDebounceMillis = 300L,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val emissions = mutableListOf<MapUiState>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            model.state.collect { emissions += it }
+        }
+        emissions.clear()
+
+        model.updateSearchQuery("Chợ Bến")
+
+        assertEquals(1, emissions.size)
+        assertEquals("Chợ Bến", emissions.single().searchQuery)
+        assertEquals(AddressSearchState.Loading, emissions.single().addressSearchState)
+        collectJob.cancel()
     }
 
     @Test fun showAndClearFocusOverlayUpdatesStateAndSelectingStopClearsOverlay() {

@@ -5,6 +5,7 @@ import {
 } from "../../domain/text.js";
 import type { AdminDirectionDetailDto, AdminVisitDto } from "../../domain/types.js";
 import { BadRequestError, NotFoundError } from "../../errors.js";
+import { queryAllInChunks } from "./sqlChunks.js";
 
 interface DirectionRow {
   id: string;
@@ -93,10 +94,10 @@ export async function replaceDirectionVisits(
   const uniqueStopIds = [...new Set(visits.map((v) => v.stopId))];
   const stopNameById = new Map<number, string>();
   if (uniqueStopIds.length > 0) {
-    const placeholders = uniqueStopIds.map(() => "?").join(", ");
-    const foundStops = await db.queryAll<{ id: number; name: string }>(
-      `SELECT id, name FROM stops WHERE id IN (${placeholders})`,
+    const foundStops = await queryAllInChunks<{ id: number; name: string }, number>(
+      db,
       uniqueStopIds,
+      (placeholders) => `SELECT id, name FROM stops WHERE id IN (${placeholders})`,
     );
     for (const s of foundStops) {
       stopNameById.set(s.id, s.name);

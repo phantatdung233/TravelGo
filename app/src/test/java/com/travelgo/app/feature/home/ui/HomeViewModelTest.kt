@@ -28,6 +28,7 @@ import com.travelgo.app.core.model.StopVisit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -350,5 +351,33 @@ class HomeViewModelTest {
 
         model.clearSearch()
         assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+    }
+
+    @Test fun updateSearchQueryEmitsSearchQueryAndAddressStateAtomically() = runBlocking {
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult = GeocodeResult.Empty
+        }
+        val model = HomeViewModel(
+            dataRepository = fakeDataRepo(),
+            geocodingProvider = fakeGeocode,
+            debounceMillis = 50L,
+            addressDebounceMillis = 300L,
+            searchDispatcher = Dispatchers.Unconfined,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+
+        val emissions = mutableListOf<HomeUiState>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            model.state.collect { emissions += it }
+        }
+        emissions.clear()
+
+        model.updateSearchQuery("Landmark 81")
+
+        assertEquals(1, emissions.size)
+        assertEquals("Landmark 81", emissions.single().searchQuery)
+        assertEquals(AddressSearchState.Loading, emissions.single().addressSearchState)
+        collectJob.cancel()
     }
 }

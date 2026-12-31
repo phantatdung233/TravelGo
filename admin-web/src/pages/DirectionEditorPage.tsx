@@ -9,6 +9,8 @@ import { useDirectionEditor } from '../hooks/useDirectionEditor';
 
 export function DirectionEditorPage() {
   const editor = useDirectionEditor();
+  const switchingDisabled = editor.snappingAll || editor.saving;
+  const controlsDisabled = editor.snappingAll || editor.snappingSegment || editor.saving;
 
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-2rem)]">
@@ -16,7 +18,7 @@ export function DirectionEditorPage() {
         <RoutePickerDropdown
           routes={editor.routes}
           selectedRouteId={editor.selectedRouteId}
-          disabled={editor.loadingRoutes || editor.snappingAll}
+          disabled={editor.loadingRoutes || switchingDisabled}
           onSelect={(id) => editor.updateRouteSelection(id, editor.activeDirection)}
         />
 
@@ -28,7 +30,7 @@ export function DirectionEditorPage() {
                 key={dir}
                 type="button"
                 role="tab"
-                disabled={editor.snappingAll}
+                disabled={switchingDisabled}
                 aria-selected={selected}
                 onClick={() => {
                   if (editor.selectedRouteId !== null) {
@@ -56,7 +58,7 @@ export function DirectionEditorPage() {
           <button
             type="button"
             onClick={() => void editor.snapAllSegments()}
-            disabled={editor.snappingAll || editor.snappingSegment || editor.visits.length < 2}
+            disabled={controlsDisabled || editor.visits.length < 2}
             className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -66,7 +68,7 @@ export function DirectionEditorPage() {
           <button
             type="button"
             onClick={() => void editor.saveDirection()}
-            disabled={editor.saving || editor.snappingAll || !editor.directionId}
+            disabled={controlsDisabled || !editor.directionId}
             className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
@@ -109,7 +111,7 @@ export function DirectionEditorPage() {
         <DirectionVisitsPanel
           visits={editor.visits}
           loading={editor.loadingDirection}
-          disabled={editor.snappingAll}
+          disabled={controlsDisabled}
           selectedSegmentIndex={editor.selectedSegmentIndex}
           actions={editor.visitActions}
         />
@@ -120,6 +122,7 @@ export function DirectionEditorPage() {
             visits={editor.visits}
             selectedSegmentIndex={editor.selectedSegmentIndex}
             editMode={editor.editMode}
+            disabled={controlsDisabled}
             focusSignal={editor.focusSignal}
             actions={editor.mapActions}
             bottomOverlay={
@@ -128,7 +131,7 @@ export function DirectionEditorPage() {
                   segment={editor.selectedSegment}
                   editMode={editor.editMode}
                   snapping={editor.snappingSegment}
-                  disabled={editor.snappingAll}
+                  disabled={controlsDisabled}
                   actions={editor.segmentActions}
                 />
               ) : undefined

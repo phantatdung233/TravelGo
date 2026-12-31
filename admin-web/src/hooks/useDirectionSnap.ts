@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useState, type RefObject, type SetStateAction } from 'react';
 import { getApiErrorMessage, type AdminApiClient } from '../api/client';
 import type { AdminVisitDto } from '../api/types';
 import { formatDistance } from '../utils/formatters';
@@ -9,16 +9,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+export interface DirectionSnapFeedback {
+  clear: () => void;
+  onError: (message: string) => void;
+  onWarning: (message: string) => void;
+  onNotice: (message: string) => void;
+}
+
 interface UseDirectionSnapParams {
   api: AdminApiClient;
   visits: AdminVisitDto[];
   selectedSegmentIndex: number | null;
-  sessionRef: MutableRefObject<number>;
-  setVisits: Dispatch<SetStateAction<AdminVisitDto[]>>;
-  setIsDirty: (dirty: boolean) => void;
-  setError: (message: string | null) => void;
-  setWarningToast: (message: string | null) => void;
-  setNotice: (message: string | null) => void;
+  sessionRef: RefObject<number>;
+  onApplyVisits: (updater: SetStateAction<AdminVisitDto[]>) => void;
+  feedback: DirectionSnapFeedback;
 }
 
 export function useDirectionSnap({
@@ -26,11 +30,8 @@ export function useDirectionSnap({
   visits,
   selectedSegmentIndex,
   sessionRef,
-  setVisits,
-  setIsDirty,
-  setError,
-  setWarningToast,
-  setNotice,
+  onApplyVisits,
+  feedback,
 }: UseDirectionSnapParams) {
   const [snappingSegment, setSnappingSegment] = useState(false);
   const [snappingAll, setSnappingAll] = useState(false);
@@ -50,9 +51,7 @@ export function useDirectionSnap({
     const targetIndex = selectedSegmentIndex;
 
     setSnappingSegment(true);
-    setError(null);
-    setWarningToast(null);
-    setNotice(null);
+    feedback.clear();
 
     try {
       const result = await api.snapRoute({
@@ -63,7 +62,7 @@ export function useDirectionSnap({
       });
       if (sessionRef.current !== session) return;
 
-      setVisits((prev) =>
+      onApplyVisits((prev) =>
         prev.map((visit, idx) =>
           idx === targetIndex
             ? {
@@ -74,41 +73,28 @@ export function useDirectionSnap({
             : visit,
         ),
       );
-      setIsDirty(true);
 
       if (!result.snapped || result.warning) {
-        setWarningToast(result.warning ?? 'Đã dùng đường thẳng dự phòng.');
+        feedback.onWarning(result.warning ?? 'Đã dùng đường thẳng dự phòng.');
       } else {
-        setNotice(`Đã bám đường đoạn #${targetIndex} (${formatDistance(result.lengthMeters)}).`);
+        feedback.onNotice(`Đã bám đường đoạn #${targetIndex} (${formatDistance(result.lengthMeters)}).`);
       }
     } catch (err) {
       if (sessionRef.current !== session) return;
-      setError(getApiErrorMessage(err, 'Auto-snap thất bại.'));
+      feedback.onError(getApiErrorMessage(err, 'Auto-snap thất bại.'));
     } finally {
       if (sessionRef.current === session) {
         setSnappingSegment(false);
       }
     }
-  }, [
-    api,
-    visits,
-    selectedSegmentIndex,
-    sessionRef,
-    setVisits,
-    setIsDirty,
-    setError,
-    setWarningToast,
-    setNotice,
-  ]);
+  }, [api, visits, selectedSegmentIndex, sessionRef, onApplyVisits, feedback]);
 
   const snapAllSegments = useCallback(async () => {
     if (visits.length < 2) return;
     const session = sessionRef.current;
 
     setSnappingAll(true);
-    setError(null);
-    setWarningToast(null);
-    setNotice(null);
+    feedback.clear();
 
     const updated = [...visits];
     let snappedCount = 0;
@@ -148,38 +134,27 @@ export function useDirectionSnap({
 
       if (sessionRef.current !== session) return;
 
-      setVisits(updated);
-      setIsDirty(true);
+      onApplyVisits(updated);
 
       if (stoppedAtSegment !== null) {
-        setWarningToast(
+        feedback.onWarning(
           `Dừng tại đoạn #${stoppedAtSegment} (${snappedCount}/${updated.length - 1}): ${stoppedReason}`,
         );
       } else {
-        setNotice(`Đã bám đường ${updated.length - 1} đoạn.`);
+        feedback.onNotice(`Đã bám đường ${updated.length - 1} đoạn.`);
       }
     } catch (err) {
       if (sessionRef.current !== session) return;
       if (snappedCount > 0) {
-        setVisits(updated);
-        setIsDirty(true);
+        onApplyVisits(updated);
       }
-      setError(getApiErrorMessage(err, 'Auto-snap toàn chiều thất bại.'));
+      feedback.onError(getApiErrorMessage(err, 'Auto-snap toàn chiều thất bại.'));
     } finally {
       if (sessionRef.current === session) {
         setSnappingAll(false);
       }
     }
-  }, [
-    api,
-    visits,
-    sessionRef,
-    setVisits,
-    setIsDirty,
-    setError,
-    setWarningToast,
-    setNotice,
-  ]);
+  }, [api, visits, sessionRef, onApplyVisits, feedback]);
 
   return {
     snappingSegment,

@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import L from 'leaflet';
 import { Maximize2 } from 'lucide-react';
 import type { AdminVisitDto, LatLng } from '../api/types';
-import { MAP_COLORS, roundMapCoord, useLeafletMap } from '../hooks/useLeafletMap';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { getMapColors, roundMapCoord, useLeafletMap } from '../hooks/useLeafletMap';
 import { createSafeTooltipElement } from '../utils/leafletTooltip';
 import { parsePathPoints } from '../utils/pathPointsUtils';
 
@@ -18,6 +19,7 @@ interface DirectionMapEditorProps {
   visits: AdminVisitDto[];
   selectedSegmentIndex: number | null;
   editMode: boolean;
+  disabled: boolean;
   focusSignal: number;
   actions: DirectionMapActions;
   bottomOverlay?: ReactNode;
@@ -30,6 +32,7 @@ export function DirectionMapEditor({
   visits,
   selectedSegmentIndex,
   editMode,
+  disabled,
   focusSignal,
   actions,
   bottomOverlay,
@@ -37,20 +40,20 @@ export function DirectionMapEditor({
   const fittedDirectionRef = useRef<string | null>(null);
   const lastFocusSignalRef = useRef<number>(focusSignal);
 
-  const stateRef = useRef({
+  const stateRef = useLatestRef({
     selectedSegmentIndex,
     editMode,
+    disabled,
     actions,
   });
-  stateRef.current = {
-    selectedSegmentIndex,
-    editMode,
-    actions,
-  };
 
   const { containerRef, mapRef, layersRef } = useLeafletMap(LAYER_NAMES, {
     onMapClick: (position) => {
-      if (stateRef.current.editMode && stateRef.current.selectedSegmentIndex !== null) {
+      if (
+        !stateRef.current.disabled &&
+        stateRef.current.editMode &&
+        stateRef.current.selectedSegmentIndex !== null
+      ) {
         stateRef.current.actions.onInsertVertex(position);
       }
     },
@@ -65,6 +68,8 @@ export function DirectionMapEditor({
     const stopsLayer = layersRef.current.stops;
     const verticesLayer = layersRef.current.vertices;
     if (!map || !segmentsLayer || !stopsLayer || !verticesLayer) return;
+
+    const mapColors = getMapColors();
 
     segmentsLayer.clearLayers();
     stopsLayer.clearLayers();
@@ -89,14 +94,14 @@ export function DirectionMapEditor({
         const isSelected = selectedSegmentIndex === idx;
 
         L.polyline(latLngs, {
-          color: MAP_COLORS.white,
+          color: mapColors.white,
           weight: isSelected ? 9 : 7,
           opacity: isSelected ? 0.95 : 0.72,
           interactive: false,
         }).addTo(segmentsLayer);
 
         const polyline = L.polyline(latLngs, {
-          color: isSelected ? MAP_COLORS.highlight : MAP_COLORS.brand,
+          color: isSelected ? mapColors.highlight : mapColors.brand,
           weight: isSelected ? 6 : 4,
           opacity: isSelected ? 1 : 0.88,
           dashArray: parsed.length < 2 ? '7 7' : undefined,
@@ -104,6 +109,7 @@ export function DirectionMapEditor({
 
         polyline.on('click', (event: L.LeafletMouseEvent) => {
           L.DomEvent.stopPropagation(event);
+          if (stateRef.current.disabled) return;
           if (
             stateRef.current.editMode &&
             stateRef.current.selectedSegmentIndex === idx
@@ -128,7 +134,7 @@ export function DirectionMapEditor({
                 ];
           vertices.forEach((vertex, vIdx) => {
             const marker = L.marker([vertex.lat, vertex.lng], {
-              draggable: true,
+              draggable: !disabled,
               icon: L.divIcon({
                 className: '',
                 html: `<div class="tg-vertex-pin" title="Đỉnh #${vIdx + 1} (kéo di chuyển · chuột phải để xoá)"></div>`,
@@ -138,6 +144,7 @@ export function DirectionMapEditor({
             });
 
             marker.on('dragend', () => {
+              if (stateRef.current.disabled) return;
               const pos = marker.getLatLng();
               stateRef.current.actions.onMoveVertex(vIdx, {
                 lat: roundMapCoord(pos.lat),
@@ -147,6 +154,7 @@ export function DirectionMapEditor({
 
             marker.on('contextmenu', (event: L.LeafletMouseEvent) => {
               L.DomEvent.stopPropagation(event);
+              if (stateRef.current.disabled) return;
               stateRef.current.actions.onRemoveVertex(vIdx);
             });
 
@@ -161,17 +169,17 @@ export function DirectionMapEditor({
       const isLast = idx === visits.length - 1 && visits.length > 1;
       const pinSize = isHighlightStop ? 26 : 20;
       const pinBg = isHighlightStop
-        ? MAP_COLORS.highlight
+        ? mapColors.highlight
         : isLast
-          ? MAP_COLORS.terminal
-          : MAP_COLORS.brand;
+          ? mapColors.terminal
+          : mapColors.brand;
 
       const stopMarker = L.marker([visit.lat, visit.lng], {
         icon: L.divIcon({
           className: '',
           html: `<div class="tg-stop-pin" style="width:${pinSize}px;height:${pinSize}px;font-size:${
             isHighlightStop ? 11 : 10
-          }px;background:${pinBg};color:${MAP_COLORS.white};">${idx + 1}</div>`,
+          }px;background:${pinBg};color:${mapColors.white};">${idx + 1}</div>`,
           iconSize: [pinSize, pinSize],
           iconAnchor: [pinSize / 2, pinSize / 2],
         }),
@@ -182,6 +190,7 @@ export function DirectionMapEditor({
       );
       stopMarker.on('click', (event: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(event);
+        if (stateRef.current.disabled) return;
         if (idx >= 1) {
           stateRef.current.actions.onSelectSegment(idx);
         }
@@ -197,7 +206,7 @@ export function DirectionMapEditor({
       const bounds = L.latLngBounds(boundsCoords);
       map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
     }
-  }, [directionKey, visits, selectedSegmentIndex, editMode, mapRef, layersRef]);
+  }, [directionKey, visits, selectedSegmentIndex, editMode, disabled, mapRef, layersRef, stateRef]);
 
   useEffect(() => {
     if (focusSignal === lastFocusSignalRef.current) return;
@@ -242,11 +251,11 @@ export function DirectionMapEditor({
         ref={containerRef}
         data-testid="direction-leaflet-map"
         className={`h-full min-h-[520px] w-full ${
-          editMode && selectedSegmentIndex !== null ? 'cursor-crosshair' : ''
+          editMode && !disabled && selectedSegmentIndex !== null ? 'cursor-crosshair' : ''
         }`}
       />
 
-      {editMode && selectedSegmentIndex !== null && (
+      {editMode && !disabled && selectedSegmentIndex !== null && (
         <div className="pointer-events-none absolute left-14 top-3 z-[400] rounded-full border border-amber-300 bg-amber-50/95 px-3.5 py-1.5 text-xs font-semibold text-amber-900 shadow-sm">
           Nhấp bản đồ thêm đỉnh · Kéo để chỉnh · Chuột phải xoá đỉnh
         </div>

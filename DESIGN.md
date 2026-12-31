@@ -156,7 +156,7 @@ Giao diện quản trị Web Admin đồng bộ cùng hệ màu thương hiệu 
 
 ## Typography
 
-Ứng dụng nhúng offline bộ font **Be Vietnam Pro** (`Regular`, `Medium`, `SemiBold`, `Bold` trong `res/font/`, hỗ trợ trọn vẹn dấu tiếng Việt và `fontScale` từ `1.0` đến `1.3`) với đúng 5 cấp chữ trong `Type.kt`:
+Ứng dụng nhúng offline bộ font **Be Vietnam Pro** (`Regular`, `Medium`, `SemiBold`, `Bold` trong `res/font/`, hỗ trợ trọn vẹn dấu tiếng Việt và `fontScale` từ `1.0` đến `1.3`). `Type.kt` định nghĩa đầy đủ cả 15 cấp chữ Material 3 với `BeVietnamProFontFamily`, trong đó tuỳ biến rõ 5 cấp chữ chính:
 
 - `headlineSmall` (`24sp / 32sp`, SemiBold): Tiêu đề màn hình cấp cao (`Tuyến xe buýt`, `Yêu thích`, `Cài đặt`, tên trạm nổi bật, tiêu đề màn con).
 - `titleMedium` (`16sp / 24sp`, SemiBold): Tên tuyến, tên trạm, thời gian ước tính trên thẻ phương án, tiêu đề mục.
@@ -192,7 +192,7 @@ Khai báo tập trung trong `core/designsystem/theme/Shape.kt` và `core/designs
 ### 1. Primitives & Shared Components (`core/designsystem/`)
 - Dùng thành phần chuẩn từ `androidx.compose.material3` và `material-icons-extended`.
 - Thành phần dùng chung (`core/designsystem/components/` & `core/designsystem/map/`): `AppHeader`, `AppSubHeader`, `AppCard`, `AppSheetDragHandle`, `AppSheetTopShape`, `AppPillSearchField`, `AppDialog`, `RouteBadgePill`, `FarePill`, `AppEmptyCard`, `AppErrorBanner`, `AppRetryCard`, `AppSkeletonCard`, `KeyboardDismissContainer`, `MapPreviewOpenButton`, `PlacePickerSheet`, `SearchResultComponents`, `VerticalScrollbar`, `TravelGoMap` (cùng `PlanCard` trong `feature/journey/ui/`).
-- Thẻ thông tin trạm trên màn `Bản đồ` nổi lơ lửng (`Shapes.extraLarge`, bo tròn cả 4 góc, cách mép và thanh điều hướng `12.dp`), không có thanh kéo trên đỉnh; nút định vị bản thân đặt góc trên bên phải dưới thanh tìm kiếm và tự thu gọn thẻ trạm khi chạm.
+- Thẻ thông tin trạm trên màn `Bản đồ` nổi lơ lửng (`Shapes.extraLarge`, bo tròn cả 4 góc, cách mép ngang `12.dp` và cách thanh điều hướng dưới `16.dp`), không có thanh kéo trên đỉnh; nút định vị bản thân đặt góc trên bên phải dưới thanh tìm kiếm và tự thu gọn thẻ trạm khi chạm.
 
 ### 2. Bốn trạng thái bắt buộc
 Mọi màn hình hoặc bottom sheet có tải hay truy vấn dữ liệu đều xử lý đủ 4 trạng thái (`Loading`, `Empty`, `Error`, `Success`), hiển thị rõ ràng và không cắt chữ ở cả `fontScale = 1.0f` và `1.3f`.

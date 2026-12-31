@@ -69,7 +69,7 @@ fun SearchEmptyWithAddressHint(
     addressSearchState: AddressSearchState,
     modifier: Modifier = Modifier,
     messageStyle: TextStyle = MaterialTheme.typography.bodyMedium,
-    hintStyle: TextStyle = MaterialTheme.typography.bodySmall
+    hintStyle: TextStyle = MaterialTheme.typography.bodyMedium
 ) {
     Column(
         modifier = modifier.padding(Spacing.md),

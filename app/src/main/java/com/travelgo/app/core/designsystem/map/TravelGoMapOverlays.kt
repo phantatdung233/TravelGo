@@ -323,18 +323,28 @@ internal fun BindMapOverlays(
         }
     }
 
+    DisposableEffect(map, markers) {
+        onDispose { markers.forEach { it.onDetach(map) } }
+    }
+
+    DisposableEffect(map, styledMarkerOverlays) {
+        onDispose { styledMarkerOverlays.forEach { it.onDetach(map) } }
+    }
+
     DisposableEffect(map, markers, styledMarkerOverlays, content.polylines, colors, icons.gpsLocationIcon) {
-        map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
+        val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
                 onTapProvider()(LatLng(point.latitude, point.longitude))
                 return true
             }
 
             override fun longPressHelper(point: GeoPoint): Boolean = false
-        }))
-        content.polylines.forEach { line ->
-            map.overlays.add(buildPolylineOverlay(map, line, colors, density))
+        })
+        val polylineOverlays = content.polylines.map { line ->
+            buildPolylineOverlay(map, line, colors, density)
         }
+        map.overlays.add(eventsOverlay)
+        map.overlays.addAll(polylineOverlays)
         map.overlays.addAll(markers)
         map.overlays.addAll(styledMarkerOverlays)
         val activeBusIds = latestBusMarkersProvider().mapTo(HashSet()) { it.id }
@@ -343,7 +353,10 @@ internal fun BindMapOverlays(
         locationMarker.setOnMarkerClickListener { _, _ -> false }
         map.overlays.add(locationMarker)
         map.invalidate()
-        onDispose { map.overlays.clear() }
+        onDispose {
+            polylineOverlays.forEach { it.onDetach(map) }
+            map.overlays.clear()
+        }
     }
 
     LaunchedEffect(map, content.busMarkers, resources, icons.movingBusSizePx) {
@@ -355,7 +368,16 @@ internal fun BindMapOverlays(
         )
     }
 
-    DisposableEffect(map, markers, content.polylines, content.highlightedIndex, icons.selectedStopIcon) {
+    DisposableEffect(
+        map,
+        markers,
+        styledMarkerOverlays,
+        content.polylines,
+        colors,
+        icons.gpsLocationIcon,
+        content.highlightedIndex,
+        icons.selectedStopIcon
+    ) {
         val selected = markers.getOrNull(content.highlightedIndex)
         val original = selected?.let { map.overlays.indexOf(it) } ?: -1
         if (selected != null && original >= 0) {
@@ -369,10 +391,12 @@ internal fun BindMapOverlays(
             map.invalidate()
         }
         onDispose {
-            if (selected != null && original >= 0 && map.overlays.remove(selected)) {
+            if (selected != null) {
                 selected.icon = icons.busStopIcon
-                map.overlays.add(original.coerceAtMost(map.overlays.size), selected)
-                map.invalidate()
+                if (original >= 0 && map.overlays.remove(selected)) {
+                    map.overlays.add(original.coerceAtMost(map.overlays.size), selected)
+                    map.invalidate()
+                }
             }
         }
     }

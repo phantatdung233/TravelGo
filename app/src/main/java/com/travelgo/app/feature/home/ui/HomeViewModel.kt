@@ -286,20 +286,25 @@ class HomeViewModel internal constructor(
                 }
             }
             else -> {
+                val initialAddressState = addressGeocoder?.prepareSearch(displayQuery)
+                    ?: AddressSearchState.Idle
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
                         searchState = UnifiedSearchUiState.Loading(displayQuery),
-                        addressSearchState = AddressSearchState.Idle
+                        addressSearchState = initialAddressState
                     )
                 }
                 scheduleSearch(rawQuery = query, displayQuery = displayQuery, applyDebounce = true)
-                addressGeocoder?.search(
-                    query = displayQuery,
-                    nearProvider = { mutableState.value.location }
-                ) { nextAddressState ->
-                    if (mutableState.value.searchQuery == query) {
-                        mutableState.update { it.copy(addressSearchState = nextAddressState) }
+                if (initialAddressState == AddressSearchState.Loading) {
+                    addressGeocoder?.search(
+                        query = displayQuery,
+                        nearProvider = { mutableState.value.location },
+                        emitInitialState = false
+                    ) { nextAddressState ->
+                        if (mutableState.value.searchQuery == query) {
+                            mutableState.update { it.copy(addressSearchState = nextAddressState) }
+                        }
                     }
                 }
             }

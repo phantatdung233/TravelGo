@@ -7,6 +7,11 @@ import type {
 import { formatTerminalName, searchKey } from "../../domain/text.js";
 import type { AdminStopDto, StopRouteRefDto } from "../../domain/types.js";
 import { NotFoundError, StopInUseError } from "../../errors.js";
+import { queryAllInChunks } from "./sqlChunks.js";
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 interface StopRow {
   id: number;
@@ -59,18 +64,16 @@ async function loadStopRouteRefs(
   stopIds: readonly number[],
 ): Promise<Map<number, StopRouteRefDto[]>> {
   const map = new Map<number, StopRouteRefDto[]>();
-  if (stopIds.length === 0) {
-    return map;
-  }
-  const placeholders = stopIds.map(() => "?").join(", ");
-  const rows = await executor.queryAll<StopRefRow>(
-    `SELECT DISTINCT v.stop_id, r.id AS route_id, r.route_no, d.direction
-     FROM stop_visits v
-     INNER JOIN directions d ON d.id = v.direction_id
-     INNER JOIN routes r ON r.id = d.route_id
-     WHERE v.stop_id IN (${placeholders})
-     ORDER BY r.id ASC, d.direction ASC`,
+  const rows = await queryAllInChunks<StopRefRow, number>(
+    executor,
     stopIds,
+    (placeholders) =>
+      `SELECT DISTINCT v.stop_id, r.id AS route_id, r.route_no, d.direction
+       FROM stop_visits v
+       INNER JOIN directions d ON d.id = v.direction_id
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE v.stop_id IN (${placeholders})
+       ORDER BY r.id ASC, d.direction ASC`,
   );
 
   for (const row of rows) {
@@ -156,15 +159,17 @@ export async function listStops(
   const orderArgs: SqlParam[] = [];
 
   if (normalizedQuery) {
-    const likePattern = `%${normalizedQuery}%`;
-    if (/^\d+$/.test(normalizedQuery)) {
-      const numericId = Number(normalizedQuery);
-      whereSql = "WHERE search_key LIKE ? OR id = ?";
+    const likePattern = `%${escapeLikePattern(normalizedQuery)}%`;
+    const numericId = /^\d+$/.test(normalizedQuery)
+      ? Number(normalizedQuery)
+      : Number.NaN;
+    if (Number.isSafeInteger(numericId)) {
+      whereSql = "WHERE search_key LIKE ? ESCAPE '\\' OR id = ?";
       whereArgs.push(likePattern, numericId);
       orderBySql = "CASE WHEN id = ? THEN 0 ELSE 1 END, id ASC";
       orderArgs.push(numericId);
     } else {
-      whereSql = "WHERE search_key LIKE ?";
+      whereSql = "WHERE search_key LIKE ? ESCAPE '\\'";
       whereArgs.push(likePattern);
     }
   }
@@ -241,52 +246,52 @@ export async function updateStop(
   id: number,
   input: Partial<StopWriteInput>,
 ): Promise<AdminStopDto> {
-  const existing = await db.queryOne<StopRow>(
-    "SELECT * FROM stops WHERE id = ?",
-    [id],
-  );
-  if (!existing) {
-    throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
-  }
+  const { updatedRow, refs } = await db.withTransaction(async (tx) => {
+    const existing = await tx.queryOne<StopRow>(
+      "SELECT * FROM stops WHERE id = ?",
+      [id],
+    );
+    if (!existing) {
+      throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
+    }
 
-  const name = (input.name ?? existing.name).trim();
-  const address = (input.address ?? existing.address).trim();
-  const lat = input.lat ?? existing.lat;
-  const lng = input.lng ?? existing.lng;
-  const computedSearchKey = searchKey(`${name} ${address}`);
-  const now = new Date().toISOString();
-  const nameChanged = name !== existing.name;
+    const name = (input.name ?? existing.name).trim();
+    const address = (input.address ?? existing.address).trim();
+    const lat = input.lat ?? existing.lat;
+    const lng = input.lng ?? existing.lng;
+    const computedSearchKey = searchKey(`${name} ${address}`);
+    const now = new Date().toISOString();
+    const nameChanged = name !== existing.name;
 
-  if (!nameChanged) {
-    await db.execute(
+    const result = await tx.execute(
       `UPDATE stops SET name = ?, address = ?, lat = ?, lng = ?, search_key = ?, updated_at = ?
        WHERE id = ?`,
       [name, address, lat, lng, computedSearchKey, now, id],
     );
-  } else {
-    await db.withTransaction(async (tx) => {
-      await tx.execute(
-        `UPDATE stops SET name = ?, address = ?, lat = ?, lng = ?, search_key = ?, updated_at = ?
-         WHERE id = ?`,
-        [name, address, lat, lng, computedSearchKey, now, id],
-      );
-      await refreshAffectedDirectionTerminalNames(tx, id);
-    });
-  }
+    if (result.changes === 0) {
+      throw new NotFoundError(`Không tìm thấy trạm #${id}`, "STOP_NOT_FOUND");
+    }
 
-  const refs = (await loadStopRouteRefs(db, [id])).get(id) ?? [];
-  return mapStopRow(
-    {
-      id,
-      name,
-      address,
-      lat,
-      lng,
-      search_key: computedSearchKey,
-      updated_at: now,
-    },
-    refs,
-  );
+    if (nameChanged) {
+      await refreshAffectedDirectionTerminalNames(tx, id);
+    }
+
+    const routeRefs = (await loadStopRouteRefs(tx, [id])).get(id) ?? [];
+    return {
+      updatedRow: {
+        id,
+        name,
+        address,
+        lat,
+        lng,
+        search_key: computedSearchKey,
+        updated_at: now,
+      },
+      refs: routeRefs,
+    };
+  });
+
+  return mapStopRow(updatedRow, refs);
 }
 
 export async function deleteStop(db: SqlDatabase, id: number): Promise<void> {

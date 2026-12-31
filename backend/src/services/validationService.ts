@@ -23,6 +23,13 @@ interface VisitIssueContext {
   stationOrder: number;
 }
 
+interface ValidationAccumulator {
+  usedStopIds: Set<number>;
+  validatedStopIds: Set<number>;
+  errors: ValidationIssueDto[];
+  warnings: ValidationIssueDto[];
+}
+
 function validateRouteMetadata(
   route: PublishedRouteRow,
   errors: ValidationIssueDto[],
@@ -211,16 +218,13 @@ function validateDirectionIntegrity(
   dir: PublishedDirectionRow,
   dirVisits: readonly PublishedVisitRow[],
   stopById: ReadonlyMap<number, PublishedStopRow>,
-  usedStopIds: Set<number>,
-  validatedStopIds: Set<number>,
-  errors: ValidationIssueDto[],
-  warnings: ValidationIssueDto[],
+  accumulator: ValidationAccumulator,
 ): void {
   const routeId = route.id;
   const routeNo = route.route_no;
   const expectedId = `R${routeId}:${dir.direction}`;
   if (dir.id !== expectedId) {
-    errors.push({
+    accumulator.errors.push({
       code: "INVALID_DIRECTION_ID",
       message: `Chiều tuyến ${dir.id} phải có định danh ${expectedId}.`,
       routeId,
@@ -230,7 +234,7 @@ function validateDirectionIntegrity(
   }
 
   if (dirVisits.length < 2) {
-    errors.push({
+    accumulator.errors.push({
       code: "INSUFFICIENT_STOPS",
       message: `Chiều ${dir.id} (tuyến ${routeNo}) cần tối thiểu 2 lượt trạm (hiện có ${dirVisits.length}).`,
       routeId,
@@ -241,17 +245,11 @@ function validateDirectionIntegrity(
 
   for (let i = 0; i < dirVisits.length; i += 1) {
     const visit = dirVisits[i]!;
-    const stop = stopById.get(visit.stop_id);
-    if (!stop) {
-      continue;
-    }
-
-    usedStopIds.add(visit.stop_id);
 
     if (i > 0) {
       const prev = dirVisits[i - 1]!;
       if (visit.station_order !== prev.station_order + 1) {
-        errors.push({
+        accumulator.errors.push({
           code: "NON_CONTIGUOUS_STATION_ORDER",
           message: `Chiều ${dir.id} bị gián đoạn thứ tự trạm giữa ${prev.station_order} và ${visit.station_order}.`,
           routeId,
@@ -270,13 +268,32 @@ function validateDirectionIntegrity(
       stationOrder: visit.station_order,
     };
 
-    if (!validatedStopIds.has(visit.stop_id)) {
-      validatedStopIds.add(visit.stop_id);
-      validateStopBounds(stop, context, errors);
+    const stop = stopById.get(visit.stop_id);
+    if (!stop) {
+      accumulator.errors.push({
+        code: "MISSING_STOP",
+        message: `Chiều ${dir.id} (lượt trạm ${visit.station_order}) tham chiếu trạm không tồn tại (#${visit.stop_id}).`,
+        ...context,
+      });
+      continue;
+    }
+
+    accumulator.usedStopIds.add(visit.stop_id);
+
+    if (!accumulator.validatedStopIds.has(visit.stop_id)) {
+      accumulator.validatedStopIds.add(visit.stop_id);
+      validateStopBounds(stop, context, accumulator.errors);
     }
 
     const prevStop = i > 0 ? stopById.get(dirVisits[i - 1]!.stop_id) : undefined;
-    validateVisitPath(visit, i, prevStop, context, errors, warnings);
+    validateVisitPath(
+      visit,
+      i,
+      prevStop,
+      context,
+      accumulator.errors,
+      accumulator.warnings,
+    );
   }
 }
 
@@ -319,17 +336,21 @@ export class ValidationService {
       stopById.set(stop.id, stop);
     }
 
-    const usedStopIds = new Set<number>();
-    const validatedStopIds = new Set<number>();
+    const accumulator: ValidationAccumulator = {
+      usedStopIds: new Set<number>(),
+      validatedStopIds: new Set<number>(),
+      errors,
+      warnings,
+    };
     let totalStopVisits = 0;
 
     for (const route of dataset.routes) {
-      validateRouteMetadata(route, errors);
+      validateRouteMetadata(route, accumulator.errors);
 
       const routeDirs = directionsByRoute.get(route.id) ?? [];
       const dirCodes = new Set(routeDirs.map((d) => d.direction));
       if (routeDirs.length !== 2 || !dirCodes.has(0) || !dirCodes.has(1)) {
-        errors.push({
+        accumulator.errors.push({
           code: "MISSING_DIRECTIONS",
           message: `Tuyến ${route.route_no} (#${route.id}) phải có đủ 2 chiều (0 và 1).`,
           routeId: route.id,
@@ -340,36 +361,29 @@ export class ValidationService {
       for (const dir of routeDirs) {
         const dirVisits = visitsByDirection.get(dir.id) ?? [];
         totalStopVisits += dirVisits.length;
-        validateDirectionIntegrity(
-          route,
-          dir,
-          dirVisits,
-          stopById,
-          usedStopIds,
-          validatedStopIds,
-          errors,
-          warnings,
-        );
+        validateDirectionIntegrity(route, dir, dirVisits, stopById, accumulator);
       }
     }
 
     return {
-      valid: errors.length === 0,
-      errors,
-      warnings,
+      valid: accumulator.errors.length === 0,
+      errors: accumulator.errors,
+      warnings: accumulator.warnings,
       counts: {
         routes: dataset.routes.length,
         directions: dataset.directions.length,
-        stops: usedStopIds.size,
+        stops: accumulator.usedStopIds.size,
         stopVisits: totalStopVisits,
       },
     };
   }
 
   async validatePublishedDataset(
-    executor: SqlExecutor = this.db,
+    executor?: SqlExecutor,
   ): Promise<ValidationReportDto> {
-    const dataset = await loadPublishedDataset(executor);
+    const dataset = executor
+      ? await loadPublishedDataset(executor)
+      : await this.db.withTransaction((tx) => loadPublishedDataset(tx));
     return this.validateDataset(dataset);
   }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
@@ -33,8 +34,14 @@ internal class MapViewportDispatcher(
     private val handler = Handler(Looper.getMainLooper())
     private var lastEmitted: MapViewport? = null
     private var pendingRunnable: Runnable? = null
+    private var disposed: Boolean = false
+
+    fun activate() {
+        disposed = false
+    }
 
     fun emitNow(mapView: MapView) {
+        if (disposed) return
         pendingRunnable?.let { handler.removeCallbacks(it) }
         pendingRunnable = null
         val current = readMapViewport(mapView) ?: return
@@ -43,6 +50,7 @@ internal class MapViewportDispatcher(
     }
 
     fun scheduleEmit(mapView: MapView) {
+        if (disposed) return
         if (latestCallback() == null) return
         val current = readMapViewport(mapView) ?: return
         if (shouldEmitViewportImmediately(lastEmitted, current)) {
@@ -52,6 +60,7 @@ internal class MapViewportDispatcher(
         pendingRunnable?.let { handler.removeCallbacks(it) }
         val runnable = Runnable {
             pendingRunnable = null
+            if (disposed) return@Runnable
             val settled = readMapViewport(mapView) ?: return@Runnable
             lastEmitted = settled
             latestCallback()?.invoke(settled)
@@ -61,6 +70,7 @@ internal class MapViewportDispatcher(
     }
 
     fun clear() {
+        disposed = true
         handler.removeCallbacksAndMessages(null)
         pendingRunnable = null
     }
@@ -110,6 +120,17 @@ internal fun BindMapLifecycleAndTiles(
 ) {
     var handledRetryTrigger by rememberSaveable { mutableIntStateOf(0) }
     var previousOffline by remember { mutableStateOf(network.offline) }
+    val latestIsTabActive by rememberUpdatedState(isTabActive)
+
+    DisposableEffect(map) {
+        viewportDispatcher.activate()
+        onDispose {
+            viewportDispatcher.clear()
+            map.visibility = View.INVISIBLE
+            map.onPause()
+            Handler(Looper.getMainLooper()).post { map.onDetach() }
+        }
+    }
 
     DisposableEffect(map, lifecycle) {
         var anySucceeded = false
@@ -137,7 +158,11 @@ internal fun BindMapLifecycleAndTiles(
         map.tileProvider.tileRequestCompleteHandlers.add(handler)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> map.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    if (latestIsTabActive) {
+                        map.onResume()
+                    }
+                }
                 Lifecycle.Event.ON_PAUSE -> map.onPause()
                 else -> Unit
             }
@@ -147,10 +172,6 @@ internal fun BindMapLifecycleAndTiles(
             lifecycle.removeObserver(observer)
             map.tileProvider.tileRequestCompleteHandlers.remove(handler)
             handler.removeCallbacksAndMessages(null)
-            viewportDispatcher.clear()
-            map.visibility = View.INVISIBLE
-            map.onPause()
-            Handler(Looper.getMainLooper()).post { map.onDetach() }
         }
     }
 

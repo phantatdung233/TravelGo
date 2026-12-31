@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ValidationService } from "../src/services/validationService.js";
 import { createTestContext, seedMinimalRoute } from "./helpers.js";
 
 describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
@@ -431,6 +432,193 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
       expect(offsetWarning).toBeDefined();
       expect(offsetWarning.message).toContain("lượt trạm 1");
       expect(offsetWarning.message).not.toContain(" ô ");
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("escapes SQL LIKE wildcards in stop search and ignores unsafe numeric IDs", async () => {
+    const ctx = await createTestContext();
+    try {
+      const stopPercent = (
+        await ctx.app.inject({
+          method: "POST",
+          url: "/api/admin/stops",
+          headers: ctx.authHeader,
+          payload: {
+            name: "Trạm 100% Xanh",
+            address: "Quận 1",
+            lat: 10.77,
+            lng: 106.69,
+          },
+        })
+      ).json();
+
+      const stopUnderscore = (
+        await ctx.app.inject({
+          method: "POST",
+          url: "/api/admin/stops",
+          headers: ctx.authHeader,
+          payload: {
+            name: "Trạm A_B",
+            address: "Quận 2",
+            lat: 10.78,
+            lng: 106.7,
+          },
+        })
+      ).json();
+
+      const stopBackslash = (
+        await ctx.app.inject({
+          method: "POST",
+          url: "/api/admin/stops",
+          headers: ctx.authHeader,
+          payload: {
+            name: "Trạm C\\D",
+            address: "Quận 3",
+            lat: 10.79,
+            lng: 106.71,
+          },
+        })
+      ).json();
+
+      await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/stops",
+        headers: ctx.authHeader,
+        payload: {
+          name: "Trạm Bình Thường",
+          address: "Quận 4",
+          lat: 10.76,
+          lng: 106.68,
+        },
+      });
+
+      const percentRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${encodeURIComponent("%")}`,
+        headers: ctx.authHeader,
+      });
+      expect(percentRes.statusCode).toBe(200);
+      expect(percentRes.json().items.map((s: { id: number }) => s.id)).toEqual([
+        stopPercent.id,
+      ]);
+
+      const underscoreRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${encodeURIComponent("_")}`,
+        headers: ctx.authHeader,
+      });
+      expect(underscoreRes.statusCode).toBe(200);
+      expect(underscoreRes.json().items.map((s: { id: number }) => s.id)).toEqual([
+        stopUnderscore.id,
+      ]);
+
+      const backslashRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${encodeURIComponent("\\")}`,
+        headers: ctx.authHeader,
+      });
+      expect(backslashRes.statusCode).toBe(200);
+      expect(backslashRes.json().items.map((s: { id: number }) => s.id)).toEqual([
+        stopBackslash.id,
+      ]);
+
+      const validIdRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${stopPercent.id}`,
+        headers: ctx.authHeader,
+      });
+      expect(validIdRes.statusCode).toBe(200);
+      expect(validIdRes.json().items[0].id).toBe(stopPercent.id);
+
+      const unsafeBigIntQuery = "9007199254740993";
+      const unsafeRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${unsafeBigIntQuery}`,
+        headers: ctx.authHeader,
+      });
+      expect(unsafeRes.statusCode).toBe(200);
+      expect(unsafeRes.json().total).toBe(0);
+
+      const infinityNumericQuery = "9".repeat(320);
+      const infinityRes = await ctx.app.inject({
+        method: "GET",
+        url: `/api/admin/stops?q=${infinityNumericQuery}`,
+        headers: ctx.authHeader,
+      });
+      expect(infinityRes.statusCode).toBe(200);
+      expect(infinityRes.json().total).toBe(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("emits MISSING_STOP validation error when a visit references an absent stop", async () => {
+    const ctx = await createTestContext();
+    try {
+      const validationService = new ValidationService(ctx.db);
+      const report = validationService.validateDataset({
+        routes: [
+          {
+            id: 1,
+            route_no: "01",
+            name: "Bến Thành - Chợ Lớn",
+            type: "Phổ thông - Có trợ giá",
+            operator: "SaigonBus",
+            fare_vnd: 5000,
+            headway_min: 10,
+            headway_max: 15,
+            start_minutes: 300,
+            end_minutes: 1200,
+            time_of_trip: "45",
+            total_trip: "100",
+            timetable_in: "",
+            timetable_out: "",
+          },
+        ],
+        directions: [
+          { id: "R1:0", route_id: 1, direction: 0, name: "A → B" },
+          { id: "R1:1", route_id: 1, direction: 1, name: "B → A" },
+        ],
+        visits: [
+          { direction_id: "R1:0", station_order: 0, stop_id: 10, path_points: "" },
+          {
+            direction_id: "R1:0",
+            station_order: 1,
+            stop_id: 999,
+            path_points: "106.6983,10.7721 106.6525,10.7512",
+          },
+          { direction_id: "R1:1", station_order: 0, stop_id: 10, path_points: "" },
+          {
+            direction_id: "R1:1",
+            station_order: 1,
+            stop_id: 10,
+            path_points: "106.6983,10.7721 106.6525,10.7512",
+          },
+        ],
+        stops: [
+          {
+            id: 10,
+            name: "Bến Thành",
+            address: "Quận 1",
+            lat: 10.7721,
+            lng: 106.6983,
+            search_key: "ben thanh quan 1",
+          },
+        ],
+      });
+
+      expect(report.valid).toBe(false);
+      expect(report.errors).toContainEqual(
+        expect.objectContaining({
+          code: "MISSING_STOP",
+          routeId: 1,
+          directionId: "R1:0",
+          stopId: 999,
+          stationOrder: 1,
+        }),
+      );
     } finally {
       await ctx.close();
     }

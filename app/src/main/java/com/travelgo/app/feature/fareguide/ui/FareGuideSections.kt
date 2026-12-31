@@ -230,7 +230,7 @@ internal fun AppTipsSection(modifier: Modifier = Modifier) {
                 iconContainer = MaterialTheme.colorScheme.secondaryContainer,
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = "Tìm đường nhanh & chủ động",
-                detail = "Chọn điểm từ vị trí hiện tại, trạm đã lưu hoặc tìm địa chỉ; tuỳ chọn tối đa 1–3 tuyến trước khi tìm."
+                detail = "Chọn điểm từ vị trí hiện tại, trạm đã lưu hoặc tìm địa chỉ; tuỳ chọn tối đa 1–2 tuyến trước khi tìm."
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             AppFeatureTipRow(

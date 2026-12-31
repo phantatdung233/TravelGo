@@ -1,6 +1,7 @@
 package com.travelgo.app.core.location
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.location.Location
@@ -20,12 +21,14 @@ val LOCATION_PERMISSIONS: Array<String> = arrayOf(
 )
 
 fun Context.openAppDetailsSettings() {
-    startActivity(
-        Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:$packageName")
-        )
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:$packageName")
     )
+    if (this !is Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    startActivity(intent)
 }
 
 internal fun LocationManager.supportedLocationProviders(enabledOnly: Boolean = false): List<String> =

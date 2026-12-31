@@ -8,6 +8,7 @@ import {
   type SqlParam,
   type SqlStatement,
 } from "../src/db/database.js";
+import { queryAllInChunks } from "../src/services/transit/sqlChunks.js";
 import { InMemoryReleaseStorage } from "../src/storage/releaseStorage.js";
 import {
   seedMinimalRoute,
@@ -16,7 +17,7 @@ import {
 } from "./helpers.js";
 
 interface RecordedSql {
-  kind: "queryAll" | "queryOne" | "execute" | "batch";
+  kind: "queryAll" | "queryOne" | "execute" | "batch" | "transaction";
   sql: string;
 }
 
@@ -51,6 +52,7 @@ function wrapExecutor(
       return executor.batch(statements);
     },
     withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      log.push({ kind: "transaction", sql: "BEGIN" });
       return executor.withTransaction((innerTx) => fn(wrapExecutor(innerTx, log)));
     },
   };
@@ -385,6 +387,56 @@ describe("Turso query efficiency contracts", () => {
       expect(fromDirections).toHaveLength(1);
       expect(fromVisits).toHaveLength(1);
       expect(fromStops).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("deleteRoute uses a single atomic batch without opening an extra transaction", async () => {
+    const ctx = await createRecordedAppContext();
+    try {
+      const seeded = await seedMinimalRoute(ctx.db);
+      ctx.clearLog();
+
+      const delRes = await ctx.app.inject({
+        method: "DELETE",
+        url: `/api/admin/routes/${seeded.routeId}`,
+        headers: ctx.authHeader,
+      });
+      expect(delRes.statusCode).toBe(200);
+      expect(ctx.log.filter((e) => e.kind === "transaction")).toHaveLength(0);
+      expect(ctx.log.filter((e) => e.kind === "batch")).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("validatePublishedDataset runs inside a transaction by default and queryAllInChunks splits large ID lists", async () => {
+    const ctx = await createRecordedAppContext();
+    try {
+      const seeded = await seedMinimalRoute(ctx.db);
+      ctx.clearLog();
+
+      const valRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/releases/validate",
+        headers: ctx.authHeader,
+      });
+      expect(valRes.statusCode).toBe(200);
+      expect(valRes.json().valid).toBe(true);
+      expect(ctx.log.filter((e) => e.kind === "transaction")).toHaveLength(1);
+
+      ctx.clearLog();
+      const rows = await queryAllInChunks<{ id: number }, number>(
+        ctx.db,
+        [seeded.stopAId, seeded.stopBId, seeded.stopAId],
+        (placeholders) => `SELECT id FROM stops WHERE id IN (${placeholders})`,
+        1,
+      );
+      expect(rows.map((r) => r.id).sort((a, b) => a - b)).toEqual(
+        [seeded.stopAId, seeded.stopBId].sort((a, b) => a - b),
+      );
+      expect(ctx.log.filter((e) => e.kind === "queryAll")).toHaveLength(2);
     } finally {
       await ctx.close();
     }

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { AdminStopDto, LatLng } from '../api/types';
-import { MAP_COLORS, roundMapCoord, useLeafletMap } from '../hooks/useLeafletMap';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { getMapColors, roundMapCoord, useLeafletMap } from '../hooks/useLeafletMap';
 import { createSafeTooltipElement } from '../utils/leafletTooltip';
 
 interface StopsMapProps {
@@ -26,16 +27,11 @@ export function StopsMap({
   const activeMarkerRef = useRef<L.Marker | null>(null);
   const lastPannedStopRef = useRef<number | null>(null);
 
-  const callbacksRef = useRef({
+  const callbacksRef = useLatestRef({
     isAddMode,
     onSelectStop,
     onPositionChange,
   });
-  callbacksRef.current = {
-    isAddMode,
-    onSelectStop,
-    onPositionChange,
-  };
 
   const { containerRef, mapRef, layersRef } = useLeafletMap(LAYER_NAMES, {
     onMapClick: (position) => {
@@ -54,13 +50,15 @@ export function StopsMap({
     if (!layer) return;
     layer.clearLayers();
 
+    const mapColors = getMapColors();
+
     for (const stop of stops) {
       if (stop.id === selectedStopId) continue;
       const circle = L.circleMarker([stop.lat, stop.lng], {
         radius: 6,
-        color: MAP_COLORS.white,
+        color: mapColors.white,
         weight: 2,
-        fillColor: MAP_COLORS.brand,
+        fillColor: mapColors.brand,
         fillOpacity: 0.92,
       });
       circle.bindTooltip(
@@ -73,7 +71,7 @@ export function StopsMap({
       });
       circle.addTo(layer);
     }
-  }, [stops, selectedStopId, layersRef]);
+  }, [stops, selectedStopId, layersRef, callbacksRef]);
 
   const draftLat = draftPosition?.lat ?? null;
   const draftLng = draftPosition?.lng ?? null;
@@ -92,11 +90,13 @@ export function StopsMap({
       return;
     }
 
+    const mapColors = getMapColors();
+
     const icon = L.divIcon({
       className: '',
       html: `<div class="tg-stop-pin" style="width:28px;height:28px;background:${
-        isAddMode ? MAP_COLORS.highlight : MAP_COLORS.brand
-      };color:${MAP_COLORS.white};">${isAddMode ? '+' : '●'}</div>`,
+        isAddMode ? mapColors.highlight : mapColors.brand
+      };color:${mapColors.white};">${isAddMode ? '+' : '●'}</div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -120,7 +120,7 @@ export function StopsMap({
       lastPannedStopRef.current = selectedStopId;
       map.panTo([draftLat, draftLng], { animate: true });
     }
-  }, [draftLat, draftLng, isAddMode, selectedStopId, mapRef]);
+  }, [draftLat, draftLng, isAddMode, selectedStopId, mapRef, callbacksRef]);
 
   return (
     <div className="relative h-full min-h-[440px] w-full overflow-hidden rounded-2xl border border-outline bg-surface-low">

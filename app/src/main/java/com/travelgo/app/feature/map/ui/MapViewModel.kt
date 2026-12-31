@@ -200,22 +200,22 @@ class MapViewModel internal constructor(
 
     fun updateSearchQuery(query: String) {
         val geocoder = addressGeocoder
-        if (geocoder == null) {
-            mutableState.update {
-                it.copy(
-                    searchQuery = query,
-                    addressSearchState = AddressSearchState.Idle
-                )
-            }
-            return
+        val initialAddressState = geocoder?.prepareSearch(query) ?: AddressSearchState.Idle
+        mutableState.update {
+            it.copy(
+                searchQuery = query,
+                addressSearchState = initialAddressState
+            )
         }
-        mutableState.update { it.copy(searchQuery = query) }
-        geocoder.search(
-            query = query,
-            nearProvider = { mutableState.value.myLocation }
-        ) { nextState ->
-            if (mutableState.value.searchQuery == query) {
-                mutableState.update { it.copy(addressSearchState = nextState) }
+        if (geocoder != null && initialAddressState == AddressSearchState.Loading) {
+            geocoder.search(
+                query = query,
+                nearProvider = { mutableState.value.myLocation },
+                emitInitialState = false
+            ) { nextState ->
+                if (mutableState.value.searchQuery == query) {
+                    mutableState.update { it.copy(addressSearchState = nextState) }
+                }
             }
         }
     }
