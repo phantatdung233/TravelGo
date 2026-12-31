@@ -52,7 +52,6 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
 
       const now = new Date().toISOString();
 
-      // Transaction commits route + directions + stop + visit atomically.
       const { routeId, stopId, dirId } = await db.withTransaction(async (tx) => {
         const stopRes = await tx.execute(
           `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
@@ -86,12 +85,10 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
         return { routeId: rId, stopId: sId, dirId: dId };
       });
 
-      // ON DELETE RESTRICT prevents deleting referenced stop directly in SQLite.
       await expect(
         db.execute("DELETE FROM stops WHERE id = ?", [stopId]),
       ).rejects.toThrow();
 
-      // Failed transaction rolls back cleanly.
       await expect(
         db.withTransaction(async (tx) => {
           await tx.execute(
@@ -108,7 +105,6 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
       );
       expect(stopsAfterRollback.map((s) => s.name)).toEqual(["Bến Thành"]);
 
-      // Nested savepoint rolls back inner write while keeping outer transaction alive.
       await db.withTransaction(async (outerTx) => {
         await outerTx.execute(
           `INSERT INTO stops (name, address, lat, lng, search_key, updated_at)
@@ -132,12 +128,10 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
       );
       expect(stopsAfterNested.map((s) => s.name)).toEqual(["Bến Thành", "Outer Kept"]);
 
-      // ON DELETE CASCADE deletes directions & stop_visits when route is deleted.
       await db.execute("DELETE FROM routes WHERE id = ?", [routeId]);
       const dirLeft = await db.queryOne("SELECT id FROM directions WHERE id = ?", [dirId]);
       expect(dirLeft).toBeUndefined();
 
-      // Now stop is unreferenced and can be deleted.
       const delStop = await db.execute("DELETE FROM stops WHERE id = ?", [stopId]);
       expect(delStop.changes).toBe(1);
     } finally {
@@ -169,7 +163,6 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
       );
       expect(row?.name).toBe("Persisted Stop");
 
-      // Concurrent transactions & reads on file-backed SQLite serialize safely without collisions.
       const now = new Date().toISOString();
       await Promise.all([
         fileDb2.withTransaction(async (tx) => {
@@ -201,7 +194,6 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
       await fileDb2.close();
     }
 
-    // Concurrent transactions & reads on :memory: serialize safely without TRANSACTION_ACTIVE errors.
     const memDb = await openDatabase(":memory:");
     try {
       const now = new Date().toISOString();
@@ -269,7 +261,6 @@ describe("Async libSQL / Turso SqlDatabase seam", () => {
         { stopId: stopB.id, pathPoints: "106.69,10.77 106.7,10.78" },
       ]);
 
-      // Simulate stateless remote Hrana stream where foreign_keys defaults OFF.
       await db.execute("PRAGMA foreign_keys = OFF;");
       await transit.deleteRoute(route.id);
 

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import JSZip from "jszip";
+import { AsyncMutex } from "../asyncMutex.js";
 import type { SqlDatabase, SqlExecutor } from "../db/database.js";
 import {
   bumpSemVer,
@@ -19,6 +20,10 @@ import type {
 } from "../domain/types.js";
 import { AppError, BadRequestError, NotFoundError, ValidationError } from "../errors.js";
 import type { ReleaseStorage } from "../storage/releaseStorage.js";
+import {
+  buildPublishedSnapshot,
+  loadPublishedDataset,
+} from "./publishedDataset.js";
 import { ValidationService } from "./validationService.js";
 
 const FIXED_ZIP_DATE = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
@@ -38,44 +43,36 @@ interface ReleaseRow {
   created_at: string;
 }
 
-interface ExportRouteRow {
-  id: number;
-  route_no: string;
-  name: string;
-  type: string;
-  operator: string;
-  fare_vnd: number;
-  headway_min: number;
-  headway_max: number;
-  start_minutes: number;
-  end_minutes: number;
-  time_of_trip: string;
-  total_trip: string;
-  timetable_in: string;
-  timetable_out: string;
+interface PublishOptions {
+  bump: SemVerBump;
+  notes?: string;
+  versionOverride?: string;
+  releasedAtOverride?: string;
 }
 
-interface ExportDirectionRow {
-  id: string;
-  route_id: number;
-  direction: 0 | 1;
-  name: string;
+interface ReleasePackageBinary {
+  version: string;
+  sha256: string;
+  sizeBytes: number;
+  buffer: Buffer;
 }
 
-interface ExportVisitRow {
-  direction_id: string;
-  station_order: number;
-  stop_id: number;
-  path_points: string;
+interface PersistReleaseParams {
+  version: string;
+  releasedAt: string;
+  stopsBuf: Buffer;
+  directionsBuf: Buffer;
+  routesBuf: Buffer;
+  counts: DatasetCountsDto;
+  notes: string;
+  rollbackFromVersion: string | null;
 }
 
-interface ExportStopRow {
-  id: number;
-  name: string;
-  address: string;
-  lat: number;
-  lng: number;
-  search_key: string;
+interface ExtractedRollbackPayload {
+  stopsBuf: Buffer;
+  directionsBuf: Buffer;
+  routesBuf: Buffer;
+  counts: DatasetCountsDto;
 }
 
 function sha256Hex(buffer: Buffer): string {
@@ -102,23 +99,56 @@ async function buildPackageZip(
   });
 }
 
-export interface PublishOptions {
-  bump: SemVerBump;
-  notes?: string;
-  versionOverride?: string;
-  releasedAtOverride?: string;
-}
+async function buildReleaseArchive(params: PersistReleaseParams): Promise<{
+  storageKey: string;
+  zipBuffer: Buffer;
+  zipSha256: string;
+  zipSizeBytes: number;
+}> {
+  const storageKey = `baseline-${params.version}.zip`;
 
-export interface ReleasePackageBinary {
-  version: string;
-  sha256: string;
-  sizeBytes: number;
-  buffer: Buffer;
+  const files: DatasetManifestDto["files"] = {
+    "stops.json": { sizeBytes: params.stopsBuf.length, sha256: sha256Hex(params.stopsBuf) },
+    "directions.json": {
+      sizeBytes: params.directionsBuf.length,
+      sha256: sha256Hex(params.directionsBuf),
+    },
+    "routes.json": {
+      sizeBytes: params.routesBuf.length,
+      sha256: sha256Hex(params.routesBuf),
+    },
+  };
+
+  const manifest: DatasetManifestDto = {
+    version: params.version,
+    releasedAt: params.releasedAt,
+    sizeBytes:
+      files["stops.json"].sizeBytes +
+      files["directions.json"].sizeBytes +
+      files["routes.json"].sizeBytes,
+    files,
+    counts: params.counts,
+  };
+
+  const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  const zipBuffer = await buildPackageZip({
+    "manifest.json": manifestBuf,
+    "stops.json": params.stopsBuf,
+    "directions.json": params.directionsBuf,
+    "routes.json": params.routesBuf,
+  });
+
+  return {
+    storageKey,
+    zipBuffer,
+    zipSha256: sha256Hex(zipBuffer),
+    zipSizeBytes: zipBuffer.length,
+  };
 }
 
 export class ReleaseService {
   private readonly validationService: ValidationService;
-  private releaseLock: Promise<void> = Promise.resolve();
+  private readonly releaseMutex = new AsyncMutex();
 
   constructor(
     private readonly db: SqlDatabase,
@@ -147,20 +177,6 @@ export class ReleaseService {
       ...this.rowToPublicDto(row),
       isActive: row.is_active === 1,
     };
-  }
-
-  private async withReleaseLock<T>(fn: () => Promise<T>): Promise<T> {
-    const previous = this.releaseLock;
-    let release!: () => void;
-    this.releaseLock = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await previous;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
   }
 
   async getActiveVersion(): Promise<string | null> {
@@ -227,39 +243,44 @@ export class ReleaseService {
     return highest;
   }
 
+  private async resolvePublishVersion(
+    tx: SqlExecutor,
+    options: PublishOptions,
+  ): Promise<string> {
+    if (options.versionOverride !== undefined) {
+      if (!parseSemVer(options.versionOverride)) {
+        throw new BadRequestError(
+          `Phiên bản SemVer không hợp lệ: ${options.versionOverride}`,
+        );
+      }
+      const existing = await tx.queryOne<{ version: string }>(
+        "SELECT version FROM dataset_releases WHERE version = ?",
+        [options.versionOverride],
+      );
+      if (existing) {
+        throw new BadRequestError(
+          `Phiên bản ${options.versionOverride} đã tồn tại.`,
+        );
+      }
+      return options.versionOverride;
+    }
+
+    const highest = await this.getHighestSemVer(tx);
+    return highest ? bumpSemVer(highest, options.bump) : "1.0.0";
+  }
+
   async publishRelease(options: PublishOptions): Promise<AdminReleaseDto> {
-    return this.withReleaseLock(async () => {
+    return this.releaseMutex.run(async () => {
       const { stops, directions, routes, counts, nextVersion } =
         await this.db.withTransaction(async (tx) => {
-          const report = await this.validationService.validatePublishedDataset(tx);
+          const dataset = await loadPublishedDataset(tx);
+          const report = this.validationService.validateDataset(dataset);
           if (!report.valid) {
             throw new ValidationError(report);
           }
 
-          const snapshot = await this.readSnapshotData(tx);
-
-          let resolvedVersion: string;
-          if (options.versionOverride !== undefined) {
-            if (!parseSemVer(options.versionOverride)) {
-              throw new BadRequestError(
-                `Phiên bản SemVer không hợp lệ: ${options.versionOverride}`,
-              );
-            }
-            const existing = await tx.queryOne<{ version: string }>(
-              "SELECT version FROM dataset_releases WHERE version = ?",
-              [options.versionOverride],
-            );
-            if (existing) {
-              throw new BadRequestError(
-                `Phiên bản ${options.versionOverride} đã tồn tại.`,
-              );
-            }
-            resolvedVersion = options.versionOverride;
-          } else {
-            const highest = await this.getHighestSemVer(tx);
-            resolvedVersion = highest ? bumpSemVer(highest, options.bump) : "1.0.0";
-          }
-
+          const snapshot = buildPublishedSnapshot(dataset);
+          const resolvedVersion = await this.resolvePublishVersion(tx, options);
           return {
             ...snapshot,
             nextVersion: resolvedVersion,
@@ -283,8 +304,61 @@ export class ReleaseService {
     });
   }
 
+  private async extractRollbackPayload(
+    targetRow: ReleaseRow,
+  ): Promise<ExtractedRollbackPayload> {
+    const targetZip = await this.releaseStorage.read(targetRow.storage_key);
+    if (!targetZip) {
+      throw new NotFoundError(
+        `Tệp gói nén của bản phát hành ${targetRow.version} không còn tồn tại trong kho lưu trữ.`,
+        "RELEASE_PACKAGE_MISSING",
+      );
+    }
+
+    const actualSha256 = sha256Hex(targetZip);
+    if (actualSha256 !== targetRow.sha256) {
+      throw new AppError(
+        500,
+        "RELEASE_PACKAGE_CORRUPTED",
+        `Gói nén của bản phát hành ${targetRow.version} bị lỗi toàn vẹn SHA-256 (kỳ vọng ${targetRow.sha256}, thực tế ${actualSha256}).`,
+      );
+    }
+
+    const zip = await JSZip.loadAsync(targetZip);
+    const stopsEntry = zip.file("stops.json");
+    const directionsEntry = zip.file("directions.json");
+    const routesEntry = zip.file("routes.json");
+    if (!stopsEntry || !directionsEntry || !routesEntry) {
+      throw new BadRequestError(
+        `Gói nén của bản phát hành ${targetRow.version} thiếu tệp dữ liệu bắt buộc.`,
+      );
+    }
+
+    const stopsBuf = await stopsEntry.async("nodebuffer");
+    const directionsBuf = await directionsEntry.async("nodebuffer");
+    const routesBuf = await routesEntry.async("nodebuffer");
+
+    const parsedStops = JSON.parse(stopsBuf.toString("utf8")) as SnapshotStopDto[];
+    const parsedDirections = JSON.parse(
+      directionsBuf.toString("utf8"),
+    ) as SnapshotDirectionDto[];
+    const parsedRoutes = JSON.parse(routesBuf.toString("utf8")) as SnapshotRouteDto[];
+
+    return {
+      stopsBuf,
+      directionsBuf,
+      routesBuf,
+      counts: {
+        routes: parsedRoutes.length,
+        directions: parsedDirections.length,
+        stops: parsedStops.length,
+        stopVisits: parsedDirections.reduce((sum, dir) => sum + dir.stopIds.length, 0),
+      },
+    };
+  }
+
   async rollbackRelease(targetVersion: string, notes?: string): Promise<AdminReleaseDto> {
-    return this.withReleaseLock(async () => {
+    return this.releaseMutex.run(async () => {
       const targetRow = await this.db.queryOne<ReleaseRow>(
         "SELECT * FROM dataset_releases WHERE version = ?",
         [targetVersion],
@@ -296,60 +370,17 @@ export class ReleaseService {
         );
       }
 
-      const targetZip = await this.releaseStorage.read(targetRow.storage_key);
-      if (!targetZip) {
-        throw new NotFoundError(
-          `Tệp gói nén của bản phát hành ${targetVersion} không còn tồn tại trong kho lưu trữ.`,
-          "RELEASE_PACKAGE_MISSING",
-        );
-      }
-
-      const actualSha256 = sha256Hex(targetZip);
-      if (actualSha256 !== targetRow.sha256) {
-        throw new AppError(
-          500,
-          "RELEASE_PACKAGE_CORRUPTED",
-          `Gói nén của bản phát hành ${targetVersion} bị lỗi toàn vẹn SHA-256 (kỳ vọng ${targetRow.sha256}, thực tế ${actualSha256}).`,
-        );
-      }
-
-      const zip = await JSZip.loadAsync(targetZip);
-      const stopsEntry = zip.file("stops.json");
-      const directionsEntry = zip.file("directions.json");
-      const routesEntry = zip.file("routes.json");
-      if (!stopsEntry || !directionsEntry || !routesEntry) {
-        throw new BadRequestError(
-          `Gói nén của bản phát hành ${targetVersion} thiếu tệp dữ liệu bắt buộc.`,
-        );
-      }
-
-      const stopsBuf = await stopsEntry.async("nodebuffer");
-      const directionsBuf = await directionsEntry.async("nodebuffer");
-      const routesBuf = await routesEntry.async("nodebuffer");
-
-      const parsedStops = JSON.parse(stopsBuf.toString("utf8")) as SnapshotStopDto[];
-      const parsedDirections = JSON.parse(
-        directionsBuf.toString("utf8"),
-      ) as SnapshotDirectionDto[];
-      const parsedRoutes = JSON.parse(routesBuf.toString("utf8")) as SnapshotRouteDto[];
-
-      const counts: DatasetCountsDto = {
-        routes: parsedRoutes.length,
-        directions: parsedDirections.length,
-        stops: parsedStops.length,
-        stopVisits: parsedDirections.reduce((sum, dir) => sum + dir.stopIds.length, 0),
-      };
-
+      const payload = await this.extractRollbackPayload(targetRow);
       const highest = await this.getHighestSemVer();
       const newVersion = highest ? bumpSemVer(highest, "patch") : "1.0.0";
 
       return this.persistAndActivateRelease({
         version: newVersion,
         releasedAt: formatReleasedAtIsoOffset(),
-        stopsBuf,
-        directionsBuf,
-        routesBuf,
-        counts,
+        stopsBuf: payload.stopsBuf,
+        directionsBuf: payload.directionsBuf,
+        routesBuf: payload.routesBuf,
+        counts: payload.counts,
         notes: notes?.trim() || `Rollback to ${targetVersion}`,
         rollbackFromVersion: targetVersion,
       });
@@ -363,7 +394,6 @@ export class ReleaseService {
     try {
       await this.releaseStorage.publishLatest(publicDto);
     } catch {
-      // One automatic retry for transient upstream/network failures.
       await this.releaseStorage.publishLatest(publicDto);
     }
   }
@@ -372,7 +402,7 @@ export class ReleaseService {
     if (!this.releaseStorage.publishLatest) {
       return false;
     }
-    return this.withReleaseLock(async () => {
+    return this.releaseMutex.run(async () => {
       const latest = await this.getLatestRelease();
       if (!latest) {
         return false;
@@ -382,16 +412,51 @@ export class ReleaseService {
     });
   }
 
-  private async persistAndActivateRelease(params: {
-    version: string;
-    releasedAt: string;
-    stopsBuf: Buffer;
-    directionsBuf: Buffer;
-    routesBuf: Buffer;
-    counts: DatasetCountsDto;
-    notes: string;
-    rollbackFromVersion: string | null;
-  }): Promise<AdminReleaseDto> {
+  private async activateReleaseInDb(
+    params: PersistReleaseParams,
+    archive: { storageKey: string; zipSha256: string; zipSizeBytes: number },
+  ): Promise<AdminReleaseDto> {
+    const createdAt = new Date().toISOString();
+    const countsJson = JSON.stringify(params.counts);
+
+    await this.db.withTransaction(async (tx) => {
+      await tx.execute("UPDATE dataset_releases SET is_active = 0 WHERE is_active = 1");
+      await tx.execute(
+        `INSERT INTO dataset_releases (
+          version, released_at, size_bytes, sha256, storage_key,
+          notes, rollback_from_version, counts_json, is_active, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        [
+          params.version,
+          params.releasedAt,
+          archive.zipSizeBytes,
+          archive.zipSha256,
+          archive.storageKey,
+          params.notes,
+          params.rollbackFromVersion,
+          countsJson,
+          createdAt,
+        ],
+      );
+    });
+
+    return this.rowToAdminDto({
+      version: params.version,
+      released_at: params.releasedAt,
+      size_bytes: archive.zipSizeBytes,
+      sha256: archive.zipSha256,
+      storage_key: archive.storageKey,
+      notes: params.notes,
+      rollback_from_version: params.rollbackFromVersion,
+      counts_json: countsJson,
+      is_active: 1,
+      created_at: createdAt,
+    });
+  }
+
+  private async persistAndActivateRelease(
+    params: PersistReleaseParams,
+  ): Promise<AdminReleaseDto> {
     const existingRelease = await this.db.queryOne<{ version: string }>(
       "SELECT version FROM dataset_releases WHERE version = ?",
       [params.version],
@@ -403,74 +468,9 @@ export class ReleaseService {
       );
     }
 
-    // Database `dataset_releases` is the source of truth: any pre-existing `.zip`
-    // in external storage without a matching DB row is treated as a stale orphan
-    // artifact and safely overwritten by `releaseStorage.save()`.
-    const storageKey = `baseline-${params.version}.zip`;
-
-    const files: DatasetManifestDto["files"] = {
-      "stops.json": { sizeBytes: params.stopsBuf.length, sha256: sha256Hex(params.stopsBuf) },
-      "directions.json": {
-        sizeBytes: params.directionsBuf.length,
-        sha256: sha256Hex(params.directionsBuf),
-      },
-      "routes.json": {
-        sizeBytes: params.routesBuf.length,
-        sha256: sha256Hex(params.routesBuf),
-      },
-    };
-
-    const manifest: DatasetManifestDto = {
-      version: params.version,
-      releasedAt: params.releasedAt,
-      sizeBytes:
-        files["stops.json"].sizeBytes +
-        files["directions.json"].sizeBytes +
-        files["routes.json"].sizeBytes,
-      files,
-      counts: params.counts,
-    };
-
-    const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
-    const zipBuffer = await buildPackageZip({
-      "manifest.json": manifestBuf,
-      "stops.json": params.stopsBuf,
-      "directions.json": params.directionsBuf,
-      "routes.json": params.routesBuf,
-    });
-
-    const zipSha256 = sha256Hex(zipBuffer);
-    const zipSizeBytes = zipBuffer.length;
-    const createdAt = new Date().toISOString();
-
-    await this.releaseStorage.save(storageKey, zipBuffer);
-
-    const activated = await this.db.withTransaction(async (tx) => {
-      await tx.execute("UPDATE dataset_releases SET is_active = 0 WHERE is_active = 1");
-      await tx.execute(
-        `INSERT INTO dataset_releases (
-          version, released_at, size_bytes, sha256, storage_key,
-          notes, rollback_from_version, counts_json, is_active, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-        [
-          params.version,
-          params.releasedAt,
-          zipSizeBytes,
-          zipSha256,
-          storageKey,
-          params.notes,
-          params.rollbackFromVersion,
-          JSON.stringify(params.counts),
-          createdAt,
-        ],
-      );
-
-      const inserted = await tx.queryOne<ReleaseRow>(
-        "SELECT * FROM dataset_releases WHERE version = ?",
-        [params.version],
-      );
-      return this.rowToAdminDto(inserted!);
-    });
+    const archive = await buildReleaseArchive(params);
+    await this.releaseStorage.save(archive.storageKey, archive.zipBuffer);
+    const activated = await this.activateReleaseInDb(params, archive);
 
     if (this.releaseStorage.publishLatest) {
       const { isActive: _isActive, ...publicDto } = activated;
@@ -478,133 +478,5 @@ export class ReleaseService {
     }
 
     return activated;
-  }
-
-  private async readSnapshotData(executor: SqlExecutor = this.db): Promise<{
-    stops: SnapshotStopDto[];
-    directions: SnapshotDirectionDto[];
-    routes: SnapshotRouteDto[];
-    counts: DatasetCountsDto;
-  }> {
-    const routeRows = await executor.queryAll<ExportRouteRow>(
-      `SELECT id, route_no, name, type, operator, fare_vnd, headway_min, headway_max,
-              start_minutes, end_minutes, time_of_trip, total_trip, timetable_in, timetable_out
-       FROM routes
-       WHERE status = 'PUBLISHED'
-       ORDER BY id ASC`,
-    );
-
-    const directionRows = await executor.queryAll<ExportDirectionRow>(
-      `SELECT d.id, d.route_id, d.direction, d.name
-       FROM directions d
-       INNER JOIN routes r ON r.id = d.route_id
-       WHERE r.status = 'PUBLISHED'
-       ORDER BY d.route_id ASC, d.direction ASC`,
-    );
-
-    const visitRows = await executor.queryAll<ExportVisitRow>(
-      `SELECT v.direction_id, v.station_order, v.stop_id, v.path_points
-       FROM stop_visits v
-       INNER JOIN directions d ON d.id = v.direction_id
-       INNER JOIN routes r ON r.id = d.route_id
-       WHERE r.status = 'PUBLISHED'
-       ORDER BY v.direction_id ASC, v.station_order ASC`,
-    );
-
-    // Only export stops referenced by at least one PUBLISHED direction (zero orphan stops).
-    const stopRows = await executor.queryAll<ExportStopRow>(
-      `SELECT DISTINCT s.id, s.name, s.address, s.lat, s.lng, s.search_key
-       FROM stops s
-       INNER JOIN stop_visits v ON v.stop_id = s.id
-       INNER JOIN directions d ON d.id = v.direction_id
-       INNER JOIN routes r ON r.id = d.route_id
-       WHERE r.status = 'PUBLISHED'
-       ORDER BY s.id ASC`,
-    );
-
-    const stopMap = new Map<number, ExportStopRow>();
-    const stops: SnapshotStopDto[] = stopRows.map((row) => {
-      stopMap.set(row.id, row);
-      return {
-        id: row.id,
-        name: row.name,
-        address: row.address,
-        lat: row.lat,
-        lng: row.lng,
-        searchKey: row.search_key,
-      };
-    });
-
-    const visitsByDirection = new Map<string, ExportVisitRow[]>();
-    for (const visit of visitRows) {
-      const list = visitsByDirection.get(visit.direction_id) ?? [];
-      list.push(visit);
-      visitsByDirection.set(visit.direction_id, list);
-    }
-
-    const dirIdsByRoute = new Map<number, string[]>();
-    let totalStopVisits = 0;
-
-    const directions: SnapshotDirectionDto[] = directionRows.map((dir) => {
-      const dirVisits = visitsByDirection.get(dir.id) ?? [];
-      totalStopVisits += dirVisits.length;
-      const stationOrders = dirVisits.map((v) => v.station_order);
-      const stopIds = dirVisits.map((v) => v.stop_id);
-      const segments = dirVisits.map((v, idx) => ({
-        pathPoints: idx === 0 ? "" : v.path_points.trim(),
-      }));
-      const firstStop = stopMap.get(stopIds[0]!);
-      const lastStop = stopMap.get(stopIds[stopIds.length - 1]!);
-      const terminalName =
-        firstStop && lastStop ? `${firstStop.name} → ${lastStop.name}` : dir.name;
-
-      const list = dirIdsByRoute.get(dir.route_id) ?? [];
-      list.push(dir.id);
-      dirIdsByRoute.set(dir.route_id, list);
-
-      return {
-        id: dir.id,
-        routeId: dir.route_id,
-        direction: dir.direction,
-        name: terminalName,
-        stationOrders,
-        stopIds,
-        segments,
-      };
-    });
-
-    const routes: SnapshotRouteDto[] = routeRows.map((row) => {
-      const dirIds = dirIdsByRoute.get(row.id) ?? [];
-      return {
-        id: row.id,
-        routeNo: row.route_no,
-        name: row.name,
-        type: row.type,
-        operator: row.operator,
-        fareVnd: row.fare_vnd,
-        headwayMinutes: [row.headway_min, row.headway_max],
-        operatingHours: {
-          startMinutes: row.start_minutes,
-          endMinutes: row.end_minutes,
-        },
-        timeOfTrip: row.time_of_trip,
-        totalTrip: row.total_trip,
-        timetableIn: row.timetable_in,
-        timetableOut: row.timetable_out,
-        directionIds: [dirIds[0]!, dirIds[1]!],
-      };
-    });
-
-    return {
-      stops,
-      directions,
-      routes,
-      counts: {
-        routes: routes.length,
-        directions: directions.length,
-        stops: stops.length,
-        stopVisits: totalStopVisits,
-      },
-    };
   }
 }

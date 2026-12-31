@@ -6,10 +6,6 @@ export interface RoadRoutingClient {
   route(points: readonly LatLng[]): Promise<LatLng[]>;
 }
 
-/**
- * Decodes a Google/Valhalla encoded polyline string.
- * Valhalla defaults to precision 6 (factor 1e6).
- */
 export function decodePolyline(encoded: string, precision = 6): LatLng[] {
   const factor = 10 ** precision;
   const coordinates: LatLng[] = [];

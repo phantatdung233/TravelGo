@@ -79,7 +79,6 @@ describe("Admin authentication seam", () => {
       });
       expect(routesOk.statusCode).toBe(200);
 
-      // Tampered cookie must fail with 401.
       const tampered = await ctx.app.inject({
         method: "GET",
         url: "/api/admin/auth/me",
@@ -87,7 +86,6 @@ describe("Admin authentication seam", () => {
       });
       expect(tampered.statusCode).toBe(401);
 
-      // Logout clears cookie.
       const logoutRes = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/auth/logout",

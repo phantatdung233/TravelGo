@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildApp, resolveCorsOrigin } from "../src/app.js";
+import { buildApp, bootstrapServer, resolveCorsOrigin } from "../src/app.js";
 import {
   BACKEND_ROOT,
   DEFAULT_ADMIN_PASSWORD,
@@ -134,7 +134,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
     expect(defaults.githubPagesCname).toBeUndefined();
     expect(defaults.autoSeedOnStart).toBe(false);
 
-    // Remote Turso URL in production requires TURSO_AUTH_TOKEN.
     expect(() =>
       loadConfig(
         {},
@@ -171,7 +170,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/TURSO_AUTH_TOKEN/);
 
-    // Insecure http:// and ws:// remote DB URLs are rejected in production even with a token.
     expect(() =>
       loadConfig(
         {},
@@ -198,7 +196,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/TURSO_DATABASE_URL/);
 
-    // Valid Turso production config passes.
     const tursoProd = loadConfig(
       {},
       {
@@ -214,7 +211,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
     expect(tursoProd.tursoAuthToken).toBe("turso-jwt-token");
     expect(tursoProd.autoSeedOnStart).toBe(true);
 
-    // GitHub storage requires both repo and token together.
     expect(() =>
       loadConfig({}, { GITHUB_STORAGE_REPO: "phantatdung233/TravelGo" }),
     ).toThrow(/GITHUB_STORAGE_TOKEN/);
@@ -223,7 +219,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       loadConfig({}, { GITHUB_STORAGE_TOKEN: "ghp_test_token" }),
     ).toThrow(/GITHUB_STORAGE_REPO/);
 
-    // Invalid GitHub repo format rejected.
     expect(() =>
       loadConfig(
         {},
@@ -234,7 +229,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/GITHUB_STORAGE_REPO/);
 
-    // Complete GitHub storage + pages config parses cleanly.
     const ghConfig = loadConfig(
       {},
       {
@@ -251,7 +245,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
   });
 
   it("enforces minimum 16-character ADMIN_PASSWORD and SESSION_SECRET in production", () => {
-    // 15-char ADMIN_PASSWORD must be rejected in production.
     expect(() =>
       loadConfig(
         {},
@@ -263,7 +256,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/ADMIN_PASSWORD.*16/);
 
-    // Whitespace-padded short password must also be rejected.
     expect(() =>
       loadConfig(
         {},
@@ -275,7 +267,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/ADMIN_PASSWORD.*16/);
 
-    // 15-char SESSION_SECRET must be rejected in production.
     expect(() =>
       loadConfig(
         {},
@@ -287,7 +278,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       ),
     ).toThrow(/SESSION_SECRET.*16/);
 
-    // Exact 16-char non-default secrets are accepted in production.
     const validProd = loadConfig(
       {},
       {
@@ -299,7 +289,6 @@ describe("Config fail-closed secrets & CORS hardening", () => {
     expect(validProd.adminPassword).toBe("1234567890123456");
     expect(validProd.sessionSecret).toBe("abcdefghijklmnop");
 
-    // Non-production still allows shorter local dev credentials.
     const devShort = loadConfig(
       {},
       {
@@ -379,5 +368,41 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       },
     );
     expect(prodExplicitTrustFalse.trustProxy).toBe(false);
+  });
+
+  it("reuses an already-loaded AppConfig in bootstrapServer without re-running loadConfig and returns config", async () => {
+    const devConfig = loadConfig(
+      {
+        databasePath: ":memory:",
+        corsOrigin: "http://localhost:5173",
+      },
+      {
+        NODE_ENV: "development",
+        ADMIN_PASSWORD: "dev-short",
+        SESSION_SECRET: "dev-short",
+      },
+    );
+
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const result = await bootstrapServer({
+        config: devConfig,
+        releaseStorage: new InMemoryReleaseStorage(),
+      });
+      try {
+        expect(result.config).toBe(devConfig);
+        const health = await result.app.inject({ method: "GET", url: "/health" });
+        expect(health.statusCode).toBe(200);
+      } finally {
+        await result.app.close();
+      }
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+    }
   });
 });

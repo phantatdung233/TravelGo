@@ -151,7 +151,6 @@ describe("Road auto-snap proxy", () => {
         { lat: 10.7695, lon: 106.6942, type: "break" },
       ],
     });
-    // Adjacent boundary vertex deduplicated: 3 unique vertices.
     expect(routed).toEqual([leg1[0]!, leg1[1]!, leg2[1]!]);
   });
 

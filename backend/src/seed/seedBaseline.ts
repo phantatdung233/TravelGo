@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { SqlDatabase, SqlParam, SqlStatement } from "../db/database.js";
 import {
-  computePolylineLengthMeters,
-  parsePathPoints,
+  computePathPointsLengthMeters,
+  formatTerminalName,
   searchKey,
   TRIP_TIME_REGEX,
 } from "../domain/text.js";
@@ -52,7 +52,7 @@ interface RawRouteInfoRow {
   TotalTrip?: string;
 }
 
-export interface NormalizedStop {
+interface NormalizedStop {
   id: number;
   name: string;
   address: string;
@@ -61,7 +61,7 @@ export interface NormalizedStop {
   searchKey: string;
 }
 
-export interface NormalizedDirection {
+interface NormalizedDirection {
   id: string;
   routeId: number;
   direction: 0 | 1;
@@ -71,7 +71,7 @@ export interface NormalizedDirection {
   segments: Array<{ pathPoints: string }>;
 }
 
-export interface NormalizedRoute {
+interface NormalizedRoute {
   id: number;
   routeNo: string;
   name: string;
@@ -89,7 +89,7 @@ export interface NormalizedRoute {
   directionIds: [string, string];
 }
 
-export interface NormalizedBaseline {
+interface NormalizedBaseline {
   stops: NormalizedStop[];
   directions: NormalizedDirection[];
   routes: NormalizedRoute[];
@@ -169,7 +169,7 @@ async function executeNonInteractiveBatches(
   }
 }
 
-export function normalizeRawBaseline(rawDir: string): NormalizedBaseline {
+function normalizeRawBaseline(rawDir: string): NormalizedBaseline {
   const stations = readJsonUtf8Sig<RawStationRow[]>(path.join(rawDir, "stations.xyz"));
   const schedulesList = readJsonUtf8Sig<RawRouteScheduleRow[]>(
     path.join(rawDir, "routes.xyz"),
@@ -278,7 +278,7 @@ export function normalizeRawBaseline(rawDir: string): NormalizedBaseline {
       id: `R${routeId}:${direction}`,
       routeId,
       direction,
-      name: `${firstStop.name} → ${lastStop.name}`,
+      name: formatTerminalName(firstStop.name, lastStop.name),
       stationOrders: orders,
       stopIds,
       segments,
@@ -394,9 +394,6 @@ export async function seedBaseline(
     const normalized = normalizeRawBaseline(rawDir);
     const now = new Date().toISOString();
 
-    // Use multi-row INSERT OR IGNORE statements in concise non-interactive
-    // db.batch(..., "write") calls (~5 network round-trips total) so remote
-    // Turso/libSQL instances seed in <1s without risking interactive tx timeouts.
     const stopStmts = buildMultiRowInsertStatements(
       "INSERT OR IGNORE INTO stops (id, name, address, lat, lng, search_key, updated_at)",
       "(?, ?, ?, ?, ?, ?, ?)",
@@ -462,13 +459,8 @@ export async function seedBaseline(
     for (const dir of normalized.directions) {
       for (let i = 0; i < dir.stopIds.length; i += 1) {
         const pathPoints = dir.segments[i]!.pathPoints;
-        let lengthMeters = 0;
-        if (i > 0 && pathPoints) {
-          const parsed = parsePathPoints(pathPoints);
-          if (parsed.valid && parsed.points.length >= 2) {
-            lengthMeters = computePolylineLengthMeters(parsed.points);
-          }
-        }
+        const lengthMeters =
+          i === 0 ? 0 : computePathPointsLengthMeters(pathPoints);
         visitRows.push([
           dir.id,
           dir.stationOrders[i]!,
@@ -504,8 +496,6 @@ export async function seedBaseline(
     });
     publishedInitialRelease = true;
   } else {
-    // Self-heal external snapshot publisher (e.g. gh-pages) if a prior boot or
-    // publish hit a transient network failure after committing the DB release.
     await releaseService.syncActiveReleaseToPublisher();
   }
 

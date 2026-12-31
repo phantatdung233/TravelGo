@@ -10,6 +10,7 @@ import {
   type Row,
   type Transaction,
 } from "@libsql/client";
+import { AsyncMutex } from "../asyncMutex.js";
 
 export type SqlParam = InValue;
 
@@ -18,7 +19,7 @@ export interface SqlStatement {
   args?: readonly SqlParam[];
 }
 
-export interface SqlRunResult {
+interface SqlRunResult {
   changes: number;
   lastInsertRowid: number | null;
 }
@@ -38,18 +39,17 @@ export interface SqlExecutor {
 }
 
 export interface SqlDatabase extends SqlExecutor {
-  readonly isRemote: boolean;
   executeMultiple(sql: string): Promise<void>;
   close(): Promise<void>;
 }
 
-export interface OpenDatabaseOptions {
+interface OpenDatabaseOptions {
   databasePath?: string;
   tursoDatabaseUrl?: string;
   tursoAuthToken?: string;
 }
 
-export interface ResolvedDatabaseTarget {
+interface ResolvedDatabaseTarget {
   url: string;
   authToken?: string;
   isRemote: boolean;
@@ -197,7 +197,6 @@ class LibsqlTransactionExecutor implements SqlExecutor {
         await this.tx.execute(`ROLLBACK TO SAVEPOINT ${savepointName}`);
         await this.tx.execute(`RELEASE SAVEPOINT ${savepointName}`);
       } catch {
-        // Ignore secondary savepoint cleanup errors if transaction already aborted.
       }
       throw error;
     }
@@ -205,8 +204,8 @@ class LibsqlTransactionExecutor implements SqlExecutor {
 }
 
 class LibsqlDatabase implements SqlDatabase {
-  readonly isRemote: boolean;
-  private exclusiveQueue: Promise<void> = Promise.resolve();
+  private readonly isRemote: boolean;
+  private readonly localMutex = new AsyncMutex();
 
   constructor(
     private readonly client: Client,
@@ -215,21 +214,11 @@ class LibsqlDatabase implements SqlDatabase {
     this.isRemote = options.isRemote;
   }
 
-  private async runQueuedIfLocal<T>(fn: () => Promise<T>): Promise<T> {
+  private runQueuedIfLocal<T>(fn: () => Promise<T>): Promise<T> {
     if (this.isRemote) {
       return fn();
     }
-    const previous = this.exclusiveQueue;
-    let release!: () => void;
-    this.exclusiveQueue = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await previous;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
+    return this.localMutex.run(fn);
   }
 
   async queryAll<T = Record<string, unknown>>(
@@ -293,7 +282,6 @@ class LibsqlDatabase implements SqlDatabase {
             await tx.rollback();
           }
         } catch {
-          // Ignore secondary rollback errors when the transaction already aborted.
         }
         throw error;
       } finally {
@@ -342,7 +330,7 @@ export async function openDatabase(
   return db;
 }
 
-export async function initSchema(db: SqlDatabase): Promise<void> {
+async function initSchema(db: SqlDatabase): Promise<void> {
   await db.executeMultiple(`
     CREATE TABLE IF NOT EXISTS routes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

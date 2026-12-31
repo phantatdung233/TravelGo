@@ -65,7 +65,6 @@ describe("Baseline seed & public release endpoints", () => {
         counts: EXPECTED_COUNTS,
       });
 
-      // Running seed a second time is strictly idempotent.
       const secondRun = await seedBaseline(db, storage, config.seedRawDir);
       expect(secondRun).toEqual({
         seededData: false,

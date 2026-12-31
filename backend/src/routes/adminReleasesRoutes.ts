@@ -12,7 +12,7 @@ const rollbackBodySchema = z.object({
   notes: z.string().optional(),
 });
 
-export interface AdminReleasesRoutesDeps {
+interface AdminReleasesRoutesDeps {
   validationService: ValidationService;
   releaseService: ReleaseService;
   requireAdminAuth: preHandlerHookHandler;

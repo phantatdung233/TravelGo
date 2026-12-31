@@ -1,13 +1,13 @@
 import type { LatLng, SemVerBump } from "./types.js";
 
-export const HCMC_BOUNDS = {
+const HCMC_BOUNDS = {
   minLat: 10.3,
   maxLat: 11.7,
   minLng: 105.8,
   maxLng: 107.6,
 } as const;
 
-export const SEMVER_REGEX = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const SEMVER_REGEX = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 export const TRIP_TIME_REGEX = /^\d+(?:\s*-\s*\d+)?$/;
 export const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -64,7 +64,7 @@ export function computePolylineLengthMeters(points: readonly LatLng[]): number {
   return total;
 }
 
-export interface ParsedPathPoints {
+interface ParsedPathPoints {
   points: LatLng[];
   valid: boolean;
   error?: string;
@@ -105,7 +105,7 @@ export function parsePathPoints(raw: string): ParsedPathPoints {
   return { points, valid: true };
 }
 
-export function formatCoordinate(value: number): string {
+function formatCoordinate(value: number): string {
   return Number(value.toFixed(6)).toString();
 }
 
@@ -115,7 +115,7 @@ export function formatPathPoints(points: readonly LatLng[]): string {
     .join(" ");
 }
 
-export interface ParsedSemVer {
+interface ParsedSemVer {
   major: number;
   minor: number;
   patch: number;
@@ -170,6 +170,28 @@ export function formatReleasedAtIsoOffset(date: Date = new Date()): string {
   const minute = pad(shifted.getUTCMinutes());
   const second = pad(shifted.getUTCSeconds());
   return `${year}-${month}-${day}T${hour}:${minute}:${second}+07:00`;
+}
+
+export function computePathPointsLengthMeters(rawPathPoints: string): number {
+  const trimmed = rawPathPoints.trim();
+  if (!trimmed) {
+    return 0;
+  }
+  const parsed = parsePathPoints(trimmed);
+  if (!parsed.valid || parsed.points.length < 2) {
+    return 0;
+  }
+  return computePolylineLengthMeters(parsed.points);
+}
+
+export function formatTerminalName(
+  firstStopName?: string,
+  lastStopName?: string,
+): string {
+  if (firstStopName !== undefined && lastStopName !== undefined) {
+    return `${firstStopName} → ${lastStopName}`;
+  }
+  return firstStopName ?? "";
 }
 
 export function isSubsidizedRoute(type: string): boolean {

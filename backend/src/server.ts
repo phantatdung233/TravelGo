@@ -1,9 +1,7 @@
 import { bootstrapServer } from "./app.js";
-import { loadConfig } from "./config.js";
 
 async function start(): Promise<void> {
-  const config = loadConfig();
-  const { app, seedResult } = await bootstrapServer({ config, logger: true });
+  const { app, config, seedResult } = await bootstrapServer({ logger: true });
 
   if (seedResult) {
     app.log.info({ seedResult }, "Auto-seed on startup completed");

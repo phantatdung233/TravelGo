@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ReleaseService } from "../services/releaseService.js";
 
-export interface PublicRoutesDeps {
+interface PublicRoutesDeps {
   releaseService: ReleaseService;
 }
 

@@ -68,7 +68,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
     });
 
     try {
-      // Root serves index.html with no-cache and security headers.
       const rootRes = await app.inject({ method: "GET", url: "/" });
       expect(rootRes.statusCode).toBe(200);
       expect(String(rootRes.headers["content-type"])).toContain("text/html");
@@ -76,7 +75,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
       expect(rootRes.body).toContain("TravelGo Admin");
       expectSecurityHeaders(rootRes.headers);
 
-      // Hashed assets under /assets/* get long immutable cache headers.
       const jsRes = await app.inject({
         method: "GET",
         url: "/assets/index-abc123.js",
@@ -105,7 +103,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
       expect(String(svgRes.headers["content-type"])).toContain("image/svg+xml");
       expectSecurityHeaders(svgRes.headers);
 
-      // SPA client-side routes fall back to index.html (200, text/html, no-cache).
       for (const spaPath of [
         "/routes",
         "/stops",
@@ -124,7 +121,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
         expectSecurityHeaders(res.headers);
       }
 
-      // HEAD on SPA route also succeeds without body.
       const headSpa = await app.inject({ method: "HEAD", url: "/routes" });
       expect(headSpa.statusCode).toBe(200);
       expect(String(headSpa.headers["content-type"])).toContain("text/html");
@@ -132,7 +128,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
       expect(headSpa.body).toBe("");
       expectSecurityHeaders(headSpa.headers);
 
-      // Existing API & health endpoints continue working with security headers.
       const healthRes = await app.inject({ method: "GET", url: "/health" });
       expect(healthRes.statusCode).toBe(200);
       expect(healthRes.json()).toEqual({ status: "ok", activeVersion: null });
@@ -145,7 +140,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
       expect(unauthApi.statusCode).toBe(401);
       expectSecurityHeaders(unauthApi.headers);
 
-      // Unknown /api/* endpoints return JSON 404, NEVER index.html.
       for (const apiReq of [
         { method: "GET" as const, url: "/api/does-not-exist" },
         { method: "GET" as const, url: "/api" },
@@ -161,7 +155,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
         expectSecurityHeaders(res.headers);
       }
 
-      // Missing static files (with extensions) and dotfile probes return JSON 404, NEVER index.html.
       for (const missingAsset of [
         "/assets/missing.js",
         "/missing.css",
@@ -178,7 +171,6 @@ describe("Same-origin static SPA serving & security headers seam", () => {
         expectSecurityHeaders(res.headers);
       }
 
-      // Non-GET/HEAD requests to SPA-like paths return JSON 404, NEVER index.html.
       const postSpa = await app.inject({ method: "POST", url: "/routes" });
       expect(postSpa.statusCode).toBe(404);
       expect(String(postSpa.headers["content-type"])).toContain("application/json");

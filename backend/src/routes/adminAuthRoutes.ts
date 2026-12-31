@@ -12,7 +12,7 @@ const loginBodySchema = z.object({
   password: z.string().min(1, "Vui lòng nhập mật khẩu quản trị"),
 });
 
-export interface AdminAuthRoutesDeps {
+interface AdminAuthRoutesDeps {
   config: AppConfig;
   requireAdminAuth: preHandlerHookHandler;
   loginRateLimiter: LoginRateLimiter;

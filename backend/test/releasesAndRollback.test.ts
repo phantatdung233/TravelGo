@@ -13,7 +13,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
     try {
       const seeded = await seedMinimalRoute(ctx.db);
 
-      // 1. Publish initial release 1.0.0.
       const rel100Res = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/publish",
@@ -36,7 +35,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       const dirs100Buf = await zip100.file("directions.json")!.async("nodebuffer");
       const routes100Buf = await zip100.file("routes.json")!.async("nodebuffer");
 
-      // 2. Add an orphan stop (unused by any PUBLISHED direction) + edit route fare.
       const orphanStopRes = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/stops",
@@ -58,7 +56,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
         payload: { fareVnd: 6500 },
       });
 
-      // 3. Publish 1.0.1.
       const rel101Res = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/publish",
@@ -71,11 +68,10 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(rel101.counts).toEqual({
         routes: 1,
         directions: 2,
-        stops: 2, // orphan stop MUST be excluded!
+        stops: 2,
         stopVisits: 4,
       });
 
-      // Verify ETag + 304 Not Modified on public package endpoint.
       const pkg101Res = await ctx.app.inject({
         method: "GET",
         url: "/api/releases/1.0.1/package.zip",
@@ -93,7 +89,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       });
       expect(notModified.statusCode).toBe(304);
 
-      // Verify 1.0.1 zip contents & checksums.
       const zip101 = await JSZip.loadAsync(pkg101Res.rawPayload);
       expect(Object.keys(zip101.files).sort()).toEqual([
         "directions.json",
@@ -107,7 +102,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       const routes101 = JSON.parse(await zip101.file("routes.json")!.async("string"));
       expect(routes101[0].fareVnd).toBe(6500);
 
-      // 4. Rollback to 1.0.0 -> publishes monotonic SemVer 1.0.2!
       const rollbackRes = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/1.0.0/rollback",
@@ -121,7 +115,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(rel102.rollbackFromVersion).toBe("1.0.0");
       expect(rel102.notes).toBe("Khôi phục giá vé cũ");
 
-      // Public /latest now points to 1.0.2.
       const latestRes = await ctx.app.inject({
         method: "GET",
         url: "/api/releases/latest",
@@ -130,7 +123,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(latestRes.json().version).toBe("1.0.2");
       expect(latestRes.json().rollbackFromVersion).toBe("1.0.0");
 
-      // Download 1.0.2 package and verify byte-identical data files to 1.0.0 + updated manifest!
       const pkg102Res = await ctx.app.inject({
         method: "GET",
         url: "/api/releases/1.0.2/package.zip",
@@ -169,7 +161,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
         stops100Buf.length + dirs100Buf.length + routes100Buf.length,
       );
 
-      // 5. Release history ordered newest first with only 1.0.2 active.
       const listRes = await ctx.app.inject({
         method: "GET",
         url: "/api/admin/releases",
@@ -188,7 +179,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
         false,
       ]);
 
-      // 6. Minor and major bumps work monotonically from latest (1.0.2 -> 1.1.0 -> 2.0.0).
       const minorRes = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/publish",
@@ -207,7 +197,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(majorRes.statusCode).toBe(201);
       expect(majorRes.json().version).toBe("2.0.0");
 
-      // Rollback of missing version returns 404.
       const missingRollback = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/9.9.9/rollback",
@@ -224,7 +213,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
     try {
       await seedMinimalRoute(ctx.db);
 
-      // Seed initial 1.0.0 release.
       const initRes = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/publish",
@@ -234,7 +222,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(initRes.statusCode).toBe(201);
       expect(initRes.json().version).toBe("1.0.0");
 
-      // Fire two concurrent publish requests at once.
       const [resA, resB] = await Promise.all([
         ctx.app.inject({
           method: "POST",
@@ -258,7 +245,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       const versions = [relA.version, relB.version].sort();
       expect(versions).toEqual(["1.0.1", "1.0.2"]);
 
-      // Both packages exist with matching SHA-256 checksums.
       for (const rel of [relA, relB]) {
         const pkgRes = await ctx.app.inject({
           method: "GET",
@@ -269,7 +255,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
         expect(pkgRes.rawPayload.length).toBe(rel.sizeBytes);
       }
 
-      // Only 1.0.2 is active.
       const listRes = await ctx.app.inject({
         method: "GET",
         url: "/api/admin/releases",
@@ -281,7 +266,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       expect(activeReleases).toHaveLength(1);
       expect(activeReleases[0].version).toBe("1.0.2");
 
-      // Partial unique index prevents two active rows at SQLite level.
       await expect(
         ctx.db.execute(
           `INSERT INTO dataset_releases (
@@ -300,11 +284,9 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
     try {
       await seedMinimalRoute(ctx.db);
 
-      // Simulate an orphaned/stale baseline-1.0.0.zip left in external storage after
-      // a failed DB transaction or fresh DB re-seed.
       const stalePayload = Buffer.from("stale-orphan-zip-bytes");
       await ctx.storage.save("baseline-1.0.0.zip", stalePayload);
-      expect(await ctx.storage.exists("baseline-1.0.0.zip")).toBe(true);
+      expect(await ctx.storage.read("baseline-1.0.0.zip")).not.toBeNull();
 
       const pubRes = await ctx.app.inject({
         method: "POST",
@@ -346,7 +328,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
       });
       expect(pub101.statusCode).toBe(201);
 
-      // Tamper with the stored 1.0.0 package bytes.
       const tamperedZip = new JSZip();
       tamperedZip.file("stops.json", "[]");
       tamperedZip.file("directions.json", "[]");
@@ -365,7 +346,6 @@ describe("Release publish, zip snapshot integrity & monotonic SemVer rollback", 
         error: "RELEASE_PACKAGE_CORRUPTED",
       });
 
-      // Active release must remain 1.0.1 untouched.
       const latestRes = await ctx.app.inject({
         method: "GET",
         url: "/api/releases/latest",
