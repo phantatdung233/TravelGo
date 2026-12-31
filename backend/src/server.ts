@@ -1,9 +1,13 @@
-import { buildApp } from "./app.js";
+import { bootstrapServer } from "./app.js";
 import { loadConfig } from "./config.js";
 
 async function start(): Promise<void> {
   const config = loadConfig();
-  const app = await buildApp({ config, logger: true });
+  const { app, seedResult } = await bootstrapServer({ config, logger: true });
+
+  if (seedResult) {
+    app.log.info({ seedResult }, "Auto-seed on startup completed");
+  }
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "Shutting down TravelGo CMS backend");

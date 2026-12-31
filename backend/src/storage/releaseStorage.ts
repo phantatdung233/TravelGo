@@ -1,18 +1,29 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { PublicReleaseDto } from "../domain/types.js";
+
+/**
+ * Optional publisher hook for distributing the active release metadata snapshot
+ * (e.g., publishing `api/releases/latest` + `CNAME` to GitHub Pages).
+ */
+export interface SnapshotPublisher {
+  publishLatest(latest: PublicReleaseDto): Promise<void>;
+}
 
 /**
  * Storage abstraction for immutable release `.zip` packages.
- * Swap `LocalDiskReleaseStorage` with an S3/R2 adapter in `buildApp` when moving
- * release artifacts to external object storage.
+ * Swap `LocalDiskReleaseStorage` with `GitHubReleaseStorage` (or S3/R2) in `buildApp`
+ * when moving release artifacts to external object storage.
  */
 export interface ReleaseStorage {
   save(key: string, buffer: Buffer): Promise<void>;
   read(key: string): Promise<Buffer | null>;
   exists(key: string): Promise<boolean>;
+  getPublicUrl?(key: string): string | null;
+  publishLatest?(latest: PublicReleaseDto): Promise<void>;
 }
 
-function assertSafeStorageKey(key: string): string {
+export function assertSafeStorageKey(key: string): string {
   const trimmed = key.trim();
   if (
     !trimmed ||

@@ -53,7 +53,7 @@ describe("Baseline seed & public release endpoints", () => {
     const releasesDir = path.join(tmpDir, "releases");
     const config = loadConfig({ databasePath: dbPath, releasesDir });
 
-    const db = openDatabase(dbPath);
+    const db = await openDatabase(dbPath);
     const storage = new LocalDiskReleaseStorage(releasesDir);
 
     try {
@@ -127,7 +127,7 @@ describe("Baseline seed & public release endpoints", () => {
         await app.close();
       }
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

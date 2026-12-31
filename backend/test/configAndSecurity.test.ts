@@ -75,7 +75,7 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       resolveCorsOrigin("http://localhost:5173, https://admin.travelgo.app"),
     ).toEqual(["http://localhost:5173", "https://admin.travelgo.app"]);
 
-    const db = openDatabase(":memory:");
+    const db = await openDatabase(":memory:");
     const app = await buildApp({
       config: {
         databasePath: ":memory:",
@@ -96,7 +96,94 @@ describe("Config fail-closed secrets & CORS hardening", () => {
       expect(res.headers["access-control-allow-origin"]).toBeUndefined();
     } finally {
       await app.close();
-      db.close();
+      await db.close();
     }
+  });
+
+  it("parses Turso, GitHub Storage, Pages, and AUTO_SEED_ON_START config with strict validation", () => {
+    const defaults = loadConfig({}, {});
+    expect(defaults.tursoDatabaseUrl).toBeUndefined();
+    expect(defaults.tursoAuthToken).toBeUndefined();
+    expect(defaults.githubStorageRepo).toBeUndefined();
+    expect(defaults.githubStorageToken).toBeUndefined();
+    expect(defaults.githubPagesBranch).toBe("gh-pages");
+    expect(defaults.githubPagesCname).toBeUndefined();
+    expect(defaults.autoSeedOnStart).toBe(false);
+
+    // Remote Turso URL in production requires TURSO_AUTH_TOKEN.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: "strong-prod-secret",
+          TURSO_DATABASE_URL: "libsql://travelgo-prod.turso.io",
+        },
+      ),
+    ).toThrow(/TURSO_AUTH_TOKEN/);
+
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "strong-prod-password",
+          SESSION_SECRET: "strong-prod-secret",
+          TURSO_DATABASE_URL: "https://travelgo-prod.turso.io",
+        },
+      ),
+    ).toThrow(/TURSO_AUTH_TOKEN/);
+
+    // Valid Turso production config passes.
+    const tursoProd = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "strong-prod-password",
+        SESSION_SECRET: "strong-prod-secret",
+        TURSO_DATABASE_URL: "libsql://travelgo-prod.turso.io",
+        TURSO_AUTH_TOKEN: "turso-jwt-token",
+        AUTO_SEED_ON_START: "true",
+      },
+    );
+    expect(tursoProd.tursoDatabaseUrl).toBe("libsql://travelgo-prod.turso.io");
+    expect(tursoProd.tursoAuthToken).toBe("turso-jwt-token");
+    expect(tursoProd.autoSeedOnStart).toBe(true);
+
+    // GitHub storage requires both repo and token together.
+    expect(() =>
+      loadConfig({}, { GITHUB_STORAGE_REPO: "phantatdung233/TravelGo" }),
+    ).toThrow(/GITHUB_STORAGE_TOKEN/);
+
+    expect(() =>
+      loadConfig({}, { GITHUB_STORAGE_TOKEN: "ghp_test_token" }),
+    ).toThrow(/GITHUB_STORAGE_REPO/);
+
+    // Invalid GitHub repo format rejected.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          GITHUB_STORAGE_REPO: "invalid-repo-without-slash",
+          GITHUB_STORAGE_TOKEN: "ghp_test_token",
+        },
+      ),
+    ).toThrow(/GITHUB_STORAGE_REPO/);
+
+    // Complete GitHub storage + pages config parses cleanly.
+    const ghConfig = loadConfig(
+      {},
+      {
+        GITHUB_STORAGE_REPO: "phantatdung233/TravelGo",
+        GITHUB_STORAGE_TOKEN: "ghp_test_token",
+        GITHUB_PAGES_BRANCH: "pages-data",
+        GITHUB_PAGES_CNAME: "data.travelgo.example",
+      },
+    );
+    expect(ghConfig.githubStorageRepo).toBe("phantatdung233/TravelGo");
+    expect(ghConfig.githubStorageToken).toBe("ghp_test_token");
+    expect(ghConfig.githubPagesBranch).toBe("pages-data");
+    expect(ghConfig.githubPagesCname).toBe("data.travelgo.example");
   });
 });

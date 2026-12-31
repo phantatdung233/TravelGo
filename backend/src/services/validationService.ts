@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { SqlDatabase, SqlExecutor } from "../db/database.js";
 import {
   haversineMeters,
   isInHcmcBounds,
@@ -39,21 +39,21 @@ interface VisitWithStopRow {
 }
 
 export class ValidationService {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqlDatabase) {}
 
-  validatePublishedDataset(): ValidationReportDto {
+  async validatePublishedDataset(
+    executor: SqlExecutor = this.db,
+  ): Promise<ValidationReportDto> {
     const errors: ValidationIssueDto[] = [];
     const warnings: ValidationIssueDto[] = [];
 
-    const routes = this.db
-      .prepare(
-        `SELECT id, route_no, name, type, operator, fare_vnd, headway_min, headway_max,
-                start_minutes, end_minutes, time_of_trip
-         FROM routes
-         WHERE status = 'PUBLISHED'
-         ORDER BY id ASC`,
-      )
-      .all() as unknown as RouteRow[];
+    const routes = await executor.queryAll<RouteRow>(
+      `SELECT id, route_no, name, type, operator, fare_vnd, headway_min, headway_max,
+              start_minutes, end_minutes, time_of_trip
+       FROM routes
+       WHERE status = 'PUBLISHED'
+       ORDER BY id ASC`,
+    );
 
     if (routes.length === 0) {
       errors.push({
@@ -68,28 +68,24 @@ export class ValidationService {
       };
     }
 
-    const directions = this.db
-      .prepare(
-        `SELECT d.id, d.route_id, d.direction, d.name
-         FROM directions d
-         INNER JOIN routes r ON r.id = d.route_id
-         WHERE r.status = 'PUBLISHED'
-         ORDER BY d.route_id ASC, d.direction ASC`,
-      )
-      .all() as unknown as DirectionRow[];
+    const directions = await executor.queryAll<DirectionRow>(
+      `SELECT d.id, d.route_id, d.direction, d.name
+       FROM directions d
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE r.status = 'PUBLISHED'
+       ORDER BY d.route_id ASC, d.direction ASC`,
+    );
 
-    const visits = this.db
-      .prepare(
-        `SELECT v.direction_id, v.station_order, v.stop_id, v.path_points,
-                s.name AS stop_name, s.lat AS stop_lat, s.lng AS stop_lng
-         FROM stop_visits v
-         INNER JOIN directions d ON d.id = v.direction_id
-         INNER JOIN routes r ON r.id = d.route_id
-         INNER JOIN stops s ON s.id = v.stop_id
-         WHERE r.status = 'PUBLISHED'
-         ORDER BY v.direction_id ASC, v.station_order ASC`,
-      )
-      .all() as unknown as VisitWithStopRow[];
+    const visits = await executor.queryAll<VisitWithStopRow>(
+      `SELECT v.direction_id, v.station_order, v.stop_id, v.path_points,
+              s.name AS stop_name, s.lat AS stop_lat, s.lng AS stop_lng
+       FROM stop_visits v
+       INNER JOIN directions d ON d.id = v.direction_id
+       INNER JOIN routes r ON r.id = d.route_id
+       INNER JOIN stops s ON s.id = v.stop_id
+       WHERE r.status = 'PUBLISHED'
+       ORDER BY v.direction_id ASC, v.station_order ASC`,
+    );
 
     const directionsByRoute = new Map<number, DirectionRow[]>();
     for (const dir of directions) {

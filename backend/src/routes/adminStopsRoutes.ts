@@ -50,7 +50,7 @@ export async function registerAdminStopsRoutes(
     { preHandler: deps.requireAdminAuth },
     async (request, reply) => {
       const body = stopWriteSchema.parse(request.body ?? {});
-      const created = deps.transitService.createStop(body);
+      const created = await deps.transitService.createStop(body);
       return reply.status(201).send(created);
     },
   );
@@ -61,7 +61,7 @@ export async function registerAdminStopsRoutes(
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID trạm");
       const patch = stopUpdateSchema.parse(request.body ?? {});
-      const existing = deps.transitService.getStop(id);
+      const existing = await deps.transitService.getStop(id);
       return deps.transitService.updateStop(id, {
         name: patch.name ?? existing.name,
         address: patch.address ?? existing.address,
@@ -76,7 +76,7 @@ export async function registerAdminStopsRoutes(
     { preHandler: deps.requireAdminAuth },
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID trạm");
-      deps.transitService.deleteStop(id);
+      await deps.transitService.deleteStop(id);
       return { deleted: true };
     },
   );

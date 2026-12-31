@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
-import { withTransaction } from "../db/database.js";
+import type { SqlDatabase, SqlExecutor } from "../db/database.js";
 import {
   bumpSemVer,
   compareSemVer,
@@ -83,7 +82,9 @@ function sha256Hex(buffer: Buffer): string {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
-async function buildPackageZip(entries: Record<(typeof BUNDLE_ORDER)[number], Buffer>): Promise<Buffer> {
+async function buildPackageZip(
+  entries: Record<(typeof BUNDLE_ORDER)[number], Buffer>,
+): Promise<Buffer> {
   const zip = new JSZip();
   for (const name of BUNDLE_ORDER) {
     zip.file(name, entries[name], {
@@ -99,26 +100,6 @@ async function buildPackageZip(entries: Record<(typeof BUNDLE_ORDER)[number], Bu
     compressionOptions: { level: 9 },
     platform: "UNIX",
   });
-}
-
-function rowToPublicDto(row: ReleaseRow): PublicReleaseDto {
-  return {
-    version: row.version,
-    releasedAt: row.released_at,
-    sizeBytes: row.size_bytes,
-    sha256: row.sha256,
-    url: `/api/releases/${row.version}/package.zip`,
-    notes: row.notes,
-    rollbackFromVersion: row.rollback_from_version,
-    counts: JSON.parse(row.counts_json) as DatasetCountsDto,
-  };
-}
-
-function rowToAdminDto(row: ReleaseRow): AdminReleaseDto {
-  return {
-    ...rowToPublicDto(row),
-    isActive: row.is_active === 1,
-  };
 }
 
 export interface PublishOptions {
@@ -140,11 +121,32 @@ export class ReleaseService {
   private releaseLock: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly db: DatabaseSync,
+    private readonly db: SqlDatabase,
     private readonly releaseStorage: ReleaseStorage,
     validationService?: ValidationService,
   ) {
     this.validationService = validationService ?? new ValidationService(db);
+  }
+
+  private rowToPublicDto(row: ReleaseRow): PublicReleaseDto {
+    const publicUrl = this.releaseStorage.getPublicUrl?.(row.storage_key) ?? null;
+    return {
+      version: row.version,
+      releasedAt: row.released_at,
+      sizeBytes: row.size_bytes,
+      sha256: row.sha256,
+      url: publicUrl ?? `/api/releases/${row.version}/package.zip`,
+      notes: row.notes,
+      rollbackFromVersion: row.rollback_from_version,
+      counts: JSON.parse(row.counts_json) as DatasetCountsDto,
+    };
+  }
+
+  private rowToAdminDto(row: ReleaseRow): AdminReleaseDto {
+    return {
+      ...this.rowToPublicDto(row),
+      isActive: row.is_active === 1,
+    };
   }
 
   private async withReleaseLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -161,36 +163,37 @@ export class ReleaseService {
     }
   }
 
-  getActiveVersion(): string | null {
-    const row = this.db
-      .prepare("SELECT version FROM dataset_releases WHERE is_active = 1 LIMIT 1")
-      .get() as { version: string } | undefined;
+  async getActiveVersion(): Promise<string | null> {
+    const row = await this.db.queryOne<{ version: string }>(
+      "SELECT version FROM dataset_releases WHERE is_active = 1 LIMIT 1",
+    );
     return row?.version ?? null;
   }
 
-  getLatestRelease(): PublicReleaseDto | null {
-    const row = this.db
-      .prepare("SELECT * FROM dataset_releases WHERE is_active = 1 LIMIT 1")
-      .get() as unknown as ReleaseRow | undefined;
-    return row ? rowToPublicDto(row) : null;
+  async getLatestRelease(): Promise<PublicReleaseDto | null> {
+    const row = await this.db.queryOne<ReleaseRow>(
+      "SELECT * FROM dataset_releases WHERE is_active = 1 LIMIT 1",
+    );
+    return row ? this.rowToPublicDto(row) : null;
   }
 
-  listReleases(): AdminReleaseDto[] {
-    const rows = this.db
-      .prepare("SELECT * FROM dataset_releases ORDER BY created_at DESC")
-      .all() as unknown as ReleaseRow[];
+  async listReleases(): Promise<AdminReleaseDto[]> {
+    const rows = await this.db.queryAll<ReleaseRow>(
+      "SELECT * FROM dataset_releases ORDER BY created_at DESC",
+    );
     rows.sort((a, b) => {
       const cmp = compareSemVer(b.version, a.version);
       if (cmp !== 0) return cmp;
       return b.created_at.localeCompare(a.created_at);
     });
-    return rows.map(rowToAdminDto);
+    return rows.map((row) => this.rowToAdminDto(row));
   }
 
   async getReleasePackage(version: string): Promise<ReleasePackageBinary | null> {
-    const row = this.db
-      .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-      .get(version) as unknown as ReleaseRow | undefined;
+    const row = await this.db.queryOne<ReleaseRow>(
+      "SELECT * FROM dataset_releases WHERE version = ?",
+      [version],
+    );
     if (!row) {
       return null;
     }
@@ -206,10 +209,12 @@ export class ReleaseService {
     };
   }
 
-  private getHighestSemVer(): string | null {
-    const rows = this.db
-      .prepare("SELECT version FROM dataset_releases")
-      .all() as Array<{ version: string }>;
+  private async getHighestSemVer(
+    executor: SqlExecutor = this.db,
+  ): Promise<string | null> {
+    const rows = await executor.queryAll<{ version: string }>(
+      "SELECT version FROM dataset_releases",
+    );
     if (rows.length === 0) {
       return null;
     }
@@ -224,15 +229,14 @@ export class ReleaseService {
 
   async publishRelease(options: PublishOptions): Promise<AdminReleaseDto> {
     return this.withReleaseLock(async () => {
-      const { stops, directions, routes, counts, nextVersion } = withTransaction(
-        this.db,
-        () => {
-          const report = this.validationService.validatePublishedDataset();
+      const { stops, directions, routes, counts, nextVersion } =
+        await this.db.withTransaction(async (tx) => {
+          const report = await this.validationService.validatePublishedDataset(tx);
           if (!report.valid) {
             throw new ValidationError(report);
           }
 
-          const snapshot = this.readSnapshotData();
+          const snapshot = await this.readSnapshotData(tx);
 
           let resolvedVersion: string;
           if (options.versionOverride !== undefined) {
@@ -241,15 +245,18 @@ export class ReleaseService {
                 `Phiên bản SemVer không hợp lệ: ${options.versionOverride}`,
               );
             }
-            const existing = this.db
-              .prepare("SELECT version FROM dataset_releases WHERE version = ?")
-              .get(options.versionOverride);
+            const existing = await tx.queryOne<{ version: string }>(
+              "SELECT version FROM dataset_releases WHERE version = ?",
+              [options.versionOverride],
+            );
             if (existing) {
-              throw new BadRequestError(`Phiên bản ${options.versionOverride} đã tồn tại.`);
+              throw new BadRequestError(
+                `Phiên bản ${options.versionOverride} đã tồn tại.`,
+              );
             }
             resolvedVersion = options.versionOverride;
           } else {
-            const highest = this.getHighestSemVer();
+            const highest = await this.getHighestSemVer(tx);
             resolvedVersion = highest ? bumpSemVer(highest, options.bump) : "1.0.0";
           }
 
@@ -257,8 +264,7 @@ export class ReleaseService {
             ...snapshot,
             nextVersion: resolvedVersion,
           };
-        },
-      );
+        });
 
       const stopsBuf = Buffer.from(JSON.stringify(stops) + "\n", "utf8");
       const directionsBuf = Buffer.from(JSON.stringify(directions) + "\n", "utf8");
@@ -279,9 +285,10 @@ export class ReleaseService {
 
   async rollbackRelease(targetVersion: string, notes?: string): Promise<AdminReleaseDto> {
     return this.withReleaseLock(async () => {
-      const targetRow = this.db
-        .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-        .get(targetVersion) as unknown as ReleaseRow | undefined;
+      const targetRow = await this.db.queryOne<ReleaseRow>(
+        "SELECT * FROM dataset_releases WHERE version = ?",
+        [targetVersion],
+      );
       if (!targetRow) {
         throw new NotFoundError(
           `Không tìm thấy bản phát hành ${targetVersion}`,
@@ -324,7 +331,7 @@ export class ReleaseService {
         stopVisits: parsedDirections.reduce((sum, dir) => sum + dir.stopIds.length, 0),
       };
 
-      const highest = this.getHighestSemVer();
+      const highest = await this.getHighestSemVer();
       const newVersion = highest ? bumpSemVer(highest, "patch") : "1.0.0";
 
       return this.persistAndActivateRelease({
@@ -395,16 +402,14 @@ export class ReleaseService {
 
     await this.releaseStorage.save(storageKey, zipBuffer);
 
-    return withTransaction(this.db, () => {
-      this.db.prepare("UPDATE dataset_releases SET is_active = 0 WHERE is_active = 1").run();
-      this.db
-        .prepare(
-          `INSERT INTO dataset_releases (
-            version, released_at, size_bytes, sha256, storage_key,
-            notes, rollback_from_version, counts_json, is_active, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-        )
-        .run(
+    const activated = await this.db.withTransaction(async (tx) => {
+      await tx.execute("UPDATE dataset_releases SET is_active = 0 WHERE is_active = 1");
+      await tx.execute(
+        `INSERT INTO dataset_releases (
+          version, released_at, size_bytes, sha256, storage_key,
+          notes, rollback_from_version, counts_json, is_active, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        [
           params.version,
           params.releasedAt,
           zipSizeBytes,
@@ -414,64 +419,65 @@ export class ReleaseService {
           params.rollbackFromVersion,
           JSON.stringify(params.counts),
           createdAt,
-        );
+        ],
+      );
 
-      const inserted = this.db
-        .prepare("SELECT * FROM dataset_releases WHERE version = ?")
-        .get(params.version) as unknown as ReleaseRow;
-      return rowToAdminDto(inserted);
+      const inserted = await tx.queryOne<ReleaseRow>(
+        "SELECT * FROM dataset_releases WHERE version = ?",
+        [params.version],
+      );
+      return this.rowToAdminDto(inserted!);
     });
+
+    if (this.releaseStorage.publishLatest) {
+      const { isActive: _isActive, ...publicDto } = activated;
+      await this.releaseStorage.publishLatest(publicDto);
+    }
+
+    return activated;
   }
 
-  private readSnapshotData(): {
+  private async readSnapshotData(executor: SqlExecutor = this.db): Promise<{
     stops: SnapshotStopDto[];
     directions: SnapshotDirectionDto[];
     routes: SnapshotRouteDto[];
     counts: DatasetCountsDto;
-  } {
-    const routeRows = this.db
-      .prepare(
-        `SELECT id, route_no, name, type, operator, fare_vnd, headway_min, headway_max,
-                start_minutes, end_minutes, time_of_trip, total_trip, timetable_in, timetable_out
-         FROM routes
-         WHERE status = 'PUBLISHED'
-         ORDER BY id ASC`,
-      )
-      .all() as unknown as ExportRouteRow[];
+  }> {
+    const routeRows = await executor.queryAll<ExportRouteRow>(
+      `SELECT id, route_no, name, type, operator, fare_vnd, headway_min, headway_max,
+              start_minutes, end_minutes, time_of_trip, total_trip, timetable_in, timetable_out
+       FROM routes
+       WHERE status = 'PUBLISHED'
+       ORDER BY id ASC`,
+    );
 
-    const directionRows = this.db
-      .prepare(
-        `SELECT d.id, d.route_id, d.direction, d.name
-         FROM directions d
-         INNER JOIN routes r ON r.id = d.route_id
-         WHERE r.status = 'PUBLISHED'
-         ORDER BY d.route_id ASC, d.direction ASC`,
-      )
-      .all() as unknown as ExportDirectionRow[];
+    const directionRows = await executor.queryAll<ExportDirectionRow>(
+      `SELECT d.id, d.route_id, d.direction, d.name
+       FROM directions d
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE r.status = 'PUBLISHED'
+       ORDER BY d.route_id ASC, d.direction ASC`,
+    );
 
-    const visitRows = this.db
-      .prepare(
-        `SELECT v.direction_id, v.station_order, v.stop_id, v.path_points
-         FROM stop_visits v
-         INNER JOIN directions d ON d.id = v.direction_id
-         INNER JOIN routes r ON r.id = d.route_id
-         WHERE r.status = 'PUBLISHED'
-         ORDER BY v.direction_id ASC, v.station_order ASC`,
-      )
-      .all() as unknown as ExportVisitRow[];
+    const visitRows = await executor.queryAll<ExportVisitRow>(
+      `SELECT v.direction_id, v.station_order, v.stop_id, v.path_points
+       FROM stop_visits v
+       INNER JOIN directions d ON d.id = v.direction_id
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE r.status = 'PUBLISHED'
+       ORDER BY v.direction_id ASC, v.station_order ASC`,
+    );
 
     // Only export stops referenced by at least one PUBLISHED direction (zero orphan stops).
-    const stopRows = this.db
-      .prepare(
-        `SELECT DISTINCT s.id, s.name, s.address, s.lat, s.lng, s.search_key
-         FROM stops s
-         INNER JOIN stop_visits v ON v.stop_id = s.id
-         INNER JOIN directions d ON d.id = v.direction_id
-         INNER JOIN routes r ON r.id = d.route_id
-         WHERE r.status = 'PUBLISHED'
-         ORDER BY s.id ASC`,
-      )
-      .all() as unknown as ExportStopRow[];
+    const stopRows = await executor.queryAll<ExportStopRow>(
+      `SELECT DISTINCT s.id, s.name, s.address, s.lat, s.lng, s.search_key
+       FROM stops s
+       INNER JOIN stop_visits v ON v.stop_id = s.id
+       INNER JOIN directions d ON d.id = v.direction_id
+       INNER JOIN routes r ON r.id = d.route_id
+       WHERE r.status = 'PUBLISHED'
+       ORDER BY s.id ASC`,
+    );
 
     const stopMap = new Map<number, ExportStopRow>();
     const stops: SnapshotStopDto[] = stopRows.map((row) => {

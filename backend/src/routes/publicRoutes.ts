@@ -12,12 +12,12 @@ export async function registerPublicRoutes(
   app.get("/health", async () => {
     return {
       status: "ok",
-      activeVersion: deps.releaseService.getActiveVersion(),
+      activeVersion: await deps.releaseService.getActiveVersion(),
     };
   });
 
   app.get("/api/releases/latest", async (_request, reply) => {
-    const latest = deps.releaseService.getLatestRelease();
+    const latest = await deps.releaseService.getLatestRelease();
     if (!latest) {
       return reply.status(404).send({
         error: "NO_ACTIVE_RELEASE",

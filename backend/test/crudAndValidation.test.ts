@@ -5,7 +5,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("supports Routes CRUD, auto-creating 2 directions, and q/status/category filtering", async () => {
     const ctx = await createTestContext();
     try {
-      seedMinimalRoute(ctx.db);
+      await seedMinimalRoute(ctx.db);
 
       // Create a VinBus DRAFT route.
       const createRes = await ctx.app.inject({
@@ -110,7 +110,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("supports Stops CRUD and returns 409 STOP_IN_USE with referencingRoutes when referenced", async () => {
     const ctx = await createTestContext();
     try {
-      const seeded = seedMinimalRoute(ctx.db);
+      const seeded = await seedMinimalRoute(ctx.db);
 
       // Create unreferenced stop.
       const createStop = await ctx.app.inject({
@@ -188,7 +188,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("updates direction visits with contiguous stationOrder, empty first pathPoints, and updated terminal name", async () => {
     const ctx = await createTestContext();
     try {
-      const seeded = seedMinimalRoute(ctx.db);
+      const seeded = await seedMinimalRoute(ctx.db);
       const stopC = (
         await ctx.app.inject({
           method: "POST",
@@ -243,7 +243,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("ignores broken DRAFT routes on publish, but blocks broken PUBLISHED routes with HTTP 422", async () => {
     const ctx = await createTestContext();
     try {
-      seedMinimalRoute(ctx.db);
+      await seedMinimalRoute(ctx.db);
 
       // Add a broken DRAFT route (0 stops, fare=0, empty operator).
       const draftRes = await ctx.app.inject({
@@ -324,7 +324,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("blocks publish with 422 for out-of-bounds coordinates or missing pathPoints and refreshes terminal name on stop rename", async () => {
     const ctx = await createTestContext();
     try {
-      const seeded = seedMinimalRoute(ctx.db);
+      const seeded = await seedMinimalRoute(ctx.db);
 
       // Renaming terminal stop refreshes direction name automatically.
       const renamed = await ctx.app.inject({
@@ -381,7 +381,7 @@ describe("Admin CRUD (routes, stops, directions) & publish validation", () => {
   it("preserves 0-based stationOrder on existing/new directions and uses canonical 'lượt trạm' glossary term in warnings", async () => {
     const ctx = await createTestContext();
     try {
-      const seeded = seedMinimalRoute(ctx.db);
+      const seeded = await seedMinimalRoute(ctx.db);
 
       // Create a brand new DRAFT route (empty directions -> should default to 0-based stationOrder 0..N-1).
       const newRouteRes = await ctx.app.inject({
