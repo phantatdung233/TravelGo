@@ -1,8 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
+import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { createRequireAdminAuth } from "./auth/adminAuth.js";
+import { LoginRateLimiter } from "./auth/loginRateLimiter.js";
 import { loadConfig, type AppConfig } from "./config.js";
 import { openDatabase, type SqlDatabase } from "./db/database.js";
 import { AppError } from "./errors.js";
@@ -30,6 +34,7 @@ export interface BuildAppOptions {
   db?: SqlDatabase;
   releaseStorage?: ReleaseStorage;
   roadRoutingClient?: RoadRoutingClient;
+  loginRateLimiter?: LoginRateLimiter;
   logger?: boolean;
 }
 
@@ -53,6 +58,29 @@ export function resolveCorsOrigin(corsOrigin: string): boolean | string | string
   return origins.length === 1 ? origins[0]! : origins;
 }
 
+function isSpaFallbackRequest(method: string, rawUrl: string): boolean {
+  if (method !== "GET" && method !== "HEAD") {
+    return false;
+  }
+  const queryIndex = rawUrl.indexOf("?");
+  const pathname = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+  if (
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/health" ||
+    pathname.startsWith("/health/") ||
+    pathname.startsWith("/assets/")
+  ) {
+    return false;
+  }
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.some((segment) => segment.startsWith("."))) {
+    return false;
+  }
+  const lastSegment = path.posix.basename(pathname);
+  return path.posix.extname(lastSegment) === "";
+}
+
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const config = loadConfig(options.config);
   const ownsDb = !options.db;
@@ -67,9 +95,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const transitService = new TransitService(db);
   const routingSnapService = new RoutingSnapService(roadRoutingClient);
   const requireAdminAuth = createRequireAdminAuth(config);
+  const loginRateLimiter = options.loginRateLimiter ?? new LoginRateLimiter();
 
   const app = Fastify({
     logger: options.logger ?? false,
+    trustProxy: config.trustProxy,
   });
 
   // Allow empty JSON request bodies cleanly (e.g., POST /logout or POST /rollback without payload).
@@ -95,6 +125,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     origin: resolveCorsOrigin(config.corsOrigin),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  });
+
+  app.addHook("onSend", async (_request, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Referrer-Policy", "no-referrer");
+    return payload;
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -134,7 +171,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await registerPublicRoutes(app, { releaseService });
-  await registerAdminAuthRoutes(app, { config, requireAdminAuth });
+  await registerAdminAuthRoutes(app, { config, requireAdminAuth, loginRateLimiter });
   await registerAdminRoutesRoutes(app, { transitService, requireAdminAuth });
   await registerAdminStopsRoutes(app, { transitService, requireAdminAuth });
   await registerAdminDirectionsRoutes(app, { transitService, requireAdminAuth });
@@ -143,6 +180,39 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     validationService,
     releaseService,
     requireAdminAuth,
+  });
+
+  const staticDistDir =
+    config.adminWebDistDir &&
+    fs.existsSync(path.join(config.adminWebDistDir, "index.html"))
+      ? path.resolve(config.adminWebDistDir)
+      : undefined;
+
+  if (staticDistDir) {
+    const assetsDirPrefix = path.join(staticDistDir, "assets") + path.sep;
+    await app.register(fastifyStatic, {
+      root: staticDistDir,
+      prefix: "/",
+      wildcard: false,
+      setHeaders: (reply, filePath) => {
+        const resolvedPath = path.resolve(filePath);
+        if (path.basename(resolvedPath) === "index.html") {
+          reply.header("Cache-Control", "no-cache");
+        } else if (resolvedPath.startsWith(assetsDirPrefix)) {
+          reply.header("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    });
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    if (staticDistDir && isSpaFallbackRequest(request.method, request.url)) {
+      return reply.code(200).sendFile("index.html");
+    }
+    return reply.status(404).send({
+      error: "NOT_FOUND",
+      message: `Không tìm thấy đường dẫn ${request.method} ${request.url}`,
+    });
   });
 
   if (ownsDb) {

@@ -1,6 +1,8 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildApp, resolveCorsOrigin } from "../src/app.js";
 import {
+  BACKEND_ROOT,
   DEFAULT_ADMIN_PASSWORD,
   DEFAULT_SESSION_SECRET,
   loadConfig,
@@ -185,5 +187,114 @@ describe("Config fail-closed secrets & CORS hardening", () => {
     expect(ghConfig.githubStorageToken).toBe("ghp_test_token");
     expect(ghConfig.githubPagesBranch).toBe("pages-data");
     expect(ghConfig.githubPagesCname).toBe("data.travelgo.example");
+  });
+
+  it("enforces minimum 16-character ADMIN_PASSWORD and SESSION_SECRET in production", () => {
+    // 15-char ADMIN_PASSWORD must be rejected in production.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "123456789012345",
+          SESSION_SECRET: "1234567890123456",
+        },
+      ),
+    ).toThrow(/ADMIN_PASSWORD.*16/);
+
+    // Whitespace-padded short password must also be rejected.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "   short-pass   ",
+          SESSION_SECRET: "1234567890123456",
+        },
+      ),
+    ).toThrow(/ADMIN_PASSWORD.*16/);
+
+    // 15-char SESSION_SECRET must be rejected in production.
+    expect(() =>
+      loadConfig(
+        {},
+        {
+          NODE_ENV: "production",
+          ADMIN_PASSWORD: "1234567890123456",
+          SESSION_SECRET: "abcdefghijklmno",
+        },
+      ),
+    ).toThrow(/SESSION_SECRET.*16/);
+
+    // Exact 16-char non-default secrets are accepted in production.
+    const validProd = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "1234567890123456",
+        SESSION_SECRET: "abcdefghijklmnop",
+      },
+    );
+    expect(validProd.adminPassword).toBe("1234567890123456");
+    expect(validProd.sessionSecret).toBe("abcdefghijklmnop");
+
+    // Non-production still allows shorter local dev credentials.
+    const devShort = loadConfig(
+      {},
+      {
+        NODE_ENV: "development",
+        ADMIN_PASSWORD: "dev-pass",
+        SESSION_SECRET: "dev-secret",
+      },
+    );
+    expect(devShort.adminPassword).toBe("dev-pass");
+    expect(devShort.sessionSecret).toBe("dev-secret");
+  });
+
+  it("parses ADMIN_WEB_DIST_DIR and TRUST_PROXY with production-safe defaults", () => {
+    const devDefaults = loadConfig({}, {});
+    expect(devDefaults.adminWebDistDir).toBeUndefined();
+    expect(devDefaults.trustProxy).toBe(false);
+
+    const relativeDist = loadConfig(
+      {},
+      {
+        ADMIN_WEB_DIST_DIR: "../admin-web/dist",
+        TRUST_PROXY: "true",
+      },
+    );
+    expect(relativeDist.adminWebDistDir).toBe(
+      path.resolve(BACKEND_ROOT, "../admin-web/dist"),
+    );
+    expect(relativeDist.trustProxy).toBe(true);
+
+    const absoluteDist = loadConfig(
+      {},
+      {
+        ADMIN_WEB_DIST_DIR: "/app/public",
+      },
+    );
+    expect(absoluteDist.adminWebDistDir).toBe("/app/public");
+
+    const prodDefaults = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "strong-prod-password",
+        SESSION_SECRET: "strong-prod-secret",
+      },
+    );
+    expect(prodDefaults.trustProxy).toBe(true);
+
+    const prodExplicitTrustFalse = loadConfig(
+      {},
+      {
+        NODE_ENV: "production",
+        ADMIN_PASSWORD: "strong-prod-password",
+        SESSION_SECRET: "strong-prod-secret",
+        TRUST_PROXY: "false",
+      },
+    );
+    expect(prodExplicitTrustFalse.trustProxy).toBe(false);
   });
 });

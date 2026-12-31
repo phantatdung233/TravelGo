@@ -1,0 +1,14 @@
+app/
+.git/
+**/node_modules
+**/dist
+backend/data
+backend/storage
+backend/.env*
+.env*
+admin-web/.vite
+*.jks
+*.keystore
+*.apk
+.gradle
+docs/

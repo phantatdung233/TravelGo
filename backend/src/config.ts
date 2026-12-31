@@ -7,6 +7,7 @@ export const BACKEND_ROOT = path.resolve(MODULE_DIR, "..");
 export const DEFAULT_ADMIN_PASSWORD = "change-me-admin-password";
 export const DEFAULT_SESSION_SECRET = "change-me-session-secret";
 export const DEFAULT_GITHUB_PAGES_BRANCH = "gh-pages";
+export const MIN_PRODUCTION_SECRET_LENGTH = 16;
 
 const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REMOTE_TURSO_URL_REGEX = /^(?:libsql|https|wss):\/\//i;
@@ -23,6 +24,8 @@ export interface AppConfig {
   githubPagesBranch: string;
   githubPagesCname?: string;
   autoSeedOnStart: boolean;
+  adminWebDistDir?: string;
+  trustProxy: boolean;
   adminPassword: string;
   sessionSecret: string;
   routingSnapUrl: string;
@@ -118,9 +121,19 @@ export function loadConfig(
         "Môi trường production yêu cầu cấu hình ADMIN_PASSWORD hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
       );
     }
+    if (rawAdminPassword.trim().length < MIN_PRODUCTION_SECRET_LENGTH) {
+      throw new Error(
+        `Môi trường production yêu cầu ADMIN_PASSWORD dài tối thiểu ${MIN_PRODUCTION_SECRET_LENGTH} ký tự.`,
+      );
+    }
     if (!rawSessionSecret || rawSessionSecret === DEFAULT_SESSION_SECRET) {
       throw new Error(
         "Môi trường production yêu cầu cấu hình SESSION_SECRET hợp lệ (không được thiếu, rỗng hoặc dùng giá trị mặc định).",
+      );
+    }
+    if (rawSessionSecret.trim().length < MIN_PRODUCTION_SECRET_LENGTH) {
+      throw new Error(
+        `Môi trường production yêu cầu SESSION_SECRET dài tối thiểu ${MIN_PRODUCTION_SECRET_LENGTH} ký tự.`,
       );
     }
   }
@@ -202,6 +215,26 @@ export function loadConfig(
       ? overrides.autoSeedOnStart
       : (env.AUTO_SEED_ON_START ?? "").trim().toLowerCase() === "true";
 
+  const rawAdminWebDistDir = optionalNonEmpty(
+    overrides.adminWebDistDir !== undefined
+      ? overrides.adminWebDistDir
+      : env.ADMIN_WEB_DIST_DIR,
+  );
+  const adminWebDistDir = rawAdminWebDistDir
+    ? path.isAbsolute(rawAdminWebDistDir)
+      ? rawAdminWebDistDir
+      : path.resolve(BACKEND_ROOT, rawAdminWebDistDir)
+    : undefined;
+
+  let trustProxy: boolean;
+  if (overrides.trustProxy !== undefined) {
+    trustProxy = overrides.trustProxy;
+  } else if (env.TRUST_PROXY !== undefined && env.TRUST_PROXY.trim() !== "") {
+    trustProxy = env.TRUST_PROXY.trim().toLowerCase() === "true";
+  } else {
+    trustProxy = isProduction;
+  }
+
   return {
     port: overrides.port ?? port,
     host: overrides.host ?? env.HOST ?? "0.0.0.0",
@@ -214,6 +247,8 @@ export function loadConfig(
     githubPagesBranch,
     githubPagesCname,
     autoSeedOnStart,
+    adminWebDistDir,
+    trustProxy,
     adminPassword,
     sessionSecret,
     routingSnapUrl:
