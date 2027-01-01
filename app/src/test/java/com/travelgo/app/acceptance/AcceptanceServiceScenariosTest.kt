@@ -48,9 +48,6 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
 import kotlin.system.measureTimeMillis
 
-/**
- * Kiểm chứng 4 tình huống dịch vụ (`TASK-13B`, #46) và benchmark 50 lượt JVM (`FR-62 ≤ 3.000 ms`).
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AcceptanceServiceScenariosTest {
@@ -140,7 +137,7 @@ class AcceptanceServiceScenariosTest {
         )
 
         vm.setOrigin(acc01.origin.toPlacePoint(PlaceSource.Station))
-        vm.setDestination(acc01.destination.toPlacePoint(PlaceSource.MapPin))
+        vm.setDestination(acc01.destination.toPlacePoint(PlaceSource.Address))
         vm.search()
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -223,20 +220,12 @@ class AcceptanceServiceScenariosTest {
                 assertTrue("$id run $runIdx expected Ready, got $result", result is PlanResult.Ready)
                 allDurations += caseDurations[runIdx]
             }
-            val sortedCase = caseDurations.sorted()
-            val caseP50 = sortedCase[sortedCase.size / 2]
-            val caseMax = sortedCase.last()
-            println("BENCH_CASE id=$id category=${c.category} p50=${caseP50}ms max=${caseMax}ms runs=${caseDurations.joinToString(",")}")
         }
 
         val sorted = allDurations.sorted()
         val p50 = sorted[sorted.size / 2]
         val p95 = sorted[((sorted.size - 1) * 0.95).roundToInt()]
         val max = sorted.last()
-        println(
-            "BENCH_SUMMARY totalRuns=${sorted.size} jvm=${System.getProperty("java.version")} " +
-                "cpus=${Runtime.getRuntime().availableProcessors()} p50=${p50}ms p95=${p95}ms max=${max}ms"
-        )
         assertTrue("Expected p50 <= 3000ms, got ${p50}ms", p50 <= 3_000L)
         assertTrue("Expected p95 <= 3000ms, got ${p95}ms", p95 <= 3_000L)
         assertTrue("Expected max <= 3000ms, got ${max}ms", max <= 3_000L)

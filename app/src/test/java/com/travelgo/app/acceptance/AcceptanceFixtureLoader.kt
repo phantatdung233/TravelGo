@@ -3,12 +3,10 @@ package com.travelgo.app.acceptance
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.domain.CurrentLocationProvider
 import com.travelgo.app.core.domain.DataRepository
-import com.travelgo.app.core.domain.FavoritesRepository
 import com.travelgo.app.core.domain.LocationFix
 import com.travelgo.app.core.domain.LocationResult
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.BaselineData
-import com.travelgo.app.core.model.FavoritePlace
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
@@ -18,8 +16,6 @@ import com.travelgo.app.feature.journey.domain.WalkRouteProvider
 import com.travelgo.app.feature.journey.domain.WalkSource
 import com.travelgo.app.feature.journey.ui.RouteSearchViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
@@ -89,7 +85,7 @@ data class AcceptancePoint(
     val nearestStopDistanceMeters: Double
 ) {
     val location: LatLng get() = LatLng(lat, lng)
-    fun toPlacePoint(source: PlaceSource = PlaceSource.MapPin): PlacePoint =
+    fun toPlacePoint(source: PlaceSource = PlaceSource.Address): PlacePoint =
         PlacePoint(name = name, lat = lat, lng = lng, source = source)
 }
 
@@ -159,23 +155,6 @@ internal fun buildAcceptanceRouteSearchViewModel(
 ): RouteSearchViewModel = RouteSearchViewModel(
     dataRepository = object : DataRepository {
         override suspend fun loadBaseline() = baseline
-    },
-    favoritesRepository = object : FavoritesRepository {
-        private val flow = MutableStateFlow<List<FavoritePlace>>(emptyList())
-        override fun observeAll(): Flow<List<FavoritePlace>> = flow
-        override suspend fun getAll(): List<FavoritePlace> = emptyList()
-        override suspend fun getById(id: Long): FavoritePlace? = null
-        override suspend fun save(
-            name: String,
-            defaultName: String,
-            label: String?,
-            group: String?,
-            lat: Double,
-            lng: Double
-        ) = 0L
-        override suspend fun update(place: FavoritePlace) = Unit
-        override suspend fun assignReservedLabel(placeId: Long, label: String?) = Unit
-        override suspend fun delete(id: Long) = Unit
     },
     locationProvider = object : CurrentLocationProvider {
         override fun hasPermission() = false

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, HttpAdminApiClient } from './client';
+import { ApiError, getApiErrorMessage, HttpAdminApiClient } from './client';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -99,5 +99,15 @@ describe('HttpAdminApiClient', () => {
       code: 'VALIDATION_FAILED',
       report,
     });
+  });
+
+  it('extracts message from ApiError and falls back for blank or non-ApiError values', () => {
+    const apiErr = new ApiError({ status: 400, code: 'BAD_REQUEST', message: 'Dữ liệu sai' });
+    const blankApiErr = new ApiError({ status: 500, code: 'SERVER_ERROR', message: '' });
+
+    expect(getApiErrorMessage(apiErr, 'Lỗi mặc định')).toBe('Dữ liệu sai');
+    expect(getApiErrorMessage(blankApiErr, 'Lỗi mặc định')).toBe('Lỗi mặc định');
+    expect(getApiErrorMessage(new Error('raw'), 'Lỗi mặc định')).toBe('Lỗi mặc định');
+    expect(getApiErrorMessage(null, 'Lỗi mặc định')).toBe('Lỗi mặc định');
   });
 });

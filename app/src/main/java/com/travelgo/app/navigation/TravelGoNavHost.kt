@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,9 +53,7 @@ fun TravelGoNavHost(
     modifier: Modifier = Modifier,
     currentRoute: String? = null,
     activeTab: TopLevelDestination = TopLevelDestination.HOME,
-    tabSwitchSignal: Int = 0,
     onSelectTab: (TopLevelDestination) -> Unit = {},
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
@@ -92,8 +89,6 @@ fun TravelGoNavHost(
     val isOnMainTabs = currentRoute == null || currentRoute == NavRoutes.MAIN_TABS
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Giữ tầng 5 tab chính bền vững ngoài NavHost để khi mở/thoát màn hình sâu
-        // (Chi tiết tuyến, Chi tiết trạm, Tìm đường...) không huỷ và dựng lại MapView hay 5 tab.
         Box(
             modifier = Modifier
                 .fillMaxSize()

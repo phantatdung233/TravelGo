@@ -1,6 +1,5 @@
 package com.travelgo.app.feature.journey.ui
 
-import com.travelgo.app.core.model.FavoritePlace
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
@@ -38,9 +37,7 @@ data class RouteSearchUiState(
     val destination: PlacePoint? = null,
     val maxRoutes: Int = PlanningConfig.DEFAULT_MAX_ROUTES,
     val status: RouteSearchStatus = RouteSearchStatus.Idle,
-    val favorites: List<FavoritePlace> = emptyList(),
     val savedStops: List<Stop> = emptyList(),
-    val stations: List<Stop> = emptyList(),
     val routeNumbersById: Map<Int, String> = emptyMap(),
     val currentLocation: LatLng? = null,
     val locationNotice: String? = null,

@@ -8,9 +8,9 @@ import {
 } from 'react';
 import { useApiClient } from './ApiContext';
 
-export type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
+type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
-export interface AuthContextValue {
+interface AuthContextValue {
   status: AuthStatus;
   sessionNotice: string | null;
   clearSessionNotice: () => void;

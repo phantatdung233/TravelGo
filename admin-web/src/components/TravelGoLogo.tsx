@@ -2,9 +2,6 @@ interface TravelGoLogoProps {
   className?: string;
 }
 
-/**
- * Biểu tượng nhận diện TravelGo đồng bộ với ứng dụng Android (xe buýt chữ D + ghim định vị).
- */
 export function TravelGoLogo({ className = 'h-6 w-6' }: TravelGoLogoProps) {
   return (
     <svg

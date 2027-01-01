@@ -8,8 +8,9 @@ import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.StationIndex
 import com.travelgo.app.core.model.OperatingHours
 import com.travelgo.app.core.model.Route
-import com.travelgo.app.core.model.isVinBus
+import com.travelgo.app.core.model.matchesWordPrefix
 import com.travelgo.app.core.model.naturalCompare
+import com.travelgo.app.core.model.normalizeQuery
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,8 +35,7 @@ data class SavedRouteSummary(
     val routeNo: String,
     val name: String,
     val fareVnd: Int,
-    val operatingHours: OperatingHours,
-    val isVinBus: Boolean = false
+    val operatingHours: OperatingHours
 )
 
 data class FavoritesScreenState(
@@ -44,8 +44,41 @@ data class FavoritesScreenState(
     val actionError: String? = null,
     val query: String = "",
     val savedStops: List<SavedStopSummary> = emptyList(),
-    val savedRoutes: List<SavedRouteSummary> = emptyList()
+    val savedRoutes: List<SavedRouteSummary> = emptyList(),
+    val filteredStops: List<SavedStopSummary> = savedStops,
+    val filteredRoutes: List<SavedRouteSummary> = savedRoutes
 )
+
+internal fun filterSavedStops(
+    stops: List<SavedStopSummary>,
+    query: String
+): List<SavedStopSummary> {
+    val normalizedKey = normalizeQuery(query)
+    if (normalizedKey.isEmpty()) return stops
+    return stops.filter { stop ->
+        val normName = normalizeQuery(stop.name)
+        val normAddress = normalizeQuery(stop.address)
+        matchesWordPrefix(normName, normalizedKey) ||
+            normName.contains(normalizedKey) ||
+            normAddress.contains(normalizedKey) ||
+            stop.routeNumbers.any { no -> normalizeQuery(no).startsWith(normalizedKey) }
+    }
+}
+
+internal fun filterSavedRoutes(
+    routes: List<SavedRouteSummary>,
+    query: String
+): List<SavedRouteSummary> {
+    val normalizedKey = normalizeQuery(query)
+    if (normalizedKey.isEmpty()) return routes
+    return routes.filter { route ->
+        val normNo = normalizeQuery(route.routeNo)
+        val normName = normalizeQuery(route.name)
+        normNo.startsWith(normalizedKey) ||
+            matchesWordPrefix(normName, normalizedKey) ||
+            normName.contains(normalizedKey)
+    }
+}
 
 @HiltViewModel
 class FavoritesViewModel internal constructor(
@@ -190,17 +223,18 @@ class FavoritesViewModel internal constructor(
                     routeNo = route.routeNo,
                     name = route.name,
                     fareVnd = route.fareVnd,
-                    operatingHours = route.operatingHours,
-                    isVinBus = route.isVinBus()
+                    operatingHours = route.operatingHours
                 )
             }
         val stillLoading = combinedError == null && (!baselineLoaded || (!stopsObserved && !routesObserved))
-        mutableState.update {
-            it.copy(
+        mutableState.update { current ->
+            current.copy(
                 loading = stillLoading,
                 errorMessage = combinedError,
                 savedStops = stopSummaries,
-                savedRoutes = routeSummaries
+                savedRoutes = routeSummaries,
+                filteredStops = filterSavedStops(stopSummaries, current.query),
+                filteredRoutes = filterSavedRoutes(routeSummaries, current.query)
             )
         }
     }
@@ -232,7 +266,13 @@ class FavoritesViewModel internal constructor(
     }
 
     fun setQuery(input: String) {
-        mutableState.update { it.copy(query = input) }
+        mutableState.update { current ->
+            current.copy(
+                query = input,
+                filteredStops = filterSavedStops(current.savedStops, input),
+                filteredRoutes = filterSavedRoutes(current.savedRoutes, input)
+            )
+        }
     }
 
     fun clearActionError() {

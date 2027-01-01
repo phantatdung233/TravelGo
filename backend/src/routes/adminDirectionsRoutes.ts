@@ -11,7 +11,7 @@ const replaceVisitsBodySchema = z.object({
   ),
 });
 
-export interface AdminDirectionsRoutesDeps {
+interface AdminDirectionsRoutesDeps {
   transitService: TransitService;
   requireAdminAuth: preHandlerHookHandler;
 }

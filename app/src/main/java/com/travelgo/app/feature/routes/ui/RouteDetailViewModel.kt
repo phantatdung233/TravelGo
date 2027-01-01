@@ -98,7 +98,6 @@ class RouteDetailViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ trạng thái chi tiết tuyến bình thường nếu không đọc được bookmark.
             }
         }
     }
@@ -159,7 +158,6 @@ class RouteDetailViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Giữ nguyên trạng thái nếu ghi DB thất bại.
             }
         }
     }

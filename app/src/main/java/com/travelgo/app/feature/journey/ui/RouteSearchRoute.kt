@@ -1,29 +1,17 @@
 package com.travelgo.app.feature.journey.ui
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.ActivityCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
-import com.travelgo.app.core.location.hasLocationPermission
+import com.travelgo.app.core.location.rememberLocationPermissionController
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
-import com.travelgo.app.core.model.resolveLocationPermission
 
 @Composable
 fun RouteSearchRoute(
@@ -39,90 +27,61 @@ fun RouteSearchRoute(
         onDismiss: () -> Unit
     ) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val activity = LocalActivity.current
     val state by model.state.collectAsState()
-    val preferences = remember(context) {
-        context.getSharedPreferences("map-permission", Context.MODE_PRIVATE)
-    }
     var pendingPermissionSlot by rememberSaveable { mutableStateOf<PointSlot?>(null) }
 
-    fun currentPermissionState(): LocationPermissionState = resolveLocationPermission(
-        granted = context.hasLocationPermission(),
-        hasRequested = preferences.getBoolean("requested", false),
-        shouldShowRationale = activity?.let {
-            ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION) ||
-                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION)
-        } ?: false
+    val permissionController = rememberLocationPermissionController(
+        onResult = { permissionState ->
+            val slot = pendingPermissionSlot
+            pendingPermissionSlot = null
+            model.onLocationPermissionResult(permissionState = permissionState, pendingSlot = slot)
+        }
     )
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            context.hasLocationPermission()
-        val permissionState = if (granted) {
-            LocationPermissionState.Granted
-        } else {
-            currentPermissionState()
-        }
-        val slot = pendingPermissionSlot
-        pendingPermissionSlot = null
-        model.onLocationPermissionResult(permissionState = permissionState, pendingSlot = slot)
-    }
-
     fun requestPermissionFor(slot: PointSlot?) {
-        val permissionState = currentPermissionState()
-        if (permissionState == LocationPermissionState.Granted) {
-            if (slot != null) {
-                model.pickCurrentLocation(slot)
-            } else {
-                model.onLocationPermissionResult(LocationPermissionState.Granted, null)
+        val permissionState = permissionController.currentState()
+        when {
+            permissionState == LocationPermissionState.Granted -> {
+                if (slot != null) {
+                    model.pickCurrentLocation(slot)
+                } else {
+                    model.onLocationPermissionResult(LocationPermissionState.Granted, null)
+                }
             }
-        } else if (permissionState == LocationPermissionState.PermanentlyDenied || activity == null) {
-            model.onLocationPermissionResult(
-                permissionState = permissionState,
-                pendingSlot = null
-            )
-        } else {
-            preferences.edit().putBoolean("requested", true).apply()
-            pendingPermissionSlot = slot
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
+            permissionState == LocationPermissionState.PermanentlyDenied || !permissionController.hasActivity -> {
+                model.onLocationPermissionResult(
+                    permissionState = permissionState,
+                    pendingSlot = null
                 )
-            )
+            }
+            else -> {
+                pendingPermissionSlot = slot
+                permissionController.launchRequest()
+            }
         }
     }
 
     RouteSearchScreen(
         state = state,
-        onOriginSelected = model::setOrigin,
-        onDestinationSelected = model::setDestination,
-        onPickCurrentLocation = { slot -> requestPermissionFor(slot) },
-        onSwapPoints = model::swapPoints,
-        onMaxRoutesSelected = model::setMaxRoutes,
-        onSelectPlan = model::selectPlan,
-        onSearch = model::search,
-        onCancelSearch = model::cancelSearch,
-        onOpenSettings = {
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")
-                )
-            )
-        },
-        onRequestLocationPermission = { requestPermissionFor(null) },
-        onClearLocationNotice = model::clearLocationNotice,
-        onBack = onBack,
-        onOpenHistory = onOpenHistory,
-        onOpenPlanDetail = model::openPlanDetail,
-        onClosePlanDetail = model::closePlanDetail,
-        onOpenPlanOnMap = onOpenPlanOnMap,
-        onOpenAddressSearch = onOpenAddressSearch,
+        actions = RouteSearchActions(
+            onOriginSelected = model::setOrigin,
+            onDestinationSelected = model::setDestination,
+            onPickCurrentLocation = { slot -> requestPermissionFor(slot) },
+            onSwapPoints = model::swapPoints,
+            onMaxRoutesSelected = model::setMaxRoutes,
+            onSelectPlan = model::selectPlan,
+            onSearch = model::search,
+            onCancelSearch = model::cancelSearch,
+            onOpenSettings = permissionController::openSettings,
+            onRequestLocationPermission = { requestPermissionFor(null) },
+            onClearLocationNotice = model::clearLocationNotice,
+            onBack = onBack,
+            onOpenHistory = onOpenHistory,
+            onOpenPlanDetail = model::openPlanDetail,
+            onClosePlanDetail = model::closePlanDetail,
+            onOpenPlanOnMap = onOpenPlanOnMap,
+            onOpenAddressSearch = onOpenAddressSearch
+        ),
         addressSearchContent = addressSearchContent
     )
 }

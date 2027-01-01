@@ -184,7 +184,7 @@ curl -fsS https://data.<domain>/api/releases/latest
    ./gradlew :app:assembleRelease \
      -PTRAVELGO_API_BASE_URL=https://data.<domain> \
      -PTRAVELGO_VERSION_NAME=1.0.0 \
-     -PTRAVELGO_VERSION_CODE=10000
+     -PTRAVELGO_VERSION_CODE=1000099
    ```
 3. Kiểm tra chữ ký APK đầu ra tại `app/build/outputs/apk/release/app-release.apk`:
    ```bash
@@ -210,7 +210,7 @@ curl -fsS https://data.<domain>/api/releases/latest
 - **Sao lưu Keystore Android (`~/.travelgo-keys/travelgo-release.jks`)**:
   - Giữ tối thiểu **2 bản sao ngoại tuyến** (ví dụ ổ USB mã hoá + kho lưu trữ bảo mật riêng) kèm alias và mật khẩu trong trình quản lý mật khẩu.
   - **Không bao giờ** commit tệp `.jks`, `.keystore`, `keystore.properties` hay `.env.production.local` vào Git.
-  - Nếu mất keystore, mọi bản APK ký bằng khóa mới sẽ bị Android từ chối cài đè, buộc người dùng phải gỡ cài đặt (mất **Địa điểm yêu thích**, **Tuyến đã lưu** và **Lịch sử tìm đường** trong Room).
+  - Nếu mất keystore, mọi bản APK ký bằng khóa mới sẽ bị Android từ chối cài đè, buộc người dùng phải gỡ cài đặt (mất **Trạm yêu thích**, **Tuyến yêu thích** và **Lịch sử tìm đường** trong Room).
 
 ### 4.7 Xử lý sự cố thường gặp
 

@@ -4,10 +4,6 @@ function roundCoord(value: number): number {
   return Number(value.toFixed(6));
 }
 
-/**
- * Parses TravelGo pathPoints format ("lng1,lat1 lng2,lat2 ...") into ordered { lat, lng } vertices.
- * Note: TravelGo contract stores longitude FIRST, latitude SECOND.
- */
 export function parsePathPoints(pathPoints: string): LatLng[] {
   const trimmed = pathPoints.trim();
   if (!trimmed) return [];
@@ -24,9 +20,6 @@ export function parsePathPoints(pathPoints: string): LatLng[] {
   return vertices;
 }
 
-/**
- * Serializes { lat, lng } vertices back to TravelGo pathPoints format ("lng1,lat1 lng2,lat2 ...").
- */
 export function serializePathPoints(points: LatLng[]): string {
   if (points.length === 0) return '';
   return points
@@ -51,12 +44,6 @@ function squaredDistanceToSegment(p: LatLng, a: LatLng, b: LatLng): number {
   return px * px + py * py;
 }
 
-/**
- * Inserts a new vertex into the polyline.
- * If `index` is provided, inserts at clamped index [0..points.length].
- * If `index` is omitted and there are >= 2 vertices, inserts along the nearest sub-segment
- * between consecutive vertices (preserving start & end ordering).
- */
 export function insertVertex(points: LatLng[], vertex: LatLng, index?: number): LatLng[] {
   const normalized: LatLng = {
     lat: roundCoord(vertex.lat),
@@ -89,9 +76,6 @@ export function insertVertex(points: LatLng[], vertex: LatLng, index?: number): 
   ];
 }
 
-/**
- * Moves the vertex at `index` to `nextPosition`, returning a new array.
- */
 export function moveVertex(
   points: LatLng[],
   index: number,
@@ -107,9 +91,6 @@ export function moveVertex(
   return points.map((pt, i) => (i === index ? normalized : pt));
 }
 
-/**
- * Removes the vertex at `index`, preserving TravelGo's invariant of at least 2 vertices per segment.
- */
 export function removeVertex(points: LatLng[], index: number): LatLng[] {
   if (points.length <= 2) {
     return points;
@@ -120,9 +101,6 @@ export function removeVertex(points: LatLng[], index: number): LatLng[] {
   return [...points.slice(0, index), ...points.slice(index + 1)];
 }
 
-/**
- * Builds a minimal 2-point straight-line segment between two stops.
- */
 export function buildStraightLine(from: LatLng, to: LatLng): LatLng[] {
   return [
     { lat: roundCoord(from.lat), lng: roundCoord(from.lng) },
@@ -130,9 +108,6 @@ export function buildStraightLine(from: LatLng, to: LatLng): LatLng[] {
   ];
 }
 
-/**
- * Computes approximate polyline length in meters using Haversine formula.
- */
 export function computePolylineMeters(points: LatLng[]): number {
   if (points.length < 2) return 0;
   const earthRadiusMeters = 6371000;

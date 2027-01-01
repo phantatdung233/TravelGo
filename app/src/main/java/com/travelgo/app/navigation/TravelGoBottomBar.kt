@@ -281,7 +281,6 @@ private fun buildNotchedBarPath(
 
     return Path().apply {
         moveTo(0f, topY + rCorner)
-        // Góc bo trên bên trái
         arcTo(
             rect = Rect(0f, topY, rCorner * 2f, topY + rCorner * 2f),
             startAngleDegrees = 180f,
@@ -289,7 +288,6 @@ private fun buildNotchedBarPath(
             forceMoveTo = false
         )
         lineTo(leftFilletCx, topY)
-        // Góc chuyển tiếp mượt vào rãnh tròn bên trái
         if (rFillet > 0f) {
             arcTo(
                 rect = Rect(
@@ -303,7 +301,6 @@ private fun buildNotchedBarPath(
                 forceMoveTo = false
             )
         }
-        // Rãnh khoét hình tròn đồng tâm ở giữa cho nút Bản đồ
         arcTo(
             rect = Rect(
                 cx - rCradle,
@@ -315,7 +312,6 @@ private fun buildNotchedBarPath(
             sweepAngleDegrees = -(180f + 2f * alphaDeg),
             forceMoveTo = false
         )
-        // Góc chuyển tiếp mượt ra khỏi rãnh tròn bên phải
         if (rFillet > 0f) {
             arcTo(
                 rect = Rect(
@@ -330,7 +326,6 @@ private fun buildNotchedBarPath(
             )
         }
         lineTo(width - rCorner, topY)
-        // Góc bo trên bên phải
         arcTo(
             rect = Rect(width - rCorner * 2f, topY, width, topY + rCorner * 2f),
             startAngleDegrees = 270f,

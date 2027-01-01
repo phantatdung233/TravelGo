@@ -46,13 +46,10 @@ import com.travelgo.app.core.designsystem.components.AppSheetTopShape
 import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.Spacing
-import com.travelgo.app.core.model.GeocodeErrorKind
 import com.travelgo.app.core.model.GeocodePlace
 import com.travelgo.app.core.model.PlacePoint
+import com.travelgo.app.core.model.toUserMessage
 
-/**
- * Sheet tìm địa chỉ tự động khi gõ (có debounce) và cho phép bấm nút `"Tìm"` để tìm ngay.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaceSearchSheet(
@@ -221,11 +218,7 @@ fun PlaceSearchContent(
             }
 
             is PlaceSearchStatus.Error -> {
-                val message = when (status.kind) {
-                    GeocodeErrorKind.Network -> "Tìm địa chỉ cần kết nối mạng"
-                    GeocodeErrorKind.Server,
-                    GeocodeErrorKind.Timeout -> "Dịch vụ tìm địa chỉ đang bận, thử lại sau ít giây"
-                }
+                val message = status.kind.toUserMessage()
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -279,15 +272,6 @@ fun PlaceSearchContent(
                 )
             }
         }
-
-        Text(
-            text = "Địa chỉ từ OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(top = Spacing.xs)
-                .testTag("place-search-osm-attribution")
-        )
         }
     }
 }

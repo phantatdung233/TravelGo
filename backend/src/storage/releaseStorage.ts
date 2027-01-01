@@ -2,16 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { PublicReleaseDto } from "../domain/types.js";
 
-/**
- * Storage abstraction for immutable release `.zip` packages and optional
- * public metadata snapshot publishing (e.g., GitHub Releases + `gh-pages`).
- * Swap `LocalDiskReleaseStorage` with `GitHubReleaseStorage` (or S3/R2) in `buildApp`
- * when moving release artifacts to external object storage.
- */
 export interface ReleaseStorage {
   save(key: string, buffer: Buffer): Promise<void>;
   read(key: string): Promise<Buffer | null>;
-  exists(key: string): Promise<boolean>;
   getPublicUrl?(key: string): string | null;
   publishLatest?(latest: PublicReleaseDto): Promise<void>;
 }
@@ -80,19 +73,6 @@ export class LocalDiskReleaseStorage implements ReleaseStorage {
       throw error;
     }
   }
-
-  async exists(key: string): Promise<boolean> {
-    const targetPath = this.resolveKeyPath(key);
-    try {
-      await fs.access(targetPath);
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
-        return false;
-      }
-      throw error;
-    }
-  }
 }
 
 export class InMemoryReleaseStorage implements ReleaseStorage {
@@ -107,10 +87,5 @@ export class InMemoryReleaseStorage implements ReleaseStorage {
     const safeKey = assertSafeStorageKey(key);
     const stored = this.store.get(safeKey);
     return stored ? Buffer.from(stored) : null;
-  }
-
-  async exists(key: string): Promise<boolean> {
-    const safeKey = assertSafeStorageKey(key);
-    return this.store.has(safeKey);
   }
 }

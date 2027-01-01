@@ -114,18 +114,17 @@ class PlanMappersTest {
         assertEquals(pOrigin.latitude, overlay.cameraBounds!!.south, 1e-6)
         assertEquals(pDest.latitude, overlay.cameraBounds!!.north, 1e-6)
 
-        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, routeNumbers)
         assertEquals("Tuyến 01", timeline.routeSummary)
         assertEquals("7.000đ", timeline.fareLabel)
         assertEquals(3, timeline.steps.size)
         assertEquals("Đi bộ 180 m · ≈ 130 giây", (timeline.steps[0] as TimelineStep.Walk).headline)
         val rideStep = timeline.steps[1] as TimelineStep.Ride
         assertEquals("01", rideStep.routeNo)
-        assertEquals("Bến Thành → Suối Tiên", rideStep.directionTitle)
         assertEquals("Bến Thành", rideStep.boardStopName)
         assertEquals("Suối Tiên", rideStep.alightStopName)
         assertEquals(2, rideStep.stopCount)
-        assertEquals("≈ 13 phút", rideStep.durationLabel)
+        assertEquals(13, rideStep.durationMinutes)
         assertEquals("Đi bộ 120 m · ≈ 90 giây", (timeline.steps[2] as TimelineStep.Walk).headline)
     }
 
@@ -149,7 +148,7 @@ class PlanMappersTest {
         assertEquals(pB, overlay.markers.single { it.kind == OverlayMarkerKind.TRANSFER }.point)
         assertEquals(2, overlay.polylines.count { it.kind == OverlayLineKind.WALK })
 
-        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, routeNumbers)
         val transferStep = timeline.steps.filterIsInstance<TimelineStep.TransferSameStop>().single()
         assertEquals("Chuyển tuyến tại Thị Nghè", transferStep.headline)
         assertTrue(timeline.steps.none { it is TimelineStep.TransferWalk })
@@ -176,7 +175,7 @@ class PlanMappersTest {
         assertEquals(3, overlay.polylines.count { it.kind == OverlayLineKind.WALK })
         assertEquals(2, overlay.markers.count { it.kind == OverlayMarkerKind.TRANSFER })
 
-        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, stopsById, routeNumbers)
         val transferStep = timeline.steps.filterIsInstance<TimelineStep.TransferWalk>().single()
         assertEquals("Đi bộ 145 m sang trạm Cầu Thị Nghè · ≈ 110 giây", transferStep.headline)
     }
@@ -197,7 +196,7 @@ class PlanMappersTest {
         val overlay = PlanOverlayMapper.map(subMeterPlan, originPoint, destPoint, stopsById, directionsById)
         assertTrue(overlay.polylines.none { it.kind == OverlayLineKind.WALK })
 
-        val timeline = PlanTimelineMapper.map(subMeterPlan, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(subMeterPlan, destPoint, stopsById, routeNumbers)
         assertEquals("Tại trạm Bến Thành", (timeline.steps.first() as TimelineStep.AtStop).headline)
         assertEquals("Tại trạm Suối Tiên", (timeline.steps.last() as TimelineStep.AtStop).headline)
     }
@@ -227,7 +226,7 @@ class PlanMappersTest {
             walkMeters = 0.0,
             fare = summarizeFares(listOf(7000, 7000))
         )
-        val timeline = PlanTimelineMapper.map(crossNoWalkPlan, destPoint, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(crossNoWalkPlan, destPoint, stopsById, routeNumbers)
         val transfer = timeline.steps.filterIsInstance<TimelineStep.TransferWalk>().single()
         assertEquals("Đi bộ 0 m sang trạm Cầu Thị Nghè · ≈ 0 giây", transfer.headline)
         assertTrue(timeline.steps.none { it is TimelineStep.TransferSameStop })
@@ -274,7 +273,7 @@ class PlanMappersTest {
         )
         val dirs = directionsById + ("1-long" to dirWithTwoIntermediates)
         val overlay = PlanOverlayMapper.map(plan, originPoint, destPoint, extendedStops, dirs)
-        val timeline = PlanTimelineMapper.map(plan, destPoint, extendedStops, dirs, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destPoint, extendedStops, routeNumbers)
 
         val focus = overlay.toMapFocusOverlay(timeline)
         assertEquals("Tuyến 01", focus.title)

@@ -1,7 +1,6 @@
 package com.travelgo.app.feature.journey.domain
 
 import com.travelgo.app.core.model.PlacePoint
-import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.Stop
 import kotlin.math.roundToInt
 
@@ -25,16 +24,12 @@ sealed interface TimelineStep {
     data class Ride(
         val routeId: Int,
         val routeNo: String,
-        val directionTitle: String,
         val boardStopName: String,
         val alightStopName: String,
         val stopCount: Int,
         val durationMinutes: Int,
         val fareVnd: Int
-    ) : TimelineStep {
-        val durationLabel: String
-            get() = "≈ $durationMinutes phút"
-    }
+    ) : TimelineStep
 
     data class TransferSameStop(
         val stationId: Int,
@@ -58,13 +53,10 @@ sealed interface TimelineStep {
 
 data class PlanTimeline(
     val routeSummary: String,
-    val totalDurationLabel: String,
-    val transfersLabel: String,
-    val walkLabel: String,
     val fareLabel: String,
     val steps: List<TimelineStep>,
     val routeNumbers: List<String> = emptyList(),
-    val totalDurationApproxLabel: String = totalDurationLabel,
+    val totalDurationApproxLabel: String = "",
     val totalDistanceLabel: String = ""
 )
 
@@ -73,7 +65,6 @@ object PlanTimelineMapper {
         plan: Plan,
         destination: PlacePoint,
         stopsById: Map<Int, Stop>,
-        directionsById: Map<String, RouteDirection>,
         routeNumbersById: Map<Int, String>
     ): PlanTimeline {
         val routeSummary = plan.routeSummary(routeNumbersById)
@@ -109,12 +100,6 @@ object PlanTimelineMapper {
                 steps += TimelineStep.Ride(
                     routeId = ride.routeId,
                     routeNo = routeNumbersById[ride.routeId] ?: "#${ride.routeId}",
-                    directionTitle = resolveDirectionTitle(
-                        direction = directionsById[ride.directionId],
-                        stopsById = stopsById,
-                        boardName = boardName,
-                        alightName = alightName
-                    ),
                     boardStopName = boardName,
                     alightStopName = alightName,
                     stopCount = ride.stopCount,
@@ -171,9 +156,6 @@ object PlanTimelineMapper {
 
         return PlanTimeline(
             routeSummary = routeSummary,
-            totalDurationLabel = formatPlanDuration(plan.totalSeconds),
-            transfersLabel = formatPlanTransfers(plan.transferCount),
-            walkLabel = formatPlanWalk(plan.walkMeters),
             fareLabel = formatPlanFare(plan.fare),
             steps = steps,
             routeNumbers = plan.routeNumbers(routeNumbersById),
@@ -184,19 +166,4 @@ object PlanTimelineMapper {
 
     private fun stopName(stationId: Int, stopsById: Map<Int, Stop>): String =
         stopsById[stationId]?.name ?: "Trạm #$stationId"
-
-    private fun resolveDirectionTitle(
-        direction: RouteDirection?,
-        stopsById: Map<Int, Stop>,
-        boardName: String,
-        alightName: String
-    ): String {
-        val visits = direction?.visits.orEmpty()
-        if (visits.size >= 2) {
-            val first = stopsById[visits.first().stopId]?.name
-            val last = stopsById[visits.last().stopId]?.name
-            if (first != null && last != null) return "$first → $last"
-        }
-        return direction?.name?.takeIf { it.isNotBlank() } ?: "$boardName → $alightName"
-    }
 }

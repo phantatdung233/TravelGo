@@ -70,7 +70,6 @@ class ReleaseBuildConfigTest {
             )
             fail("Expected release mode to reject cleartext HTTP base URL")
         } catch (_: IllegalArgumentException) {
-            // Expected
         }
 
         try {
@@ -81,7 +80,6 @@ class ReleaseBuildConfigTest {
             )
             fail("Expected release mode to reject cleartext HTTP package URL")
         } catch (_: IllegalArgumentException) {
-            // Expected
         }
     }
 

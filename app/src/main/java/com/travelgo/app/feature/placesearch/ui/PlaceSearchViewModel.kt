@@ -2,28 +2,21 @@ package com.travelgo.app.feature.placesearch.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.travelgo.app.core.domain.DEFAULT_ADDRESS_DEBOUNCE_MS
+import com.travelgo.app.core.domain.DebouncedGeocoder
 import com.travelgo.app.core.domain.GeocodingProvider
-import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
+import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.GEOCODE_MIN_QUERY_LENGTH
 import com.travelgo.app.core.model.GeocodeErrorKind
 import com.travelgo.app.core.model.GeocodePlace
-import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
-
-const val DEFAULT_PLACE_SEARCH_DEBOUNCE_MS = 500L
 
 sealed interface PlaceSearchStatus {
     data object Idle : PlaceSearchStatus
@@ -46,57 +39,50 @@ data class PlaceSearchUiState(
 
 @HiltViewModel
 class PlaceSearchViewModel(
-    private val geocodingProvider: GeocodingProvider,
-    private val ioDispatcher: CoroutineDispatcher,
-    private val debounceMillis: Long = DEFAULT_PLACE_SEARCH_DEBOUNCE_MS
+    geocodingProvider: GeocodingProvider,
+    ioDispatcher: CoroutineDispatcher,
+    debounceMillis: Long = DEFAULT_ADDRESS_DEBOUNCE_MS
 ) : ViewModel() {
 
     @Inject
     constructor(geocodingProvider: GeocodingProvider) : this(
         geocodingProvider = geocodingProvider,
         ioDispatcher = Dispatchers.IO,
-        debounceMillis = DEFAULT_PLACE_SEARCH_DEBOUNCE_MS
+        debounceMillis = DEFAULT_ADDRESS_DEBOUNCE_MS
     )
 
     private val mutableState = MutableStateFlow(PlaceSearchUiState())
     val state = mutableState.asStateFlow()
 
-    private var searchJob: Job? = null
-    private var requestVersion: Long = 0L
+    private val geocoder = DebouncedGeocoder(
+        provider = geocodingProvider,
+        scope = viewModelScope,
+        ioDispatcher = ioDispatcher,
+        debounceMillis = debounceMillis
+    )
 
     fun updateQuery(value: String, near: LatLng? = null) {
-        searchJob?.cancel()
-        val reqId = ++requestVersion
-        val trimmed = value.trim()
-        if (trimmed.length < GEOCODE_MIN_QUERY_LENGTH) {
-            mutableState.update {
-                it.copy(
-                    query = value,
-                    status = PlaceSearchStatus.Idle,
-                    showStaleResults = false
-                )
-            }
-            return
-        }
         mutableState.update {
             it.copy(
                 query = value,
-                status = PlaceSearchStatus.Loading,
                 showStaleResults = false
             )
         }
-        launchSearch(submittedQuery = trimmed, near = near, reqId = reqId, applyDebounce = true)
+        geocoder.search(
+            query = value,
+            nearProvider = { near },
+            applyDebounce = true,
+            onState = ::applyAddressState
+        )
     }
 
     fun reset(initialQuery: String = "") {
-        searchJob?.cancel()
-        requestVersion++
+        geocoder.cancel()
         mutableState.value = PlaceSearchUiState(query = initialQuery.trim())
     }
 
     fun cancelSearch() {
-        searchJob?.cancel()
-        requestVersion++
+        geocoder.cancel()
         mutableState.update { current ->
             if (current.status is PlaceSearchStatus.Loading) {
                 current.copy(status = PlaceSearchStatus.Idle)
@@ -109,78 +95,41 @@ class PlaceSearchViewModel(
     fun submitSearch(near: LatLng? = null) {
         val submittedQuery = mutableState.value.query.trim()
         if (submittedQuery.length < GEOCODE_MIN_QUERY_LENGTH) return
-
-        searchJob?.cancel()
-        val reqId = ++requestVersion
-        mutableState.update {
-            it.copy(
-                status = PlaceSearchStatus.Loading,
-                showStaleResults = false
-            )
-        }
-        launchSearch(submittedQuery = submittedQuery, near = near, reqId = reqId, applyDebounce = false)
+        mutableState.update { it.copy(showStaleResults = false) }
+        geocoder.search(
+            query = submittedQuery,
+            nearProvider = { near },
+            applyDebounce = false,
+            onState = ::applyAddressState
+        )
     }
 
-    private fun launchSearch(
-        submittedQuery: String,
-        near: LatLng?,
-        reqId: Long,
-        applyDebounce: Boolean
-    ) {
-        searchJob = viewModelScope.launch {
-            if (applyDebounce && debounceMillis > 0L) {
-                delay(debounceMillis)
-            }
-            ensureActive()
-            if (reqId != requestVersion) return@launch
-
-            val result = try {
-                withContext(ioDispatcher) {
-                    geocodingProvider.search(submittedQuery, near)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GeocodeResult.Error(GeocodeErrorKind.Network)
-            }
-
-            ensureActive()
-            if (reqId != requestVersion) return@launch
-
-            mutableState.update { current ->
-                when (result) {
-                    is GeocodeResult.Ok -> {
-                        val capped = result.items
-                            .filterNot { it.outOfServiceArea }
-                            .take(GEOCODE_MAX_RESULTS)
-                        if (capped.isEmpty()) {
-                            current.copy(
-                                status = PlaceSearchStatus.Empty,
-                                lastSuccessItems = emptyList(),
-                                showStaleResults = false
-                            )
-                        } else {
-                            current.copy(
-                                status = PlaceSearchStatus.Success(capped),
-                                lastSuccessItems = capped,
-                                showStaleResults = false
-                            )
-                        }
-                    }
-                    GeocodeResult.Empty -> current.copy(
-                        status = PlaceSearchStatus.Empty,
-                        lastSuccessItems = emptyList(),
-                        showStaleResults = false
-                    )
-                    is GeocodeResult.Error -> {
-                        val showStale = result.kind == GeocodeErrorKind.Network &&
-                            current.lastSuccessItems.isNotEmpty()
-                        current.copy(
-                            status = PlaceSearchStatus.Error(result.kind),
-                            showStaleResults = showStale
-                        )
-                    }
-                }
+    private fun applyAddressState(addressState: AddressSearchState) {
+        mutableState.update { current ->
+            when (addressState) {
+                AddressSearchState.Idle -> current.copy(
+                    status = PlaceSearchStatus.Idle,
+                    showStaleResults = false
+                )
+                AddressSearchState.Loading -> current.copy(
+                    status = PlaceSearchStatus.Loading,
+                    showStaleResults = false
+                )
+                AddressSearchState.Empty -> current.copy(
+                    status = PlaceSearchStatus.Empty,
+                    lastSuccessItems = emptyList(),
+                    showStaleResults = false
+                )
+                is AddressSearchState.Success -> current.copy(
+                    status = PlaceSearchStatus.Success(addressState.items),
+                    lastSuccessItems = addressState.items,
+                    showStaleResults = false
+                )
+                is AddressSearchState.Error -> current.copy(
+                    status = PlaceSearchStatus.Error(addressState.kind),
+                    showStaleResults = addressState.kind == GeocodeErrorKind.Network &&
+                        current.lastSuccessItems.isNotEmpty()
+                )
             }
         }
     }

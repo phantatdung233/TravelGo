@@ -15,7 +15,6 @@ import com.travelgo.app.feature.journey.domain.WalkRouteProvider
 import com.travelgo.app.feature.journey.domain.WalkSource
 import com.travelgo.app.feature.journey.domain.encodePolyline6
 import com.travelgo.app.feature.journey.domain.roundCoord4Key
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -120,45 +119,6 @@ class CachingWalkRouteProviderTest {
 
         assertEquals(WalkSource.Network, result.source)
         assertEquals(799.0, result.distanceMeters, 1e-6)
-    }
-
-    @Test
-    fun warmPersistsSuccessesCapsConcurrencyAndReportsFailures() = runBlocking {
-        val active = AtomicInteger(0)
-        val maxActive = AtomicInteger(0)
-        val stops = (1..14).map { idx -> LatLng(origin.latitude + idx * 0.001, origin.longitude) }
-        val remote = object : WalkRouteProvider {
-            override suspend fun route(from: LatLng, to: LatLng): WalkResult {
-                val nowActive = active.incrementAndGet()
-                maxActive.accumulateAndGet(nowActive, ::maxOf)
-                try {
-                    delay(15)
-                    val idx = kotlin.math.round((to.latitude - origin.latitude) / 0.001).toInt()
-                    return if (idx == 3 || idx == 9) {
-                        WalkResult.Error(WalkErrorKind.Timeout)
-                    } else {
-                        WalkResult.Ok(
-                            geometry = listOf(from, to),
-                            distanceMeters = 100.0 * idx,
-                            durationSeconds = 80 * idx,
-                            source = WalkSource.Network,
-                            retrievedAt = 50_000L
-                        )
-                    }
-                } finally {
-                    active.decrementAndGet()
-                }
-            }
-        }
-        val provider = CachingWalkRouteProvider(dao, remote, clock = { 50_000L })
-
-        val report = provider.warm(origin, stops, limit = 10)
-
-        assertTrue("Concurrency exceeded 10: ${maxActive.get()}", maxActive.get() <= 10)
-        assertEquals(12, report.succeeded)
-        assertEquals(2, report.failed.size)
-        assertTrue(report.failed.all { it.error == WalkErrorKind.Timeout })
-        assertEquals(12, dao.getAll().size)
     }
 
     @Test

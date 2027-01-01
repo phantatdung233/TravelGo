@@ -13,7 +13,7 @@ interface SessionPayload {
   exp: number;
 }
 
-export function constantTimeEqual(a: string, b: string): boolean {
+function constantTimeEqual(a: string, b: string): boolean {
   const hashA = crypto.createHash("sha256").update(a, "utf8").digest();
   const hashB = crypto.createHash("sha256").update(b, "utf8").digest();
   return crypto.timingSafeEqual(hashA, hashB);
@@ -33,7 +33,7 @@ function signPayload(encodedPayload: string, secret: string): string {
     .digest("hex");
 }
 
-export function createSessionToken(secret: string, nowMs: number = Date.now()): string {
+function createSessionToken(secret: string, nowMs: number = Date.now()): string {
   const payload: SessionPayload = {
     role: "admin",
     iat: nowMs,
@@ -44,7 +44,7 @@ export function createSessionToken(secret: string, nowMs: number = Date.now()): 
   return `${encoded}.${signature}`;
 }
 
-export function verifySessionToken(
+function verifySessionToken(
   token: string,
   secret: string,
   nowMs: number = Date.now(),
@@ -90,7 +90,7 @@ function parseBearerAuthHeader(request: FastifyRequest): {
   return { present: true, token: (match[1] ?? "").trim() };
 }
 
-export function isAdminAuthenticated(
+function isAdminAuthenticated(
   request: FastifyRequest,
   config: Pick<AppConfig, "adminPassword" | "sessionSecret">,
 ): boolean {

@@ -1,6 +1,6 @@
 package com.travelgo.app.feature.journey.domain
 
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.domain.NearbyStop
 import com.travelgo.app.core.domain.nearbyStops
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.LatLng
@@ -8,6 +8,7 @@ import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.Stop
+import com.travelgo.app.core.model.haversineMeters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,12 +16,6 @@ import kotlinx.coroutines.coroutineScope
 import java.util.PriorityQueue
 import kotlin.math.roundToInt
 
-/**
- * Thuật toán tìm đường xe buýt A→B thuần Kotlin bằng Dijkstra có trạng thái (`ADR-0001`)
- * kết hợp kiểm chứng đi bộ lười theo kiểu Lazy A* để chỉ gọi mạng cho đúng các đoạn đi bộ
- * xuất hiện trong nhóm phương án tiềm năng nhất (1–2 đợt gọi song song).
- * Hỗ trợ tối đa 1 đến 3 tuyến xe buýt (`maxTransfers` = 0, 1 hoặc 2).
- */
 class JourneyPlanner(
     data: BaselineData,
     private val walk: WalkRouteProvider,
@@ -110,30 +105,25 @@ class JourneyPlanner(
         }
 
         val walkSession = LazyWalkSession(walk)
-        val nearbyAllCache = HashMap<Int, List<Stop>>()
-        val nearbyLastLegCache = HashMap<Int, List<Stop>>()
+        val searchContext = SearchContext(
+            originLatLng = originLatLng,
+            destLatLng = destLatLng,
+            walkableOriginCandidates = walkableOriginCandidates,
+            walkableDestCandidates = walkableDestCandidates,
+            effectiveMaxTransfers = effectiveMaxTransfers,
+            lastLegBoardingsByStop = lastLegBoardingsByStop,
+            preLastLegBoardingsByStop = preLastLegBoardingsByStop,
+            lastLegStopGrid = lastLegStopGrid,
+            walkSession = walkSession
+        )
 
         var lastRankedCandidates: List<CandidatePlan> = emptyList()
 
         repeat(MAX_VERIFICATION_ROUNDS) {
-            val rankedCandidates = runOptimisticDijkstra(
-                originLatLng = originLatLng,
-                destLatLng = destLatLng,
-                walkableOriginCandidates = walkableOriginCandidates,
-                walkableDestCandidates = walkableDestCandidates,
-                effectiveMaxTransfers = effectiveMaxTransfers,
-                lastLegBoardingsByStop = lastLegBoardingsByStop,
-                preLastLegBoardingsByStop = preLastLegBoardingsByStop,
-                lastLegStopGrid = lastLegStopGrid,
-                walkSession = walkSession,
-                nearbyAllCache = nearbyAllCache,
-                nearbyLastLegCache = nearbyLastLegCache
-            )
+            val rankedCandidates = runOptimisticDijkstra(searchContext)
             lastRankedCandidates = rankedCandidates
 
             if (rankedCandidates.isEmpty()) {
-                // Nếu đồ thị không nối được và chưa gọi mạng lần nào, kiểm tra 1 đoạn đi bộ gần nhất
-                // để phân biệt đúng mất mạng (WalkUnavailable) với thực sự không có tuyến (NoRoute).
                 if (!walkSession.hasQueriedAny) {
                     val probeStop = walkableOriginCandidates.first().stop.location
                     if (!isSameWalkPoint(originLatLng, probeStop)) {
@@ -181,71 +171,100 @@ class JourneyPlanner(
         }
     }
 
-    private fun runOptimisticDijkstra(
-        originLatLng: LatLng,
-        destLatLng: LatLng,
-        walkableOriginCandidates: List<com.travelgo.app.core.domain.NearbyStop>,
-        walkableDestCandidates: List<com.travelgo.app.core.domain.NearbyStop>,
-        effectiveMaxTransfers: Int,
-        lastLegBoardingsByStop: Map<Int, List<VisitRef>>,
-        preLastLegBoardingsByStop: Map<Int, List<VisitRef>>,
-        lastLegStopGrid: SpatialGrid,
-        walkSession: LazyWalkSession,
-        nearbyAllCache: HashMap<Int, List<Stop>>,
-        nearbyLastLegCache: HashMap<Int, List<Stop>>
-    ): List<CandidatePlan> {
-        val originWalks = HashMap<Int, ResolvedWalk>()
-        for (candidate in walkableOriginCandidates) {
-            val stop = candidate.stop
-            val resolved = walkSession.lookupEndWalk(
-                from = originLatLng,
-                to = stop.location,
-                straightMeters = candidate.meters,
-                maxWalkMeters = config.maxEndWalkMeters,
-                reverseGeometry = false
-            ) ?: continue
-            originWalks[stop.id] = resolved
-        }
-
-        val destWalks = HashMap<Int, ResolvedWalk>()
-        for (candidate in walkableDestCandidates) {
-            val stop = candidate.stop
-            // Giữ đúng chiều khoá cache `(dest, stop)` và đảo chiều hình học khi materialize.
-            val resolved = walkSession.lookupEndWalk(
-                from = destLatLng,
-                to = stop.location,
-                straightMeters = candidate.meters,
-                maxWalkMeters = config.maxEndWalkMeters,
-                reverseGeometry = true
-            ) ?: continue
-            destWalks[stop.id] = resolved
-        }
-
+    private fun runOptimisticDijkstra(context: SearchContext): List<CandidatePlan> {
+        val originWalks = resolveEndWalks(
+            candidates = context.walkableOriginCandidates,
+            anchor = context.originLatLng,
+            reverseGeometry = false,
+            walkSession = context.walkSession
+        )
+        val destWalks = resolveEndWalks(
+            candidates = context.walkableDestCandidates,
+            anchor = context.destLatLng,
+            reverseGeometry = true,
+            walkSession = context.walkSession
+        )
         if (originWalks.isEmpty() || destWalks.isEmpty()) return emptyList()
 
-        val queue = PriorityQueue<QueueNode>(
-            compareBy<QueueNode>({ it.transfersUsed }, { it.totalSeconds }, { it.walkMeters })
+        val dijkstra = DijkstraState(
+            targetPoolSize = config.maxPlans + CANDIDATE_BACKUP_SLOTS,
+            destWalks = destWalks
         )
-        val bestCost = HashMap<Long, Double>()
-        val candidates = mutableListOf<CandidatePlan>()
-        val targetPoolSize = config.maxPlans + CANDIDATE_BACKUP_SLOTS
+        val firstLegBoardings = if (context.effectiveMaxTransfers == 0) {
+            context.lastLegBoardingsByStop
+        } else {
+            boardingsByStopId
+        }
+        seedInitialBoardings(originWalks, firstLegBoardings, dijkstra)
 
-        val firstLegBoardingsSource = when (effectiveMaxTransfers) {
-            0 -> lastLegBoardingsByStop
-            1 -> boardingsByStopId
-            else -> boardingsByStopId
+        while (dijkstra.queue.isNotEmpty()) {
+            val node = dijkstra.queue.poll() ?: break
+
+            if (node.transfersUsed > dijkstra.currentTransferTier) {
+                val keptSoFar = dedupeAndRankCandidates(dijkstra.candidates, limit = dijkstra.targetPoolSize)
+                if (keptSoFar.size >= dijkstra.targetPoolSize) break
+                if (keptSoFar.size >= config.maxPlans && keptSoFar.all { it.unverifiedPairs.isEmpty() }) break
+                dijkstra.currentTransferTier = node.transfersUsed
+                dijkstra.tierCutoffSeconds = null
+            }
+
+            val cutoff = dijkstra.tierCutoffSeconds
+            if (cutoff != null && node.totalSeconds > cutoff + EPSILON) continue
+
+            val stateKey = packState(node.dirIdx, node.visitIdx, node.transfersUsed)
+            val recorded = dijkstra.bestCost[stateKey]
+            if (recorded != null && node.totalSeconds > recorded + EPSILON) continue
+
+            val dir = directions[node.dirIdx]
+            val currentStopId = dir.stopIds[node.visitIdx]
+            val canAlight = node.visitIdx > node.boardVisitIdx && currentStopId != dir.stopIds[node.boardVisitIdx]
+
+            if (canAlight) {
+                relaxDestinationEdge(node, currentStopId, dijkstra)
+            }
+            relaxContinueOnDirection(node, dir, dijkstra)
+            if (canAlight && node.transfersUsed < context.effectiveMaxTransfers) {
+                relaxTransferEdges(node, currentStopId, context, dijkstra)
+            }
         }
 
+        return dedupeAndRankCandidates(dijkstra.candidates, limit = dijkstra.targetPoolSize)
+    }
+
+    private fun resolveEndWalks(
+        candidates: List<NearbyStop>,
+        anchor: LatLng,
+        reverseGeometry: Boolean,
+        walkSession: LazyWalkSession
+    ): HashMap<Int, ResolvedWalk> {
+        val result = HashMap<Int, ResolvedWalk>()
+        for (candidate in candidates) {
+            val stop = candidate.stop
+            val resolved = walkSession.lookupEndWalk(
+                from = anchor,
+                to = stop.location,
+                straightMeters = candidate.meters,
+                maxWalkMeters = config.maxEndWalkMeters,
+                reverseGeometry = reverseGeometry
+            ) ?: continue
+            result[stop.id] = resolved
+        }
+        return result
+    }
+
+    private fun seedInitialBoardings(
+        originWalks: Map<Int, ResolvedWalk>,
+        firstLegBoardings: Map<Int, List<VisitRef>>,
+        dijkstra: DijkstraState
+    ) {
         for ((originStopId, originWalk) in originWalks) {
-            val boardings = firstLegBoardingsSource[originStopId].orEmpty()
+            val boardings = firstLegBoardings[originStopId].orEmpty()
             for (ref in boardings) {
                 val dir = directions[ref.dirIdx]
                 val total = originWalk.seconds + dir.waitSeconds
                 val stateKey = packState(ref.dirIdx, ref.visitIdx, transfers = 0)
-                val prevBest = bestCost[stateKey]
-                if (prevBest == null || total < prevBest - EPSILON) {
-                    bestCost[stateKey] = total
-                    queue += QueueNode(
+                enqueueIfImproved(stateKey, total, dijkstra) {
+                    QueueNode(
                         dirIdx = ref.dirIdx,
                         visitIdx = ref.visitIdx,
                         transfersUsed = 0,
@@ -259,195 +278,230 @@ class JourneyPlanner(
                 }
             }
         }
+    }
 
-        var currentTransferTier = 0
-        var tierCutoffSeconds: Double? = null
-
-        while (queue.isNotEmpty()) {
-            val node = queue.poll() ?: break
-
-            if (node.transfersUsed > currentTransferTier) {
-                // Toàn bộ tầng transfersUsed nhỏ hơn đã duyệt xong: nếu đã đủ phương án tốt nhất thì dừng!
-                val keptSoFar = dedupeAndRankCandidates(candidates, limit = targetPoolSize)
-                if (keptSoFar.size >= targetPoolSize) {
-                    break
-                }
-                if (keptSoFar.size >= config.maxPlans && keptSoFar.all { it.unverifiedPairs.isEmpty() }) {
-                    break
-                }
-                currentTransferTier = node.transfersUsed
-                tierCutoffSeconds = null
+    private fun relaxDestinationEdge(
+        node: QueueNode,
+        currentStopId: Int,
+        dijkstra: DijkstraState
+    ) {
+        val destWalk = dijkstra.destWalks[currentStopId] ?: return
+        val lastRide = RideSlice(
+            dirIdx = node.dirIdx,
+            boardVisitIdx = node.boardVisitIdx,
+            alightVisitIdx = node.visitIdx
+        )
+        val rides = if (node.prevRides.isEmpty()) listOf(lastRide) else node.prevRides + lastRide
+        val missingPairs = buildList {
+            node.originWalk.unverifiedPair?.let(::add)
+            node.transferWalks.forEach { it?.unverifiedPair?.let(::add) }
+            destWalk.unverifiedPair?.let(::add)
+        }
+        dijkstra.candidates += CandidatePlan(
+            originWalk = node.originWalk,
+            rides = rides,
+            transferWalks = node.transferWalks,
+            destWalk = destWalk,
+            totalSecondsDouble = node.totalSeconds + destWalk.seconds,
+            walkMeters = node.walkMeters + destWalk.meters,
+            transferCount = node.transfersUsed,
+            unverifiedPairs = missingPairs
+        )
+        if (dijkstra.candidates.size >= dijkstra.targetPoolSize) {
+            val kept = dedupeAndRankCandidates(dijkstra.candidates, limit = dijkstra.targetPoolSize)
+            if (kept.size >= dijkstra.targetPoolSize && kept.last().transferCount == dijkstra.currentTransferTier) {
+                dijkstra.tierCutoffSeconds = kept.last().totalSecondsDouble
             }
+        }
+    }
 
-            val cutoff = tierCutoffSeconds
-            if (cutoff != null && node.totalSeconds > cutoff + EPSILON) {
-                // Bỏ qua các nút còn lại cùng tầng chắc chắn chậm hơn top targetPoolSize đã có.
-                continue
-            }
+    private fun relaxContinueOnDirection(
+        node: QueueNode,
+        dir: GraphDirection,
+        dijkstra: DijkstraState
+    ) {
+        val nextVisitIdx = node.visitIdx + 1
+        if (nextVisitIdx >= dir.stopIds.size) return
+        val segSeconds = dir.cumulativeSeconds[nextVisitIdx] - dir.cumulativeSeconds[node.visitIdx]
+        val nextTotal = node.totalSeconds + segSeconds
+        val nextKey = packState(node.dirIdx, nextVisitIdx, node.transfersUsed)
+        enqueueIfImproved(nextKey, nextTotal, dijkstra) {
+            node.copy(
+                visitIdx = nextVisitIdx,
+                totalSeconds = nextTotal
+            )
+        }
+    }
 
-            val stateKey = packState(node.dirIdx, node.visitIdx, node.transfersUsed)
-            val recorded = bestCost[stateKey]
-            if (recorded != null && node.totalSeconds > recorded + EPSILON) continue
+    private fun relaxTransferEdges(
+        node: QueueNode,
+        currentStopId: Int,
+        context: SearchContext,
+        dijkstra: DijkstraState
+    ) {
+        val nextTransfers = node.transfersUsed + 1
+        val remainingAfterThis = context.effectiveMaxTransfers - nextTransfers
+        val targetBoardingsMap = when (remainingAfterThis) {
+            0 -> context.lastLegBoardingsByStop
+            1 -> context.preLastLegBoardingsByStop
+            else -> boardingsByStopId
+        }
+        val finishedRide = RideSlice(
+            dirIdx = node.dirIdx,
+            boardVisitIdx = node.boardVisitIdx,
+            alightVisitIdx = node.visitIdx
+        )
+        val updatedRides = if (node.prevRides.isEmpty()) listOf(finishedRide) else node.prevRides + finishedRide
 
-            val dir = directions[node.dirIdx]
-            val currentStopId = dir.stopIds[node.visitIdx]
-            val boardStopId = dir.stopIds[node.boardVisitIdx]
-            val hasRidden = node.visitIdx > node.boardVisitIdx
+        relaxSameStopTransfers(
+            node = node,
+            currentStopId = currentStopId,
+            nextTransfers = nextTransfers,
+            updatedRides = updatedRides,
+            targetBoardingsMap = targetBoardingsMap,
+            dijkstra = dijkstra
+        )
 
-            // 2a. Cạnh trạm xuống cuối → điểm đến
-            if (hasRidden && currentStopId != boardStopId) {
-                val destWalk = destWalks[currentStopId]
-                if (destWalk != null) {
-                    val lastRide = RideSlice(
-                        dirIdx = node.dirIdx,
-                        boardVisitIdx = node.boardVisitIdx,
-                        alightVisitIdx = node.visitIdx
-                    )
-                    val rides = if (node.prevRides.isEmpty()) {
-                        listOf(lastRide)
-                    } else {
-                        node.prevRides + lastRide
-                    }
-                    val missingPairs = buildList {
-                        node.originWalk.unverifiedPair?.let(::add)
-                        node.transferWalks.forEach { it?.unverifiedPair?.let(::add) }
-                        destWalk.unverifiedPair?.let(::add)
-                    }
-                    candidates += CandidatePlan(
-                        originWalk = node.originWalk,
-                        rides = rides,
-                        transferWalks = node.transferWalks,
-                        destWalk = destWalk,
-                        totalSecondsDouble = node.totalSeconds + destWalk.seconds,
-                        walkMeters = node.walkMeters + destWalk.meters,
-                        transferCount = node.transfersUsed,
-                        unverifiedPairs = missingPairs
-                    )
-                    if (candidates.size >= targetPoolSize) {
-                        val kept = dedupeAndRankCandidates(candidates, limit = targetPoolSize)
-                        if (kept.size >= targetPoolSize && kept.last().transferCount == currentTransferTier) {
-                            tierCutoffSeconds = kept.last().totalSecondsDouble
-                        }
-                    }
-                }
-            }
+        if (config.maxTransferWalkMeters > 0) {
+            relaxWalkTransfers(
+                node = node,
+                currentStopId = currentStopId,
+                nextTransfers = nextTransfers,
+                remainingAfterThis = remainingAfterThis,
+                updatedRides = updatedRides,
+                targetBoardingsMap = targetBoardingsMap,
+                context = context,
+                dijkstra = dijkstra
+            )
+        }
+    }
 
-            // 2b. Đi tiếp trên cùng chiều tuyến
-            val nextVisitIdx = node.visitIdx + 1
-            if (nextVisitIdx < dir.stopIds.size) {
-                val segSeconds = dir.cumulativeSeconds[nextVisitIdx] - dir.cumulativeSeconds[node.visitIdx]
-                val nextTotal = node.totalSeconds + segSeconds
-                val nextKey = packState(node.dirIdx, nextVisitIdx, node.transfersUsed)
-                val prevBest = bestCost[nextKey]
-                if (prevBest == null || nextTotal < prevBest - EPSILON) {
-                    bestCost[nextKey] = nextTotal
-                    queue += node.copy(
-                        visitIdx = nextVisitIdx,
-                        totalSeconds = nextTotal
-                    )
-                }
-            }
-
-            // 2c. Cạnh chuyển tuyến sang tuyến khác
-            if (node.transfersUsed < effectiveMaxTransfers && hasRidden && currentStopId != boardStopId) {
-                val nextTransfers = node.transfersUsed + 1
-                val remainingAfterThis = effectiveMaxTransfers - nextTransfers
-                val targetBoardingsMap = when (remainingAfterThis) {
-                    0 -> lastLegBoardingsByStop
-                    1 -> preLastLegBoardingsByStop
-                    else -> boardingsByStopId
-                }
-                val finishedRide = RideSlice(
-                    dirIdx = node.dirIdx,
-                    boardVisitIdx = node.boardVisitIdx,
-                    alightVisitIdx = node.visitIdx
+    private fun relaxSameStopTransfers(
+        node: QueueNode,
+        currentStopId: Int,
+        nextTransfers: Int,
+        updatedRides: List<RideSlice>,
+        targetBoardingsMap: Map<Int, List<VisitRef>>,
+        dijkstra: DijkstraState
+    ) {
+        val sameStopTargets = targetBoardingsMap[currentStopId].orEmpty()
+        for (ref in sameStopTargets) {
+            if (isRouteAlreadyUsed(ref.dirIdx, updatedRides)) continue
+            val nextDir = directions[ref.dirIdx]
+            val nextTotal = node.totalSeconds + nextDir.waitSeconds
+            val nextKey = packState(ref.dirIdx, ref.visitIdx, nextTransfers)
+            enqueueIfImproved(nextKey, nextTotal, dijkstra) {
+                QueueNode(
+                    dirIdx = ref.dirIdx,
+                    visitIdx = ref.visitIdx,
+                    transfersUsed = nextTransfers,
+                    totalSeconds = nextTotal,
+                    walkMeters = node.walkMeters,
+                    originWalk = node.originWalk,
+                    prevRides = updatedRides,
+                    transferWalks = node.transferWalks + null,
+                    boardVisitIdx = ref.visitIdx
                 )
-                val updatedRides = if (node.prevRides.isEmpty()) {
-                    listOf(finishedRide)
-                } else {
-                    node.prevRides + finishedRide
-                }
-                val currentStop = stopsById.getValue(currentStopId)
+            }
+        }
+    }
 
-                // Cùng trạm (StationId): chi phí đi bộ = 0, không gọi WalkRouteProvider.
-                val sameStopTargets = targetBoardingsMap[currentStopId].orEmpty()
-                for (ref in sameStopTargets) {
-                    if (isRouteAlreadyUsed(ref.dirIdx, updatedRides)) continue
-                    val nextDir = directions[ref.dirIdx]
-                    val nextTotal = node.totalSeconds + nextDir.waitSeconds
-                    val nextKey = packState(ref.dirIdx, ref.visitIdx, nextTransfers)
-                    val prevBest = bestCost[nextKey]
-                    if (prevBest == null || nextTotal < prevBest - EPSILON) {
-                        bestCost[nextKey] = nextTotal
-                        queue += QueueNode(
-                            dirIdx = ref.dirIdx,
-                            visitIdx = ref.visitIdx,
-                            transfersUsed = nextTransfers,
-                            totalSeconds = nextTotal,
-                            walkMeters = node.walkMeters,
-                            originWalk = node.originWalk,
-                            prevRides = updatedRides,
-                            transferWalks = node.transferWalks + null,
-                            boardVisitIdx = ref.visitIdx
-                        )
-                    }
-                }
+    private fun relaxWalkTransfers(
+        node: QueueNode,
+        currentStopId: Int,
+        nextTransfers: Int,
+        remainingAfterThis: Int,
+        updatedRides: List<RideSlice>,
+        targetBoardingsMap: Map<Int, List<VisitRef>>,
+        context: SearchContext,
+        dijkstra: DijkstraState
+    ) {
+        val currentStop = stopsById.getValue(currentStopId)
+        val nearbyTargets = if (remainingAfterThis == 0) {
+            context.nearbyLastLegCache.getOrPut(currentStopId) {
+                context.lastLegStopGrid.nearby(
+                    center = currentStop.location,
+                    radiusMeters = config.maxTransferWalkMeters.toDouble()
+                )
+            }
+        } else {
+            context.nearbyAllCache.getOrPut(currentStopId) {
+                allStopsGrid.nearby(
+                    center = currentStop.location,
+                    radiusMeters = config.maxTransferWalkMeters.toDouble()
+                )
+            }
+        }
+        for (targetStop in nearbyTargets) {
+            if (targetStop.id == currentStopId) continue
+            val targetBoardings = targetBoardingsMap[targetStop.id].orEmpty()
+            if (targetBoardings.isEmpty()) continue
+            val transferWalk = context.walkSession.lookupTransferWalk(
+                from = currentStop.location,
+                to = targetStop.location,
+                maxWalkMeters = config.maxTransferWalkMeters
+            ) ?: continue
 
-                // Khác trạm trong ngưỡng maxTransferWalkMeters
-                if (config.maxTransferWalkMeters > 0) {
-                    val nearbyTargets = if (remainingAfterThis == 0) {
-                        nearbyLastLegCache.getOrPut(currentStopId) {
-                            lastLegStopGrid.nearby(
-                                center = currentStop.location,
-                                radiusMeters = config.maxTransferWalkMeters.toDouble()
-                            )
-                        }
-                    } else {
-                        nearbyAllCache.getOrPut(currentStopId) {
-                            allStopsGrid.nearby(
-                                center = currentStop.location,
-                                radiusMeters = config.maxTransferWalkMeters.toDouble()
-                            )
-                        }
-                    }
-                    for (targetStop in nearbyTargets) {
-                        if (targetStop.id == currentStopId) continue
-                        val targetBoardings = targetBoardingsMap[targetStop.id].orEmpty()
-                        if (targetBoardings.isEmpty()) continue
-                        val transferWalk = walkSession.lookupTransferWalk(
-                            from = currentStop.location,
-                            to = targetStop.location,
-                            maxWalkMeters = config.maxTransferWalkMeters
-                        ) ?: continue
-
-                        for (ref in targetBoardings) {
-                            if (isRouteAlreadyUsed(ref.dirIdx, updatedRides)) continue
-                            val nextDir = directions[ref.dirIdx]
-                            val nextTotal = node.totalSeconds + transferWalk.seconds + nextDir.waitSeconds
-                            val nextKey = packState(ref.dirIdx, ref.visitIdx, nextTransfers)
-                            val prevBest = bestCost[nextKey]
-                            if (prevBest == null || nextTotal < prevBest - EPSILON) {
-                                bestCost[nextKey] = nextTotal
-                                queue += QueueNode(
-                                    dirIdx = ref.dirIdx,
-                                    visitIdx = ref.visitIdx,
-                                    transfersUsed = nextTransfers,
-                                    totalSeconds = nextTotal,
-                                    walkMeters = node.walkMeters + transferWalk.meters,
-                                    originWalk = node.originWalk,
-                                    prevRides = updatedRides,
-                                    transferWalks = node.transferWalks + transferWalk,
-                                    boardVisitIdx = ref.visitIdx
-                                )
-                            }
-                        }
-                    }
+            for (ref in targetBoardings) {
+                if (isRouteAlreadyUsed(ref.dirIdx, updatedRides)) continue
+                val nextDir = directions[ref.dirIdx]
+                val nextTotal = node.totalSeconds + transferWalk.seconds + nextDir.waitSeconds
+                val nextKey = packState(ref.dirIdx, ref.visitIdx, nextTransfers)
+                enqueueIfImproved(nextKey, nextTotal, dijkstra) {
+                    QueueNode(
+                        dirIdx = ref.dirIdx,
+                        visitIdx = ref.visitIdx,
+                        transfersUsed = nextTransfers,
+                        totalSeconds = nextTotal,
+                        walkMeters = node.walkMeters + transferWalk.meters,
+                        originWalk = node.originWalk,
+                        prevRides = updatedRides,
+                        transferWalks = node.transferWalks + transferWalk,
+                        boardVisitIdx = ref.visitIdx
+                    )
                 }
             }
         }
-
-        return dedupeAndRankCandidates(candidates, limit = targetPoolSize)
     }
+
+    private inline fun enqueueIfImproved(
+        stateKey: Long,
+        nextTotalSeconds: Double,
+        dijkstra: DijkstraState,
+        createNode: () -> QueueNode
+    ) {
+        val prevBest = dijkstra.bestCost[stateKey]
+        if (prevBest == null || nextTotalSeconds < prevBest - EPSILON) {
+            dijkstra.bestCost[stateKey] = nextTotalSeconds
+            dijkstra.queue += createNode()
+        }
+    }
+
+    private class SearchContext(
+        val originLatLng: LatLng,
+        val destLatLng: LatLng,
+        val walkableOriginCandidates: List<NearbyStop>,
+        val walkableDestCandidates: List<NearbyStop>,
+        val effectiveMaxTransfers: Int,
+        val lastLegBoardingsByStop: Map<Int, List<VisitRef>>,
+        val preLastLegBoardingsByStop: Map<Int, List<VisitRef>>,
+        val lastLegStopGrid: SpatialGrid,
+        val walkSession: LazyWalkSession,
+        val nearbyAllCache: HashMap<Int, List<Stop>> = HashMap(),
+        val nearbyLastLegCache: HashMap<Int, List<Stop>> = HashMap()
+    )
+
+    private class DijkstraState(
+        val targetPoolSize: Int,
+        val destWalks: Map<Int, ResolvedWalk>,
+        val queue: PriorityQueue<QueueNode> = PriorityQueue(
+            compareBy<QueueNode>({ it.transfersUsed }, { it.totalSeconds }, { it.walkMeters })
+        ),
+        val bestCost: HashMap<Long, Double> = HashMap(),
+        val candidates: MutableList<CandidatePlan> = mutableListOf(),
+        var currentTransferTier: Int = 0,
+        var tierCutoffSeconds: Double? = null
+    )
 
     private fun isRouteAlreadyUsed(dirIdx: Int, rides: List<RideSlice>): Boolean {
         val targetRouteId = directions[dirIdx].routeId

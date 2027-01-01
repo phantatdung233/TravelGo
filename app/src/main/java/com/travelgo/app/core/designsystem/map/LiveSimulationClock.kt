@@ -21,11 +21,6 @@ private class SimulationClockState(
         if (tickVersion >= 0) lastMillis else lastMillis
 }
 
-/**
- * Đồng hồ mô phỏng định kỳ (mặc định 1 giây) tự động dừng khi màn hình bị tắt,
- * chuyển sang tab khác (`LocalTabActive = false`) hoặc vòng đời rời trạng thái `RESUMED`,
- * và cập nhật tức thì mốc thời gian mới ngay khi hoạt động trở lại mà không gây chớp khung hình cũ.
- */
 @Composable
 fun rememberSimulationClockMillis(
     enabled: Boolean,

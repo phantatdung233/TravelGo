@@ -5,10 +5,6 @@ import com.travelgo.app.feature.journey.domain.WalkErrorKind
 import com.travelgo.app.feature.journey.domain.WalkResult
 import com.travelgo.app.feature.journey.domain.WalkRouteProvider
 
-/**
- * Thử nhà cung cấp đường đi bộ chính trước; nếu gặp lỗi dịch vụ/mạng/timeout
- * thì tự động chuyển sang nhà cung cấp dự phòng. Không giấu lỗi khi cả hai cùng lỗi.
- */
 class FallbackWalkRouteProvider(
     private val primary: WalkRouteProvider,
     private val secondary: WalkRouteProvider

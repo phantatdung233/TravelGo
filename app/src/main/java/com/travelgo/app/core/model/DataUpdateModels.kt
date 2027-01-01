@@ -76,13 +76,32 @@ enum class DataUpdateFailureReason {
     ACTIVATION_FAILED
 }
 
+fun DataUpdateFailureReason.toUserMessage(): String = when (this) {
+    DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
+        "Không thể kết nối tới máy chủ dữ liệu. Vui lòng kiểm tra kết nối mạng và thử lại."
+    DataUpdateFailureReason.SERVER_ERROR ->
+        "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi."
+    DataUpdateFailureReason.INVALID_METADATA ->
+        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ hoặc chưa sẵn sàng."
+    DataUpdateFailureReason.DOWNLOAD_FAILED ->
+        "Không tải được gói dữ liệu xe buýt từ máy chủ. Vui lòng thử lại."
+    DataUpdateFailureReason.CHECKSUM_MISMATCH ->
+        "Mã kiểm tra SHA-256 không khớp. Đã từ chối gói mới."
+    DataUpdateFailureReason.EXTRACT_FAILED ->
+        "Không thể giải nén gói dữ liệu xe buýt tải về."
+    DataUpdateFailureReason.VALIDATION_FAILED ->
+        "Gói dữ liệu mới thiếu tệp hoặc không hợp lệ."
+    DataUpdateFailureReason.ACTIVATION_FAILED ->
+        "Không thể chuyển sang bản dữ liệu mới."
+}
+
 sealed interface DataUpdateResult {
     data class Updated(
         val manifest: DatasetManifest,
         val source: ActiveDataSource.Remote
     ) : DataUpdateResult
 
-    data class UpToDate(val currentVersion: String) : DataUpdateResult
+    data object UpToDate : DataUpdateResult
     data object Throttled : DataUpdateResult
     data class Failed(
         val reason: DataUpdateFailureReason,
@@ -100,9 +119,6 @@ data class DataUpdatePersistedState(
 
 data class DataUpdateSummary(
     val version: String? = null,
-    val sourceLabel: String = "Chưa đồng bộ",
-    val checking: Boolean = false,
-    val errorMessage: String? = null,
     val datasetSummary: String? = null
 )
 

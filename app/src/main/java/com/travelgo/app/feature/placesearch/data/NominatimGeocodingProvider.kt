@@ -38,12 +38,6 @@ data class NominatimPlaceDto(
     val type: String? = null
 )
 
-/**
- * Adapter gọi dịch vụ Nominatim công cộng (`GET /search`) theo `ADR-0006`:
- * - Mọi lượt gọi mạng đi qua [GeocodeRateLimiter] toàn cục (`1 yêu cầu/giây`).
- * - Gửi header `User-Agent` định danh ứng dụng và `Accept: application/json`.
- * - Không tự retry khi gặp mã `429` hoặc `5xx`.
- */
 class NominatimGeocodingProvider(
     private val rateLimiter: GeocodeRateLimiter,
     private val client: OkHttpClient = defaultClient(),
@@ -153,7 +147,7 @@ class NominatimGeocodingProvider(
                 GeocodeResult.Error(GeocodeErrorKind.Server)
             }
             parsed.isEmpty() -> GeocodeResult.Empty
-            else -> GeocodeResult.Ok(items = parsed, fromCache = false)
+            else -> GeocodeResult.Ok(items = parsed)
         }
     }
 

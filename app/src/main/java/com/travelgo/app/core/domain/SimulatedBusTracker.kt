@@ -7,6 +7,7 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.SIMULATED_ARRIVING_SOON_THRESHOLD_SECONDS
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.averageMinutes
+import com.travelgo.app.core.model.haversineMeters
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -24,21 +25,17 @@ private const val MAX_PARSED_TRIP_MINUTES = 360.0
 private const val DEFAULT_DWELL_MILLIS = 14_000L
 private val SIGNED_INT_TOKEN = Regex("(?<!\\d)-?\\d+")
 
-// SplitMix64 golden-ratio & finalizer mixing constants for deterministic per-(route, direction) phase offsets.
-private const val SPLITMIX64_GAMMA = -7046029254386353131L // 0x9E3779B97F4A7C15
-private const val SPLITMIX64_MIX1 = -4658895280553007687L // 0xBF58476D1CE4E5B9
-private const val SPLITMIX64_MIX2 = -7723592293110705685L // 0x94D049BB133111EB
-private const val SPLITMIX64_SEED = 5871781006564002453L // 0x517CC1B727220A95
+private const val SPLITMIX64_GAMMA = -7046029254386353131L
+private const val SPLITMIX64_MIX1 = -4658895280553007687L
+private const val SPLITMIX64_MIX2 = -7723592293110705685L
+private const val SPLITMIX64_SEED = 5871781006564002453L
 
 data class SimulatedBusPosition(
     val id: String,
     val routeId: Int,
     val directionIndex: Int,
-    val busIndex: Int,
     val position: LatLng,
-    val bearingDegrees: Float,
-    val isDwelling: Boolean,
-    val dwellingStopId: Int? = null
+    val bearingDegrees: Float
 )
 
 data class SimulatedStopEta(
@@ -83,7 +80,6 @@ class SimulatedBusTracker private constructor(
         val cycleMillis: Long,
         val phaseOffsetMillis: Long,
         val dwellMillis: Long,
-        val visitStopIds: IntArray,
         val visitIndicesByStopId: Map<Int, IntArray>,
         val visitArrivalMillis: LongArray
     )
@@ -123,15 +119,6 @@ class SimulatedBusTracker private constructor(
             }
         }
         return result
-    }
-
-    fun nextEtaForStop(
-        stopId: Int,
-        routeId: Int,
-        nowMillis: Long
-    ): SimulatedStopEta? {
-        val directions = directionsByStopThenRoute[stopId]?.get(routeId) ?: return null
-        return computeBestEta(stopId, routeId, directions, nowMillis)
     }
 
     fun nextEtasForStop(
@@ -238,11 +225,8 @@ class SimulatedBusTracker private constructor(
                 id = busId,
                 routeId = schedule.routeId,
                 directionIndex = schedule.directionIndex,
-                busIndex = busIndex,
                 position = geometry.visitDwellPositions[visitIndex],
-                bearingDegrees = geometry.visitDwellBearings[visitIndex],
-                isDwelling = true,
-                dwellingStopId = schedule.visitStopIds[visitIndex]
+                bearingDegrees = geometry.visitDwellBearings[visitIndex]
             )
         }
 
@@ -260,11 +244,8 @@ class SimulatedBusTracker private constructor(
             id = busId,
             routeId = schedule.routeId,
             directionIndex = schedule.directionIndex,
-            busIndex = busIndex,
             position = point,
-            bearingDegrees = bearing,
-            isDwelling = false,
-            dwellingStopId = null
+            bearingDegrees = bearing
         )
     }
 
@@ -432,10 +413,9 @@ class SimulatedBusTracker private constructor(
             }
             val totalTravelMillis = (cycleMillis - visitCount.toLong() * dwellMillis).coerceAtLeast(1L)
 
-            val visitStopIds = IntArray(visitCount) { visits[it].stopId }
             val visitIndicesByStopId = buildMap<Int, MutableList<Int>> {
                 for (idx in 0 until visitCount) {
-                    getOrPut(visitStopIds[idx]) { mutableListOf() }.add(idx)
+                    getOrPut(visits[idx].stopId) { mutableListOf() }.add(idx)
                 }
             }.mapValues { (_, indices) -> indices.toIntArray() }
 
@@ -462,7 +442,6 @@ class SimulatedBusTracker private constructor(
                 cycleMillis = cycleMillis,
                 phaseOffsetMillis = phaseOffsetMillis,
                 dwellMillis = dwellMillis,
-                visitStopIds = visitStopIds,
                 visitIndicesByStopId = visitIndicesByStopId,
                 visitArrivalMillis = visitArrivalMillis
             )
@@ -496,8 +475,6 @@ class SimulatedBusTracker private constructor(
                 visitDwellPositions.add(
                     if (v == 0) legs[0].points.first() else legs[v - 1].points.last()
                 )
-                // Preserve outgoing bearing while dwelling at origin/intermediate stops,
-                // and preserve incoming bearing at the terminal stop.
                 visitDwellBearings[v] = if (v < visitCount - 1) {
                     legs[v].initialBearing
                         ?: (if (v > 0) legs[v - 1].finalBearing else null)

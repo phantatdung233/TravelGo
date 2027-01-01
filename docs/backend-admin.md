@@ -16,11 +16,11 @@ Web Admin (React + Leaflet) ──(Cookie/Bearer)──▶ Backend API (Fastify 
 Android App (com.travelgo.app) ◀──(HTTP public)── GET /api/releases/latest & package.zip
    ├─ Lần đầu mở app: InitialSyncScreen tải ~800 KB → kiểm SHA-256 → lưu cache cục bộ
    ├─ Các lần sau: mở ngay offline + kiểm tra ngầm bản mới
-   └─ Dữ liệu cá nhân (Yêu thích, Lịch sử, Cache đi bộ): giữ cục bộ trong Room v4
+   └─ Dữ liệu cá nhân (Trạm/Tuyến yêu thích, Lịch sử, Cache đi bộ & địa chỉ): giữ cục bộ trong Room v6
 ```
 
-- **`backend/`**: Node.js (`>= 22.5`), TypeScript, Fastify 5 (`@fastify/static` same-origin SPA), `@libsql/client` (SQLite cục bộ cho dev/test và Turso Cloud trên production), Zod, JSZip. Quản trị toàn bộ **Tuyến**, **Chiều tuyến**, **Trạm**, **Lượt trạm**, **Đoạn hình dạng** và lịch sử phát hành; đóng gói snapshot `.zip` bất biến kèm `SHA-256` (lưu cục bộ hoặc xuất bản trực tiếp lên GitHub Releases + `gh-pages`).
-- **`admin-web/`**: React 19, Vite 6, TypeScript, Tailwind CSS 4, Leaflet (OpenStreetMap). Giao diện quản trị trực quan: CRUD Tuyến (`DRAFT`/`PUBLISHED`/`ARCHIVED`), bản đồ kéo-thả Trạm, biên tập Chiều tuyến + **Auto-snap** bám đường / chỉnh tay đỉnh polyline, kiểm định, **Publish** và **Rollback** một chạm.
+- **`backend/`**: Node.js (`>= 22.0`), TypeScript, Fastify 5 (`@fastify/static` same-origin SPA), `@libsql/client` (SQLite cục bộ cho dev/test và Turso Cloud trên production), Zod, JSZip. Tổ chức dịch vụ theo miền trách nhiệm: `services/transit/{routeOps,stopOps,directionOps}.ts` sau facade `TransitService`, bộ đọc/đóng gói dữ liệu công bố dùng chung `services/publishedDataset.ts` cho cả `ValidationService` lẫn `ReleaseService`, dịch vụ Auto-snap `routingSnapService.ts`, và nhà máy `createReleaseStorage(config)` trong `storage/createReleaseStorage.ts` (lưu cục bộ hoặc xuất bản trực tiếp lên GitHub Releases + `gh-pages`).
+- **`admin-web/`**: React 19, Vite 6, TypeScript, Tailwind CSS 4 (`@theme` semantic tokens), Leaflet (OpenStreetMap). Giao diện quản trị trực quan: CRUD Tuyến (`DRAFT`/`PUBLISHED`/`ARCHIVED`), bản đồ kéo-thả Trạm, biên tập Chiều tuyến + **Auto-snap** bám đường / chỉnh tay đỉnh polyline, kiểm định, **Publish** và **Rollback** một chạm.
 - **`app/`**: Ứng dụng Android không nhúng JSON nền trong APK và không phụ thuộc Firebase; đồng bộ gói snapshot qua `HttpDataUpdateRemoteSource` (OkHttp).
 
 ## 2. Cấu hình môi trường (`backend/.env`)
@@ -114,12 +114,12 @@ Mọi yêu cầu chưa xác thực vào `/api/admin/*` (trừ `/api/admin/auth/l
    - Tuyến mới hoặc đang biên tập dang dở đặt trạng thái `DRAFT`; tuyến ngừng khai thác đặt `ARCHIVED`.
    - Khi kiểm định và phát hành, backend chỉ xuất các tuyến `PUBLISHED`, nên tuyến `DRAFT` không bao giờ chặn việc phát hành bản sửa gấp cho các tuyến đang hoạt động.
 2. **Kiểm định (`Validate`)**:
-   - Kiểm tra toàn bộ bất biến mà `BaselineDataParser` trên Android yêu cầu: mỗi tuyến `PUBLISHED` có đúng 2 chiều, mỗi chiều ≥ 2 trạm, `stationOrder` liên tục, toạ độ nằm trong vùng TP.HCM (`lat 10.3..11.7`, `lng 105.8..107.6`), giá vé / giãn cách / giờ hoạt động hợp lệ, lượt đầu `pathPoints` rỗng và mọi lượt sau có ≥ 2 điểm `lng,lat`.
+   - Đọc tập dữ liệu công bố một lần qua `loadPublishedDataset` (`backend/src/services/publishedDataset.ts`) và kiểm tra toàn bộ bất biến mà `BaselineDataParser` trên Android yêu cầu: mỗi tuyến `PUBLISHED` có đúng 2 chiều, mỗi chiều ≥ 2 trạm, `stationOrder` liên tục, toạ độ nằm trong vùng TP.HCM (`lat 10.3..11.7`, `lng 105.8..107.6`), giá vé / giãn cách / giờ hoạt động hợp lệ, lượt đầu `pathPoints` rỗng và mọi lượt sau có ≥ 2 điểm `lng,lat`.
    - Mọi trạm mồ côi (không thuộc chiều tuyến `PUBLISHED` nào) tự động bị loại khỏi snapshot xuất ra.
    - Nếu còn lỗi, `POST /api/admin/releases/publish` từ chối với `422 Unprocessable Entity` kèm danh sách lỗi chi tiết theo tuyến/chiều/thứ tự trạm.
 3. **Phát hành (`Publish`)**:
    - Chọn mức tăng SemVer (`patch` / `minor` / `major`) và nhập ghi chú phát hành.
-   - Backend tính `sizeBytes` và `SHA-256` cho từng tệp JSON (`stops.json`, `directions.json`, `routes.json`), tạo `manifest.json`, nén `.zip`, tính `SHA-256` cho gói `.zip`, lưu qua `ReleaseStorage` rồi đánh dấu bản mới là `is_active = 1` trong transaction SQLite.
+   - Backend tái sử dụng ngay tập `PublishedDataset` đã kiểm định trong cùng transaction để tạo snapshot qua `buildPublishedSnapshot`, tính `sizeBytes` và `SHA-256` cho từng tệp JSON (`stops.json`, `directions.json`, `routes.json`), tạo `manifest.json`, nén `.zip`, tính `SHA-256` cho gói `.zip`, lưu qua `ReleaseStorage` rồi đánh dấu bản mới là `is_active = 1`.
 4. **Khôi phục (`Rollback`) theo SemVer tăng tiến**:
    - Khi rollback về một bản cũ (ví dụ `1.0.0` khi hiện tại đang là `1.0.1`), backend đọc lại gói lưu trữ của `1.0.0`, giữ nguyên từng byte của `stops.json`, `directions.json`, `routes.json`, cập nhật `manifest.json` sang số phiên bản **tăng tiến mới** (`1.0.2`), ghi `rollbackFromVersion = "1.0.0"` và kích hoạt `1.0.2`.
    - Nhờ SemVer luôn tăng tiến (`1.0.2 > 1.0.1`), mọi máy Android tự động cập nhật lùi về dữ liệu cũ mà không vi phạm quy tắc chống hạ phiên bản.
@@ -130,16 +130,17 @@ Mọi yêu cầu chưa xác thực vào `/api/admin/*` (trừ `/api/admin/auth/l
 
 `app/build.gradle.kts` đọc URL máy chủ theo thứ tự ưu tiên:
 1. Thuộc tính Gradle: `-PTRAVELGO_API_BASE_URL=https://api.example.com`
-2. Khoá `api.base.url` trong `local.properties`
-3. Giá trị mặc định theo build type:
+2. Biến môi trường: `TRAVELGO_API_BASE_URL=https://api.example.com`
+3. Khoá `api.base.url` trong `local.properties` (bản Release chỉ nhận giá trị `https://...`, tuyệt đối không rò `http://...` từ máy phát triển)
+4. Giá trị mặc định theo build type:
    - **Debug**: `http://10.0.2.2:3001` (địa chỉ loopback host máy tính từ Android Emulator). Kết nối HTTP không mã hoá (`usesCleartextTraffic="true"`) chỉ được bật trong `app/src/debug/AndroidManifest.xml` (ghi đè `usesCleartextTraffic="false"` trong `app/src/main/AndroidManifest.xml`).
-   - **Release**: `https://api.travelgo.app` (bắt buộc HTTPS cả trong manifest, `app/build.gradle.kts`, lẫn `HttpDataUpdateRemoteSource` với `followSslRedirects = false`; giá trị `api.base.url=http://...` trong `local.properties` không bao giờ rò sang bản Release).
+   - **Release**: `https://api.travelgo.app` (bắt buộc HTTPS cả trong manifest, guard `:app:verifyReleaseApiBaseUrl` trong `app/build.gradle.kts`, lẫn `HttpDataUpdateRemoteSource` với `followSslRedirects = false`).
 
 ### Đổi địa chỉ máy chủ ngay trong bản Debug (không cần build lại APK)
 
 Khi chạy trên điện thoại thật cùng mạng Wi-Fi với máy chạy Backend (`HOST=0.0.0.0`), bạn có thể đổi địa chỉ sang `http://<LAN-IP>:3001` trực tiếp trong thẻ **Địa chỉ máy chủ (Debug)** tại:
 - Màn hình khởi tạo đồng bộ `InitialSyncScreen` (khi đồng bộ lần đầu gặp lỗi kết nối), hoặc
-- **Cài đặt → Phiên bản dữ liệu** (lưu vào DataStore Preferences qua `ServerEndpointStore`, bấm **Mặc định** để quay về `BuildConfig.API_BASE_URL`).
+- **Cài đặt → Dữ liệu tuyến ngoại tuyến** (màn **Phiên bản dữ liệu**, lưu vào DataStore Preferences qua `ServerEndpointStore`, bấm **Mặc định** để quay về `BuildConfig.API_BASE_URL`).
 
 ## 7. Sao lưu SQLite & chuyển đổi `ReleaseStorage` (GitHub Releases / S3 / R2)
 
@@ -157,19 +158,18 @@ rsync -a backend/storage/releases/ /duong-dan-backup/releases/
 
 ### Chuyển `ReleaseStorage` sang GitHub Releases + `gh-pages` hoặc S3 / Cloudflare R2
 
-Lớp trừu tượng lưu trữ nằm tại `backend/src/storage/releaseStorage.ts` (kèm adapter có sẵn `GitHubReleaseStorage` tại `backend/src/storage/githubReleaseStorage.ts` tự động kích hoạt khi cấu hình `GITHUB_STORAGE_REPO` và `GITHUB_STORAGE_TOKEN` — xem [docs/production-deploy.md](./production-deploy.md)).
+Lớp trừu tượng lưu trữ nằm tại `backend/src/storage/releaseStorage.ts` và được khởi tạo tập trung qua hàm `createReleaseStorage(config)` tại `backend/src/storage/createReleaseStorage.ts` (được gọi trong `bootstrapServer` / `buildApp` của `backend/src/app.ts` và trong `backend/src/seed.ts`). Adapter `GitHubReleaseStorage` tại `backend/src/storage/githubReleaseStorage.ts` tự động kích hoạt khi cấu hình `GITHUB_STORAGE_REPO` và `GITHUB_STORAGE_TOKEN` (xem [docs/production-deploy.md](./production-deploy.md)).
 
 ```ts
 export interface ReleaseStorage {
   save(key: string, buffer: Buffer): Promise<void>;
   read(key: string): Promise<Buffer | null>;
-  exists(key: string): Promise<boolean>;
   getPublicUrl?(key: string): string | null;
   publishLatest?(latest: PublicReleaseDto): Promise<void>;
 }
 ```
 
 Để mở rộng sang S3/R2:
-1. Tạo một adapter mới (ví dụ `S3ReleaseStorage implements ReleaseStorage`) thực thi 3 phương thức `save` (`PutObject`), `read` (`GetObject`) và `exists` (`HeadObject`).
-2. Truyền adapter đó vào `buildApp({ config, releaseStorage })` tại `backend/src/server.ts` và `backend/src/seed.ts`.
-3. (Tuỳ chọn) Nếu muốn Android tải trực tiếp từ CDN/R2 thay vì qua Backend proxy, trả URL tuyệt đối `https://...` trong trường `url` của `GET /api/releases/latest` — `HttpDataUpdateRemoteSource` trên Android hỗ trợ sẵn cả đường dẫn tương đối lẫn URL tuyệt đối.
+1. Tạo một adapter mới (ví dụ `S3ReleaseStorage implements ReleaseStorage`) thực thi 2 phương thức bắt buộc `save` (`PutObject`) và `read` (`GetObject`), cùng tuỳ chọn `getPublicUrl` / `publishLatest`.
+2. Trả adapter đó từ `createReleaseStorage(config)` trong `backend/src/storage/createReleaseStorage.ts` (hoặc truyền qua `bootstrapServer({ config, releaseStorage })` / `buildApp({ config, releaseStorage })`).
+3. (Tuỳ chọn) Nếu muốn Android tải trực tiếp từ CDN/R2 thay vì qua Backend proxy, trả URL tuyệt đối `https://...` từ `getPublicUrl(key)` — `HttpDataUpdateRemoteSource` trên Android hỗ trợ sẵn cả đường dẫn tương đối lẫn URL tuyệt đối.

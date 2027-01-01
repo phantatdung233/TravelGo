@@ -28,10 +28,10 @@ import com.travelgo.app.core.model.StopVisit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,9 +106,6 @@ class HomeViewModelTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1200),
             timeOfTrip = "60",
-            totalTrip = "100",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R60:0")
         )
         return BaselineData(
@@ -201,7 +198,7 @@ class HomeViewModelTest {
         assertEquals("ben thanh", success.query)
         assertEquals(listOf(60), success.results.routes.map { it.routeId })
         assertEquals(listOf(1), success.results.stops.map { it.stationId })
-        assertEquals(listOf(1L), success.results.favorites.map { it.placeId })
+        assertEquals(listOf(1), success.results.savedStops.map { it.stationId })
 
         model.updateSearchQuery("khong co ket qua")
         idleMain(150L)
@@ -275,85 +272,6 @@ class HomeViewModelTest {
         assertEquals(listOf(1), success.results.stops.map { it.stationId })
     }
 
-    @Test fun homeViewModelComputesNearestStopWithRouteNumbers() {
-        val s1 = Stop(1, "Bến Thành", "Q1", LatLng(10.7720, 106.6980), "ben thanh")
-        val s2 = Stop(2, "Chợ Lớn", "Q5", LatLng(10.7510, 106.6530), "cho lon")
-        val r1 = Route(
-            id = 1,
-            routeNo = "01",
-            name = "Bến Thành - Chợ Lớn",
-            type = "Phổ thông - Có trợ giá",
-            operator = "Bảo Yến",
-            fareVnd = 6000,
-            headway = Headway(10, 15),
-            operatingHours = OperatingHours(300, 1230),
-            timeOfTrip = "35",
-            totalTrip = "80",
-            timetableIn = "",
-            timetableOut = "",
-            directionIds = listOf("R1:0")
-        )
-        val r2 = Route(
-            id = 2,
-            routeNo = "D4",
-            name = "Vinhomes GP - BX Sài Gòn",
-            type = "Phổ thông - Có trợ giá",
-            operator = "Công ty TNHH Vận tải sinh thái Vinbus",
-            fareVnd = 7000,
-            headway = Headway(15, 20),
-            operatingHours = OperatingHours(300, 1320),
-            timeOfTrip = "55",
-            totalTrip = "90",
-            timetableIn = "",
-            timetableOut = "",
-            directionIds = listOf("R2:0")
-        )
-        val r3 = Route(
-            id = 3,
-            routeNo = "109",
-            name = "BX Sài Gòn - Sân bay",
-            type = "Phổ thông - Không trợ giá",
-            operator = "Phương Trang",
-            fareVnd = 15000,
-            headway = Headway(15, 20),
-            operatingHours = OperatingHours(360, 1320),
-            timeOfTrip = "45",
-            totalTrip = "30",
-            timetableIn = "",
-            timetableOut = "",
-            directionIds = listOf("R3:0")
-        )
-        val visits = listOf(
-            StopVisit(1, 0, ShapeSegment(emptyList(), 0.0)),
-            StopVisit(2, 1, ShapeSegment(listOf(s1.location, s2.location), 4000.0))
-        )
-        val multiRouteBaseline = BaselineData(
-            manifest = DatasetManifest("1.0.0", "2026-11-29", 3_932_160L, emptyMap(), DatasetCounts(3, 3, 2, 6)),
-            stops = listOf(s1, s2),
-            directions = listOf(
-                RouteDirection("R1:0", 1, 0, "Chiều đi", visits),
-                RouteDirection("R2:0", 2, 0, "Chiều đi", visits),
-                RouteDirection("R3:0", 3, 0, "Chiều đi", visits)
-            ),
-            routes = listOf(r1, r2, r3)
-        )
-        val model = HomeViewModel(
-            dataRepository = fakeDataRepo(multiRouteBaseline),
-            debounceMillis = 0L,
-            searchDispatcher = Dispatchers.Unconfined
-        )
-        idleMain()
-
-        model.updateLocation(LatLng(10.7721, 106.6981))
-        idleMain()
-
-        val nearest = model.state.value.nearestStop
-        assertNotNull(nearest)
-        assertEquals(1, nearest!!.stationId)
-        assertEquals("Bến Thành", nearest.name)
-        assertEquals(listOf("01", "109", "D4"), nearest.routeNumbers)
-    }
-
     @Test fun togglingFavoritesOnRealBaselineIsFastWithoutRebuildingFullSearchIndex() = runBlocking {
         val realData = AssetDataRepository(::readTestBaselineResource).loadBaseline()
         val stopsRepo = FakeHomeFavoriteStopsRepository()
@@ -366,7 +284,6 @@ class HomeViewModelTest {
             searchDispatcher = Dispatchers.Unconfined
         )
         idleMain()
-        // Warm up once
         routesRepo.toggle(realData.routes.first().id)
         idleMain()
 
@@ -377,7 +294,6 @@ class HomeViewModelTest {
             idleMain()
         }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        println("PERF_HOME_FAVORITE_TOGGLE_10X_MS=$elapsedMs")
         assertTrue(
             "Expected 10 favorite toggles on real 4,279-stop baseline to stay under 50ms on main thread, took ${elapsedMs}ms",
             elapsedMs < 50.0
@@ -414,13 +330,11 @@ class HomeViewModelTest {
         )
         idleMain()
 
-        // Query < 3 chars không gọi geocode
         model.updateSearchQuery("La")
         idleMain(400L)
         assertEquals(emptyList<String>(), queries)
         assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
 
-        // Gõ nhanh liên tiếp: chỉ gọi geocode 1 lần cho từ khoá cuối cùng
         model.updateSearchQuery("Land")
         assertEquals(AddressSearchState.Loading, model.state.value.addressSearchState)
         idleMain(150L)
@@ -435,8 +349,35 @@ class HomeViewModelTest {
             model.state.value.addressSearchState
         )
 
-        // Xoá từ khoá đặt lại trạng thái địa chỉ về Idle
         model.clearSearch()
         assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
+    }
+
+    @Test fun updateSearchQueryEmitsSearchQueryAndAddressStateAtomically() = runBlocking {
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult = GeocodeResult.Empty
+        }
+        val model = HomeViewModel(
+            dataRepository = fakeDataRepo(),
+            geocodingProvider = fakeGeocode,
+            debounceMillis = 50L,
+            addressDebounceMillis = 300L,
+            searchDispatcher = Dispatchers.Unconfined,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        idleMain()
+
+        val emissions = mutableListOf<HomeUiState>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            model.state.collect { emissions += it }
+        }
+        emissions.clear()
+
+        model.updateSearchQuery("Landmark 81")
+
+        assertEquals(1, emissions.size)
+        assertEquals("Landmark 81", emissions.single().searchQuery)
+        assertEquals(AddressSearchState.Loading, emissions.single().addressSearchState)
+        collectJob.cancel()
     }
 }

@@ -14,7 +14,7 @@ const snapBodySchema = z.object({
     .max(25, "Tối đa 25 điểm tọa độ mỗi lần bám đường bộ"),
 });
 
-export interface AdminRoutingRoutesDeps {
+interface AdminRoutingRoutesDeps {
   routingSnapService: RoutingSnapService;
   requireAdminAuth: preHandlerHookHandler;
 }

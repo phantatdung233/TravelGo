@@ -8,14 +8,14 @@ import {
 const DEFAULT_API_BASE_URL = "https://api.github.com";
 const DEFAULT_UPLOADS_BASE_URL = "https://uploads.github.com";
 const DEFAULT_PAGES_BRANCH = "gh-pages";
-export const DEFAULT_GITHUB_TIMEOUT_MS = 30_000;
+const DEFAULT_GITHUB_TIMEOUT_MS = 30_000;
 const GITHUB_API_VERSION = "2022-11-28";
 const USER_AGENT = "TravelGo-Backend-CMS";
 
 const DATASET_KEY_PREFIX = "baseline-";
 const DATASET_KEY_SUFFIX = ".zip";
 
-export interface ParsedDatasetStorageKey {
+interface ParsedDatasetStorageKey {
   safeKey: string;
   version: string;
   tag: string;
@@ -72,7 +72,7 @@ interface GitHubContentsDto {
   encoding?: string;
 }
 
-export interface GitHubReleaseStorageOptions {
+interface GitHubReleaseStorageOptions {
   repo: string;
   token: string;
   pagesBranch?: string;
@@ -103,7 +103,6 @@ async function formatGitHubError(operation: string, res: Response): Promise<stri
       }
     }
   } catch {
-    // Ignore body read failures on error responses.
   }
   return detail
     ? `GitHub API error during ${operation}: HTTP ${res.status} (${detail})`
@@ -163,15 +162,6 @@ export class GitHubReleaseStorage implements ReleaseStorage {
   getPublicUrl(key: string): string {
     const { tag, assetName } = parseDatasetStorageKey(key);
     return `https://github.com/${this.repo}/releases/download/${tag}/${assetName}`;
-  }
-
-  async exists(key: string): Promise<boolean> {
-    const { tag, assetName } = parseDatasetStorageKey(key);
-    const release = await this.findReleaseByTag(tag);
-    if (!release) {
-      return false;
-    }
-    return (release.assets ?? []).some((asset) => asset.name === assetName);
   }
 
   async read(key: string): Promise<Buffer | null> {
@@ -320,7 +310,6 @@ export class GitHubReleaseStorage implements ReleaseStorage {
       );
     }
 
-    // Bootstrap an isolated orphan branch containing `.nojekyll` via Git Data API.
     const blobRes = await this.requestFetch(`${this.apiBaseUrl}/repos/${this.repo}/git/blobs`, {
       method: "POST",
       headers: this.apiHeaders({ "Content-Type": "application/json" }),
@@ -387,7 +376,6 @@ export class GitHubReleaseStorage implements ReleaseStorage {
     if (createRefRes.ok) {
       return;
     }
-    // Handle concurrent creation cleanly if another instance created the branch first.
     if (createRefRes.status === 422) {
       const recheck = await this.requestFetch(refUrl, {
         method: "GET",

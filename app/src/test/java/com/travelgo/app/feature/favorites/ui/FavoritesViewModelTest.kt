@@ -73,8 +73,8 @@ class FavoritesViewModelTest {
     private fun sampleBaseline(): BaselineData {
         val s1 = Stop(35, "Bến xe buýt Sài Gòn", "Quận 1", LatLng(10.77, 106.69), "ben xe buyt sai gon")
         val s2 = Stop(10, "Chợ Bến Thành", "Quận 1", LatLng(10.772, 106.698), "cho ben thanh")
-        val r1 = Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", "120", "", "", listOf("R1:0"))
-        val r19 = Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", "100", "", "", listOf("R19:0"))
+        val r1 = Route(1, "01", "Bến Thành - Chợ Lớn", "Có trợ giá", "Test", 5000, Headway(8, 12), OperatingHours(300, 1230), "35", listOf("R1:0"))
+        val r19 = Route(19, "19", "Bến Thành - ĐH Quốc Gia", "Có trợ giá", "Test", 7000, Headway(10, 15), OperatingHours(300, 1260), "60", listOf("R19:0"))
         val visits = listOf(
             StopVisit(35, 0, ShapeSegment(emptyList(), 0.0)),
             StopVisit(10, 1, ShapeSegment(listOf(s1.location, s2.location), 500.0))
@@ -121,6 +121,42 @@ class FavoritesViewModelTest {
 
         model.setQuery("ben thanh")
         assertEquals("ben thanh", model.state.value.query)
+    }
+
+    @Test
+    fun filtersSavedStopsAndSavedRoutesByQueryInViewModel() {
+        val stopsRepo = FakeFavoriteStopsRepo(linkedSetOf(35, 10))
+        val routesRepo = FakeFavoriteRoutesRepo(setOf(19, 1))
+        val model = FavoritesViewModel(
+            favoriteStopsRepository = stopsRepo,
+            favoriteRoutesRepository = routesRepo,
+            dataRepository = dataRepo(),
+            computeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("01", "19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.setQuery("cho ben")
+        assertEquals(listOf(10), model.state.value.filteredStops.map { it.stationId })
+        assertTrue(model.state.value.filteredRoutes.isEmpty())
+
+        model.setQuery("19")
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.setQuery("quoc gia")
+        assertTrue(model.state.value.filteredStops.isEmpty())
+        assertEquals(listOf("19"), model.state.value.filteredRoutes.map { it.routeNo })
+
+        model.toggleSavedRoute(19)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(model.state.value.filteredRoutes.isEmpty())
+
+        model.setQuery("")
+        assertEquals(listOf(35, 10), model.state.value.filteredStops.map { it.stationId })
+        assertEquals(listOf("01"), model.state.value.filteredRoutes.map { it.routeNo })
     }
 
     @Test

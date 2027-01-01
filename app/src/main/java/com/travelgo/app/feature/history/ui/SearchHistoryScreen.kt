@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppDialog
 import com.travelgo.app.core.designsystem.components.AppEmptyCard
+import com.travelgo.app.core.designsystem.components.AppRetryCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.SearchHistoryEntry
@@ -103,19 +103,11 @@ fun SearchHistoryScreen(
                 }
             }
             is SearchHistoryUiState.Error -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = onRetry) { Text("Thử lại") }
-                }
+                AppRetryCard(
+                    message = state.message,
+                    onRetry = onRetry,
+                    inCard = false
+                )
             }
             is SearchHistoryUiState.Success -> {
                 LazyColumn(

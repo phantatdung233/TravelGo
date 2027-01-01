@@ -79,7 +79,6 @@ abstract class SearchHistoryScreenChecks {
         compose.onNodeWithTag("history-delete-7").performClick()
         assertEquals(7L, deletedId)
 
-        // Nút xoá hết trên thanh tiêu đề là nút icon (không hiện chữ "Xoá hết" trước khi mở hộp thoại)
         compose.onNodeWithText("Xoá hết").assertDoesNotExist()
         compose.onNodeWithTag("history-clear-all")
             .assertIsDisplayed()

@@ -106,7 +106,7 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 300.0,
             fare = normalFare(1)
         )
-        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, routeNumbers)
         val overlay = PlanOverlayMapper.map(plan, origin, destination, stopsById, directionsById)
         var backPressed = false
 
@@ -153,11 +153,18 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 190.0,
             fare = normalFare(2)
         )
-        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, routeNumbers)
+        val overlay = PlanOverlayMapper.map(plan, origin, destination, stopsById, directionsById)
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(timeline = timeline)
+                PlanMapDetailScreen(
+                    timeline = timeline,
+                    overlay = overlay,
+                    myLocation = null,
+                    onBack = {},
+                    planMapContent = { _, modifier -> Box(modifier) }
+                )
             }
         }
 
@@ -180,11 +187,18 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 145.0,
             fare = normalFare(2)
         )
-        val crossTimeline = PlanTimelineMapper.map(crossStopPlan, destination, stopsById, directionsById, routeNumbers)
+        val crossTimeline = PlanTimelineMapper.map(crossStopPlan, destination, stopsById, routeNumbers)
+        val crossOverlay = PlanOverlayMapper.map(crossStopPlan, origin, destination, stopsById, directionsById)
 
         compose.setContent {
             TravelGoTheme {
-                PlanDetailContent(timeline = crossTimeline)
+                PlanMapDetailScreen(
+                    timeline = crossTimeline,
+                    overlay = crossOverlay,
+                    myLocation = null,
+                    onBack = {},
+                    planMapContent = { _, modifier -> Box(modifier) }
+                )
             }
         }
 
@@ -208,7 +222,7 @@ abstract class PlanDetailSheetChecks {
             walkMeters = 300.0,
             fare = normalFare(1)
         )
-        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, directionsById, routeNumbers)
+        val timeline = PlanTimelineMapper.map(plan, destination, stopsById, routeNumbers)
         val overlay = PlanOverlayMapper.map(plan, origin, destination, stopsById, directionsById)
         var openedOverlay: MapFocusOverlay? = null
 

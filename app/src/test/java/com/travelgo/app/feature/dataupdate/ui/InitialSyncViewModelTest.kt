@@ -169,13 +169,11 @@ class InitialSyncViewModelTest {
         assertTrue(vm.state.value.status is InitialSyncStatus.Failed)
         assertEquals(1, attempts)
 
-        // Invalid URL shows error without triggering another sync
         vm.updateServerUrl("bad-url")
         shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(vm.state.value.serverUrlError)
         assertEquals(1, attempts)
 
-        // Valid LAN URL saves override and retries sync -> Ready
         vm.updateServerUrl("http://192.168.1.42:3001/")
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(vm.state.value.serverUrlError)

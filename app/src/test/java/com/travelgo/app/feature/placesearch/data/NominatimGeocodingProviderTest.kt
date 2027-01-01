@@ -96,7 +96,6 @@ class NominatimGeocodingProviderTest {
         assertTrue(request.getHeader("User-Agent")!!.startsWith("TravelGo/"))
         assertEquals("application/json", request.getHeader("Accept"))
 
-        assertFalse(result.fromCache)
         assertEquals(1, result.items.size)
         assertEquals("268 Lý Thường Kiệt", result.items[0].shortName)
         assertEquals("Phường 14, Quận 10, TP.HCM", result.items[0].secondaryAddress)

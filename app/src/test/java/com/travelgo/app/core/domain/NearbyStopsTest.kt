@@ -4,6 +4,7 @@ import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Stop
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.normalizeQuery
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

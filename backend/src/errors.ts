@@ -51,8 +51,6 @@ export class NotFoundError extends AppError {
 }
 
 export class StopInUseError extends AppError {
-  readonly referencingRoutes: StopRouteRefDto[];
-
   constructor(stopId: number, referencingRoutes: StopRouteRefDto[]) {
     const routeList = [...new Set(referencingRoutes.map((ref) => ref.routeNo))].join(", ");
     super(
@@ -61,15 +59,11 @@ export class StopInUseError extends AppError {
       `Không thể xóa trạm #${stopId} vì đang được sử dụng bởi các tuyến: ${routeList}`,
       { referencingRoutes },
     );
-    this.referencingRoutes = referencingRoutes;
   }
 }
 
 export class ValidationError extends AppError {
-  readonly report: ValidationReportDto;
-
   constructor(report: ValidationReportDto, message = "Dữ liệu tuyến xuất bản chưa hợp lệ") {
     super(422, "VALIDATION_FAILED", message, { report });
-    this.report = report;
   }
 }

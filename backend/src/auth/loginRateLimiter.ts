@@ -1,15 +1,15 @@
 export const DEFAULT_LOGIN_MAX_ATTEMPTS = 10;
 export const DEFAULT_LOGIN_WINDOW_MS = 15 * 60 * 1000;
-export const DEFAULT_LOGIN_MAX_ENTRIES = 10_000;
+const DEFAULT_LOGIN_MAX_ENTRIES = 10_000;
 
-export interface LoginRateLimiterOptions {
+interface LoginRateLimiterOptions {
   maxAttempts?: number;
   windowMs?: number;
   maxEntries?: number;
   nowMs?: () => number;
 }
 
-export interface LoginRateLimitCheckResult {
+interface LoginRateLimitCheckResult {
   allowed: boolean;
   retryAfterSeconds: number;
 }
@@ -79,7 +79,6 @@ export class LoginRateLimiter {
     active.push(now);
 
     if (this.attemptsByKey.has(key)) {
-      // Refresh insertion order so active keys are not evicted first.
       this.attemptsByKey.delete(key);
     } else {
       while (this.attemptsByKey.size >= this.maxEntries) {

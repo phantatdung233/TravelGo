@@ -47,6 +47,10 @@ import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.MapPolyline
 import com.travelgo.app.core.designsystem.map.MapViewport
 import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.TravelGoMapCallbacks
+import com.travelgo.app.core.designsystem.map.TravelGoMapCamera
+import com.travelgo.app.core.designsystem.map.TravelGoMapContent
+import com.travelgo.app.core.designsystem.map.TravelGoMapNetwork
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.LocationPermissionState
@@ -91,23 +95,31 @@ fun MapScreen(
             mapContent(Modifier.fillMaxSize(), locationRequest)
         } else {
             TravelGoMap(
-                points = stationPoints,
-                polylines = polylines,
-                styledMarkers = styledMarkers,
-                busMarkers = busMarkers,
-                cameraPoints = cameraPoints,
-                highlightedIndex = selectedStation,
-                onPointClick = { if (it in stationPoints.indices) onMarker(it) },
-                myLocation = state.myLocation,
-                mode = MapMode.Full,
-                onTap = onTap,
-                modifier = Modifier.fillMaxSize(),
-                offline = !state.online,
-                locationRequest = locationRequest,
-                retryTrigger = retryRequest,
-                onTileError = onTileError,
-                onCenterChanged = onCenterChanged,
-                onViewportChanged = onViewportChanged
+                content = TravelGoMapContent(
+                    points = stationPoints,
+                    polylines = polylines,
+                    styledMarkers = styledMarkers,
+                    busMarkers = busMarkers,
+                    myLocation = state.myLocation,
+                    highlightedIndex = selectedStation
+                ),
+                camera = TravelGoMapCamera(
+                    mode = MapMode.Full,
+                    cameraPoints = cameraPoints,
+                    locationRequest = locationRequest
+                ),
+                network = TravelGoMapNetwork(
+                    offline = !state.online,
+                    retryTrigger = retryRequest
+                ),
+                callbacks = TravelGoMapCallbacks(
+                    onTap = onTap,
+                    onTileError = onTileError,
+                    onPointClick = { if (it in stationPoints.indices) onMarker(it) },
+                    onCenterChanged = onCenterChanged,
+                    onViewportChanged = onViewportChanged
+                ),
+                modifier = Modifier.fillMaxSize()
             )
         }
         Column(

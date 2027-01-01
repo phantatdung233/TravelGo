@@ -32,7 +32,7 @@ const listRoutesQuerySchema = z.object({
   category: z.string().optional(),
 });
 
-export interface AdminRoutesRoutesDeps {
+interface AdminRoutesRoutesDeps {
   transitService: TransitService;
   requireAdminAuth: preHandlerHookHandler;
 }
@@ -93,23 +93,7 @@ export async function registerAdminRoutesRoutes(
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID tuyến");
       const patch = updateRouteSchema.parse(request.body ?? {});
-      const existing = await deps.transitService.getRoute(id);
-      return deps.transitService.updateRoute(id, {
-        routeNo: patch.routeNo ?? existing.routeNo,
-        name: patch.name ?? existing.name,
-        type: patch.type ?? existing.type,
-        operator: patch.operator ?? existing.operator,
-        fareVnd: patch.fareVnd ?? existing.fareVnd,
-        headwayMin: patch.headwayMin ?? existing.headwayMin,
-        headwayMax: patch.headwayMax ?? existing.headwayMax,
-        startMinutes: patch.startMinutes ?? existing.startMinutes,
-        endMinutes: patch.endMinutes ?? existing.endMinutes,
-        timeOfTrip: patch.timeOfTrip ?? existing.timeOfTrip,
-        totalTrip: patch.totalTrip ?? existing.totalTrip,
-        timetableIn: patch.timetableIn ?? existing.timetableIn,
-        timetableOut: patch.timetableOut ?? existing.timetableOut,
-        status: patch.status ?? existing.status,
-      });
+      return deps.transitService.updateRoute(id, patch);
     },
   );
 

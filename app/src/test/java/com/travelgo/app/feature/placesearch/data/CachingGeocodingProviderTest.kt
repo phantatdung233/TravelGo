@@ -17,7 +17,6 @@ import com.travelgo.app.core.model.buildGeocodeCacheKey
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -62,25 +61,24 @@ class CachingGeocodingProviderTest {
         val remote = object : GeocodingProvider {
             override suspend fun search(query: String, near: LatLng?): GeocodeResult {
                 calls.incrementAndGet()
-                return GeocodeResult.Ok(listOf(samplePlace), fromCache = false)
+                return GeocodeResult.Ok(listOf(samplePlace))
             }
         }
         val provider = CachingGeocodingProvider(dao, remote, clock = { now })
 
         val first = provider.search("Chợ Bến Thành", near) as GeocodeResult.Ok
         assertEquals(1, calls.get())
-        assertFalse(first.fromCache)
+        assertEquals(listOf(samplePlace), first.items)
 
         now += GEOCODE_CACHE_TTL_MILLIS - 1_000L
         val cached = provider.search("cho ben thanh", LatLng(10.7721, 106.6984)) as GeocodeResult.Ok
         assertEquals(1, calls.get())
-        assertTrue(cached.fromCache)
         assertEquals(listOf(samplePlace), cached.items)
 
         now += 2_000L
         val refreshed = provider.search("Chợ Bến Thành", near) as GeocodeResult.Ok
         assertEquals(2, calls.get())
-        assertFalse(refreshed.fromCache)
+        assertEquals(listOf(samplePlace), refreshed.items)
     }
 
     @Test
@@ -111,12 +109,11 @@ class CachingGeocodingProviderTest {
         )
         val remote = object : GeocodingProvider {
             override suspend fun search(query: String, near: LatLng?): GeocodeResult =
-                GeocodeResult.Ok(listOf(samplePlace), fromCache = false)
+                GeocodeResult.Ok(listOf(samplePlace))
         }
         val provider = CachingGeocodingProvider(dao, remote, clock = { 10_500L })
 
         val result = provider.search("Chợ Bến Thành", near) as GeocodeResult.Ok
-        assertFalse(result.fromCache)
         assertEquals(listOf(samplePlace), result.items)
     }
 
@@ -159,7 +156,6 @@ class CachingGeocodingProviderTest {
         val provider = CachingGeocodingProvider(dao, remote, clock = { 10_500L })
 
         val result = provider.search("Chợ Bến Thành", near) as GeocodeResult.Ok
-        assertTrue(result.fromCache)
         assertEquals(listOf("Chợ Bến Thành"), result.items.map { it.shortName })
     }
 }

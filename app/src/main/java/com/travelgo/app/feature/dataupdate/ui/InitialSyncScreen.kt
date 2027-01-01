@@ -409,7 +409,6 @@ private fun DrawScope.drawTransitCurves(
     val nodeRadius = 5.5.dp.toPx()
     val nodeStroke = 2.dp.toPx()
 
-    // Tuyến cong phía trên
     val topPath = Path().apply {
         moveTo(-w * 0.04f, h * 0.22f)
         cubicTo(w * 0.22f, h * 0.19f, w * 0.34f, h * 0.28f, w * 0.58f, h * 0.24f)
@@ -419,7 +418,6 @@ private fun DrawScope.drawTransitCurves(
     drawStopNode(Offset(w * 0.15f, h * 0.215f), nodeRadius, nodeFillColor, mintCurveColor, nodeStroke)
     drawStopNode(Offset(w * 0.705f, h * 0.22f), nodeRadius, nodeFillColor, mintCurveColor, nodeStroke)
 
-    // Tuyến nét đứt giữa màn hình
     val midPath = Path().apply {
         moveTo(-w * 0.03f, h * 0.61f)
         cubicTo(w * 0.20f, h * 0.59f, w * 0.34f, h * 0.67f, w * 0.62f, h * 0.61f)
@@ -437,7 +435,6 @@ private fun DrawScope.drawTransitCurves(
     drawStopNode(Offset(w * 0.24f, h * 0.624f), nodeRadius, nodeFillColor, dashedCurveColor, nodeStroke)
     drawStopNode(Offset(w * 0.83f, h * 0.568f), nodeRadius, nodeFillColor, dashedCurveColor, nodeStroke)
 
-    // Tuyến hổ phách phía dưới (đi ngang đường chân trời TP.HCM)
     val bottomPath = Path().apply {
         moveTo(w * 0.05f, h * 0.775f)
         cubicTo(w * 0.26f, h * 0.72f, w * 0.44f, h * 0.78f, w * 0.68f, h * 0.72f)
@@ -478,7 +475,6 @@ private fun DrawScope.drawHcmcSkyline(skylineColor: Color) {
         lineTo(w * 0.295f, h * 0.835f)
         lineTo(w * 0.35f, h * 0.835f)
         lineTo(w * 0.35f, h * 0.875f)
-        // Tháp dạng Bitexco bên trái trung tâm
         lineTo(w * 0.385f, h * 0.875f)
         lineTo(w * 0.39f, h * 0.785f)
         lineTo(w * 0.415f, h * 0.77f)
@@ -488,7 +484,6 @@ private fun DrawScope.drawHcmcSkyline(skylineColor: Color) {
         lineTo(w * 0.49f, h * 0.84f)
         lineTo(w * 0.555f, h * 0.84f)
         lineTo(w * 0.555f, h * 0.865f)
-        // Landmark 81 nổi bật phía phải trung tâm
         lineTo(w * 0.615f, h * 0.865f)
         lineTo(w * 0.615f, h * 0.79f)
         lineTo(w * 0.635f, h * 0.79f)
@@ -500,7 +495,6 @@ private fun DrawScope.drawHcmcSkyline(skylineColor: Color) {
         lineTo(w * 0.695f, h * 0.785f)
         lineTo(w * 0.715f, h * 0.785f)
         lineTo(w * 0.715f, h * 0.865f)
-        // Các khối nhà phía phải
         lineTo(w * 0.76f, h * 0.865f)
         lineTo(w * 0.76f, h * 0.82f)
         lineTo(w * 0.825f, h * 0.82f)

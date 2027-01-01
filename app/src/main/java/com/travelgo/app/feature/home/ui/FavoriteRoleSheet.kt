@@ -27,7 +27,7 @@ import com.travelgo.app.core.domain.SearchResult
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FavoriteRoleSheet(
-    favorite: SearchResult.FavoriteResult,
+    favorite: SearchResult.SavedStopResult,
     onDismiss: () -> Unit,
     onUseAsOrigin: () -> Unit,
     onUseAsDestination: () -> Unit

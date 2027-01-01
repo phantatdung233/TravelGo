@@ -12,7 +12,7 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-export interface RoutePickerDropdownProps {
+interface RoutePickerDropdownProps {
   routes: AdminRouteDto[];
   selectedRouteId: number | null;
   disabled?: boolean;
@@ -73,24 +73,24 @@ export function RoutePickerDropdown({
         aria-haspopup="listbox"
         disabled={disabled || routes.length === 0}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 rounded-full border border-[#BCCABC] bg-white px-3 py-1.5 text-left text-sm transition hover:border-[#0CA656] focus:border-[#0CA656] focus:outline-none focus:ring-2 focus:ring-[#0CA656]/20 disabled:opacity-50"
+        className="flex w-full items-center justify-between gap-2 rounded-full border border-outline bg-white px-3 py-1.5 text-left text-sm transition hover:border-brand focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-50"
       >
         <div className="flex min-w-0 items-center gap-2">
           {selectedRoute ? (
             <>
-              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#0CA656] px-2.5 py-0.5 text-xs font-bold text-white">
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                 {selectedRoute.routeNo}
               </span>
-              <span className="truncate font-semibold text-[#161D17]">
+              <span className="truncate font-semibold text-ink">
                 {selectedRoute.name}
               </span>
             </>
           ) : (
-            <span className="px-1 text-[#3D4A3F]">Chọn tuyến...</span>
+            <span className="px-1 text-ink-muted">Chọn tuyến...</span>
           )}
         </div>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#3D4A3F] transition-transform ${
+          className={`h-4 w-4 shrink-0 text-ink-muted transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -99,11 +99,11 @@ export function RoutePickerDropdown({
       {open && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-full z-[600] mt-1.5 overflow-hidden rounded-2xl border border-[#BCCABC] bg-white shadow-lg"
+          className="absolute left-0 right-0 top-full z-[600] mt-1.5 overflow-hidden rounded-2xl border border-outline bg-white shadow-lg"
         >
-          <div className="border-b border-[#E3EAE0] p-2">
+          <div className="border-b border-surface-high p-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6D7B6E]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
               <input
                 ref={inputRef}
                 type="search"
@@ -111,14 +111,14 @@ export function RoutePickerDropdown({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm số hoặc tên tuyến..."
-                className="w-full rounded-full border border-[#BCCABC] bg-[#EEF6EB]/55 py-1.5 pl-8 pr-3 text-xs text-[#161D17] outline-none focus:border-[#0CA656] focus:bg-white"
+                className="w-full rounded-full border border-outline bg-surface-low/55 py-1.5 pl-8 pr-3 text-xs text-ink outline-none focus:border-brand focus:bg-white"
               />
             </div>
           </div>
 
-          <div className="max-h-72 divide-y divide-[#E3EAE0]/60 overflow-y-auto">
+          <div className="max-h-72 divide-y divide-surface-high/60 overflow-y-auto">
             {filtered.length === 0 ? (
-              <div className="px-4 py-5 text-center text-xs text-[#3D4A3F]">
+              <div className="px-4 py-5 text-center text-xs text-ink-muted">
                 Không tìm thấy tuyến.
               </div>
             ) : (
@@ -137,17 +137,17 @@ export function RoutePickerDropdown({
                     }}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
                       isSelected
-                        ? 'bg-[#BBEFC4]/45 text-[#1A4627]'
-                        : 'text-[#161D17] hover:bg-[#F4FCF1]'
+                        ? 'bg-brand-soft/45 text-brand-ink'
+                        : 'text-ink hover:bg-surface'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex min-w-10 shrink-0 items-center justify-center rounded-full bg-[#0CA656] px-2 py-0.5 text-[11px] font-bold text-white">
+                      <span className="inline-flex min-w-10 shrink-0 items-center justify-center rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">
                         {route.routeNo}
                       </span>
                       <span className="truncate font-medium">{route.name}</span>
                     </div>
-                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#0CA656]" />}
+                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
                   </button>
                 );
               })

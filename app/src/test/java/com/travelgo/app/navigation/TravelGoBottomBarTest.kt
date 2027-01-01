@@ -74,7 +74,6 @@ abstract class TravelGoBottomBarChecks {
             }
         }
 
-        // Thứ tự 5 tab: Trang chủ - Yêu thích - Bản đồ - Tuyến - Cài đặt
         val orderedNodes = listOf("Trang chủ", "Yêu thích", "Bản đồ", "Tuyến", "Cài đặt")
             .map { label ->
                 compose.onNode(navTab(label))
@@ -88,7 +87,6 @@ abstract class TravelGoBottomBarChecks {
             leftPositions.zipWithNext().all { (a, b) -> a < b }
         )
 
-        // Tab Bản đồ ở giữa không hiện text mô tả và nổi cao hơn các tab cạnh bên
         compose.onNodeWithText("Bản đồ").assertDoesNotExist()
         val mapButtonBounds = compose.onNodeWithTag("bottom-bar-map-fab")
             .assertIsDisplayed()
@@ -106,7 +104,6 @@ abstract class TravelGoBottomBarChecks {
             2f
         )
 
-        // Hover lên tab phụ ("Yêu thích"): vùng indication chỉ nằm gọn trong viên thuốc icon
         compose.onNode(navTab("Yêu thích")).performMouseInput {
             enter(center)
         }
@@ -123,7 +120,6 @@ abstract class TravelGoBottomBarChecks {
 
         recorder.activeDrawSizes.clear()
 
-        // Press lên nút Bản đồ ở giữa: vùng indication chỉ nằm gọn trong nút tròn <= 56dp x 56dp
         compose.onNode(navTab("Bản đồ")).performTouchInput {
             down(center)
         }

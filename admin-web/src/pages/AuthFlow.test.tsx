@@ -35,17 +35,14 @@ describe('Auth login gate and session lifecycle', () => {
       </MemoryRouter>,
     );
 
-    // Boot check fails -> redirected to login
     const passwordInput = await screen.findByLabelText('Mật khẩu quản trị');
     expect(screen.getByRole('heading', { name: 'TravelGo Admin CMS' })).toBeInTheDocument();
 
-    // Invalid password shows Vietnamese error
     await user.type(passwordInput, 'sai-mat-khau');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Mật khẩu quản trị không đúng');
 
-    // Valid password logs in and unlocks AdminLayout
     await user.clear(passwordInput);
     await user.type(passwordInput, 'admin-secret');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
@@ -57,7 +54,6 @@ describe('Auth login gate and session lifecycle', () => {
     expect(screen.getByRole('link', { name: 'Chiều & Lộ trình' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Phát hành' })).toBeInTheDocument();
 
-    // Logout returns to login screen
     await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
 
     await waitFor(() => {

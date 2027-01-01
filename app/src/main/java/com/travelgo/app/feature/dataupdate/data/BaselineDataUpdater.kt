@@ -68,7 +68,7 @@ class BaselineDataUpdater(
                     stateStore.recordLastChecked(clockMillis())
                     logger("Bỏ qua phiên bản không đúng định dạng semver: ${metadata.version}", null)
                     return@withContext if (currentVersion != null) {
-                        DataUpdateResult.UpToDate(currentVersion)
+                        DataUpdateResult.UpToDate
                     } else {
                         fail(
                             DataUpdateFailureReason.INVALID_METADATA,
@@ -87,7 +87,7 @@ class BaselineDataUpdater(
 
                 if (currentVersion != null && !isNewerSemVer(metadata.version, currentVersion)) {
                     stateStore.recordLastChecked(clockMillis())
-                    return@withContext DataUpdateResult.UpToDate(currentVersion)
+                    return@withContext DataUpdateResult.UpToDate
                 }
 
                 downloadVerifyAndActivate(metadata)

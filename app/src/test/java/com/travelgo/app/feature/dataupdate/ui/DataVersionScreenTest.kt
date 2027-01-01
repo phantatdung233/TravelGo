@@ -80,6 +80,7 @@ abstract class DataVersionScreenChecks {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
+        compose.onNodeWithText("© OpenStreetMap contributors").assertDoesNotExist()
         compose.onNodeWithContentDescription("Quay lại").assertIsDisplayed().performClick()
         assertTrue(wentBack)
     }

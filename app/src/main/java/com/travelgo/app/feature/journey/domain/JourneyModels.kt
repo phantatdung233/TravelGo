@@ -4,9 +4,6 @@ import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.RoutingDefaults
 
-/**
- * Tham số cấu hình cho [JourneyPlanner].
- */
 data class PlanningConfig(
     val speedKmh: Double = DEFAULT_SPEED_KMH,
     val topStops: Int = DEFAULT_TOP_STOPS,
@@ -48,9 +45,7 @@ data class PlanningConfig(
 }
 
 enum class RankingMode {
-    FEWEST_TRANSFERS,
-    FASTEST,
-    LEAST_WALKING
+    FEWEST_TRANSFERS
 }
 
 sealed interface Leg {
@@ -105,18 +100,9 @@ sealed interface PlanResult {
     data object WalkUnavailable : PlanResult
 }
 
-/**
- * Đổi thứ tự xếp hạng trên danh sách [Plan] đã dựng mà không chạy lại Dijkstra hay gọi mạng.
- */
 fun List<Plan>.rankedBy(mode: RankingMode): List<Plan> = when (mode) {
     RankingMode.FEWEST_TRANSFERS -> sortedWith(
         compareBy<Plan>({ it.transferCount }, { it.totalSeconds }, { it.walkMeters })
-    )
-    RankingMode.FASTEST -> sortedWith(
-        compareBy<Plan>({ it.totalSeconds }, { it.transferCount }, { it.walkMeters })
-    )
-    RankingMode.LEAST_WALKING -> sortedWith(
-        compareBy<Plan>({ it.walkMeters }, { it.totalSeconds }, { it.transferCount })
     )
 }
 

@@ -2,7 +2,6 @@ package com.travelgo.app.feature.map.ui
 
 import android.app.Application
 import android.os.Looper
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.travelgo.app.core.designsystem.map.MapFocusLayer
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
@@ -26,38 +25,19 @@ import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.ShapeSegment
 import com.travelgo.app.core.model.Stop
 import com.travelgo.app.core.model.StopVisit
-import com.travelgo.app.feature.map.data.PreferencesStationPreferencesStore
-import com.travelgo.app.feature.map.domain.DEFAULT_STATION_SEARCH_RADIUS_METERS
-import com.travelgo.app.feature.map.domain.StationPreferencesStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
-import java.io.IOException
-
-internal class FakeStationPreferencesStore(
-    var radius: Int = DEFAULT_STATION_SEARCH_RADIUS_METERS,
-    var failSave: Boolean = false
-) : StationPreferencesStore {
-    override suspend fun readRadius(): Int = radius
-
-    override suspend fun saveRadius(radius: Int) {
-        if (failSave) throw IOException("Disk full")
-        this.radius = radius
-    }
-}
 
 internal fun fakeMapBaseline(): BaselineData {
     val stopA = Stop(1, "Bến Thành", "Quận 1", LatLng(10.772, 106.698), "ben thanh quan 1")
@@ -82,9 +62,6 @@ internal fun fakeMapBaseline(): BaselineData {
         headway = Headway(10, 15),
         operatingHours = OperatingHours(300, 1200),
         timeOfTrip = "45",
-        totalTrip = "100",
-        timetableIn = "",
-        timetableOut = "",
         directionIds = listOf("R1:0")
     )
     return BaselineData(
@@ -95,13 +72,9 @@ internal fun fakeMapBaseline(): BaselineData {
     )
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MapViewModelTest {
-
-    @get:Rule
-    val tempFolder = TemporaryFolder()
 
     private fun fakeDataRepo(
         data: BaselineData = fakeMapBaseline(),
@@ -114,11 +87,9 @@ class MapViewModelTest {
     }
 
     private fun createViewModel(
-        dataRepository: DataRepository = fakeDataRepo(),
-        store: StationPreferencesStore = FakeStationPreferencesStore()
+        dataRepository: DataRepository = fakeDataRepo()
     ): MapViewModel = MapViewModel(
         dataRepository = dataRepository,
-        stationPreferencesStore = store,
         computeDispatcher = Dispatchers.Unconfined
     )
 
@@ -175,12 +146,10 @@ class MapViewModelTest {
         assertEquals(MapStatus.Empty, MapUiState(permission = LocationPermissionState.Granted).status)
     }
 
-    @Test fun loadsBaselineStationsRadiusSelectionAndRetryPreservesMapLocation() {
+    @Test fun loadsBaselineStationsSelectionAndRetryPreservesMapLocation() {
         var shouldFail = true
-        val store = FakeStationPreferencesStore(radius = 300)
         val model = createViewModel(
-            dataRepository = fakeDataRepo(shouldFail = { shouldFail }),
-            store = store
+            dataRepository = fakeDataRepo(shouldFail = { shouldFail })
         )
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -188,7 +157,6 @@ class MapViewModelTest {
         assertNull(model.state.value.index)
         assertNull(model.state.value.busTracker)
 
-        // Grant permission & location before retrying stations load
         val myLoc = LatLng(10.772, 106.698)
         model.updatePermission(LocationPermissionState.Granted)
         model.updateLocation(myLoc)
@@ -198,62 +166,20 @@ class MapViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(model.state.value.stationsFailed)
-        assertEquals(300, model.state.value.radius)
         assertNotNull(model.state.value.index)
         assertNotNull(model.state.value.searchIndex)
         val busTracker = model.state.value.busTracker
         assertNotNull(busTracker)
         val probeMillis = 1_750_000_000_000L
         assertTrue(busTracker!!.busesForRoute(routeId = 1, directionIndex = 0, nowMillis = probeMillis).size in 2..6)
-        assertNotNull(busTracker.nextEtaForStop(stopId = 1, routeId = 1, nowMillis = probeMillis))
+        assertNotNull(busTracker.nextEtasForStop(stopId = 1, nowMillis = probeMillis)[1])
         assertEquals(myLoc, model.state.value.myLocation)
 
-        // Automatically resolves nearest stop when no explicit stop selected
         assertEquals(1, model.state.value.resolveFocusedStop(myLoc)?.stop?.id)
 
-        // Explicit selection overrides nearest stop
         model.selectStop(2)
         assertEquals(2, model.state.value.selectedStopId)
         assertEquals(2, model.state.value.resolveFocusedStop(myLoc)?.stop?.id)
-    }
-
-    @Test fun setRadiusPersistsValidValuesIgnoresInvalidAndReportsIoFailure() {
-        val store = FakeStationPreferencesStore(radius = 500)
-        val model = createViewModel(store = store)
-        shadowOf(Looper.getMainLooper()).idle()
-
-        model.setRadius(42)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(500, model.state.value.radius)
-        assertEquals(500, store.radius)
-
-        model.setRadius(1000)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(1000, model.state.value.radius)
-        assertEquals(1000, store.radius)
-        assertFalse(model.state.value.saveFailed)
-
-        store.failSave = true
-        model.setRadius(300)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(model.state.value.saveFailed)
-        assertEquals(1000, model.state.value.radius)
-    }
-
-    @Test fun preferencesStorePersistsAndReadsRadius() = runTest {
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = backgroundScope,
-            produceFile = { File(tempFolder.root, "stations.preferences_pb") }
-        )
-        val store = PreferencesStationPreferencesStore(dataStore)
-        assertEquals(500, store.readRadius())
-
-        store.saveRadius(300)
-        assertEquals(300, store.readRadius())
-
-        // Invalid radius is ignored
-        store.saveRadius(777)
-        assertEquals(300, store.readRadius())
     }
 
     @Test fun typingSearchQueryAutoSearchesAddressesAfterDebounce() {
@@ -274,7 +200,6 @@ class MapViewModelTest {
         }
         val model = MapViewModel(
             dataRepository = fakeDataRepo(),
-            stationPreferencesStore = FakeStationPreferencesStore(),
             computeDispatcher = Dispatchers.Unconfined,
             geocodingProvider = fakeGeocode,
             addressDebounceMillis = 300L,
@@ -303,6 +228,33 @@ class MapViewModelTest {
         assertEquals(AddressSearchState.Idle, model.state.value.addressSearchState)
     }
 
+    @Test fun updateSearchQueryEmitsSearchQueryAndAddressStateAtomically() = runBlocking {
+        val fakeGeocode = object : GeocodingProvider {
+            override suspend fun search(query: String, near: LatLng?): GeocodeResult = GeocodeResult.Empty
+        }
+        val model = MapViewModel(
+            dataRepository = fakeDataRepo(),
+            computeDispatcher = Dispatchers.Unconfined,
+            geocodingProvider = fakeGeocode,
+            addressDebounceMillis = 300L,
+            geocodeDispatcher = Dispatchers.Unconfined
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val emissions = mutableListOf<MapUiState>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            model.state.collect { emissions += it }
+        }
+        emissions.clear()
+
+        model.updateSearchQuery("Chợ Bến")
+
+        assertEquals(1, emissions.size)
+        assertEquals("Chợ Bến", emissions.single().searchQuery)
+        assertEquals(AddressSearchState.Loading, emissions.single().addressSearchState)
+        collectJob.cancel()
+    }
+
     @Test fun showAndClearFocusOverlayUpdatesStateAndSelectingStopClearsOverlay() {
         val model = createViewModel()
         shadowOf(Looper.getMainLooper()).idle()
@@ -326,7 +278,6 @@ class MapViewModelTest {
         model.showFocusOverlay(overlay)
         assertEquals(overlay, model.state.value.focusOverlay)
 
-        // Chọn một trạm khác trên bản đồ sẽ tự thoát chế độ xem overlay tuyến/lộ trình
         model.selectStop(1)
         assertNull(model.state.value.focusOverlay)
         assertEquals(1, model.state.value.selectedStopId)
@@ -334,7 +285,6 @@ class MapViewModelTest {
         model.showFocusOverlay(overlay)
         assertEquals(overlay, model.state.value.focusOverlay)
 
-        // Chuyển giữa Chiều đi / Chiều về / Cả 2 trên focus overlay
         val layeredOverlay = overlay.copy(
             layers = listOf(
                 MapFocusLayer("d0", "Chiều đi", listOf(MapPolyline(listOf(LatLng(10.77, 106.69), LatLng(10.78, 106.70)), MapLineRole.Outbound))),

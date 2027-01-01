@@ -2,13 +2,15 @@ package com.travelgo.app.feature.home.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.travelgo.app.core.domain.DEFAULT_ADDRESS_DEBOUNCE_MS
 import com.travelgo.app.core.domain.DataRepository
+import com.travelgo.app.core.domain.DebouncedGeocoder
 import com.travelgo.app.core.domain.FavoriteRoutesRepository
-import com.travelgo.app.core.domain.FavoriteSearchSource
 import com.travelgo.app.core.domain.FavoriteStopsRepository
 import com.travelgo.app.core.domain.GeocodingProvider
 import com.travelgo.app.core.domain.GroupedSearchResults
 import com.travelgo.app.core.domain.RouteSearchSource
+import com.travelgo.app.core.domain.SavedStopSearchSource
 import com.travelgo.app.core.domain.SearchHistoryRepository
 import com.travelgo.app.core.domain.SearchIndex
 import com.travelgo.app.core.domain.StationIndex
@@ -16,16 +18,10 @@ import com.travelgo.app.core.domain.StopSearchSource
 import com.travelgo.app.core.domain.nearbyStops
 import com.travelgo.app.core.model.AddressSearchState
 import com.travelgo.app.core.model.BaselineData
-import com.travelgo.app.core.model.FavoritePlace
-import com.travelgo.app.core.model.GEOCODE_MAX_RESULTS
-import com.travelgo.app.core.model.GEOCODE_MIN_QUERY_LENGTH
-import com.travelgo.app.core.model.GeocodeErrorKind
-import com.travelgo.app.core.model.GeocodeResult
 import com.travelgo.app.core.model.HCMC_CENTER
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.SearchHistoryEntry
-import com.travelgo.app.core.model.isVinBus
 import com.travelgo.app.core.model.normalizeQuery
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -42,7 +38,6 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 const val DEFAULT_SEARCH_DEBOUNCE_MS = 200L
-const val DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS = 500L
 
 sealed interface UnifiedSearchUiState {
     data object Idle : UnifiedSearchUiState
@@ -53,17 +48,9 @@ sealed interface UnifiedSearchUiState {
     data class Success(val query: String, val results: GroupedSearchResults) : UnifiedSearchUiState
 }
 
-data class HomeNearestStop(
-    val stationId: Int,
-    val name: String,
-    val distanceMeters: Double,
-    val routeNumbers: List<String>
-)
-
 data class HomeSavedStop(
     val stationId: Int,
     val name: String,
-    val address: String,
     val routeNumbers: List<String> = emptyList()
 )
 
@@ -71,8 +58,7 @@ data class HomeSavedRoute(
     val routeId: Int,
     val routeNo: String,
     val name: String,
-    val fareVnd: Int,
-    val isVinBus: Boolean = false
+    val fareVnd: Int
 )
 
 data class HomeUiState(
@@ -83,7 +69,6 @@ data class HomeUiState(
     val recentSearches: List<SearchHistoryEntry> = emptyList(),
     val savedStops: List<HomeSavedStop> = emptyList(),
     val savedRoutes: List<HomeSavedRoute> = emptyList(),
-    val nearestStop: HomeNearestStop? = null,
     val searchQuery: String = "",
     val searchState: UnifiedSearchUiState = UnifiedSearchUiState.Idle,
     val addressSearchState: AddressSearchState = AddressSearchState.Idle,
@@ -105,7 +90,7 @@ class HomeViewModel internal constructor(
     favoriteRoutesRepository: FavoriteRoutesRepository? = null,
     private val geocodingProvider: GeocodingProvider? = null,
     private val debounceMillis: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
-    private val addressDebounceMillis: Long = DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS,
+    private val addressDebounceMillis: Long = DEFAULT_ADDRESS_DEBOUNCE_MS,
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val geocodeDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
@@ -124,7 +109,7 @@ class HomeViewModel internal constructor(
         favoriteRoutesRepository = favoriteRoutesRepository,
         geocodingProvider = geocodingProvider,
         debounceMillis = DEFAULT_SEARCH_DEBOUNCE_MS,
-        addressDebounceMillis = DEFAULT_ADDRESS_SEARCH_DEBOUNCE_MS,
+        addressDebounceMillis = DEFAULT_ADDRESS_DEBOUNCE_MS,
         searchDispatcher = Dispatchers.Default,
         geocodeDispatcher = Dispatchers.IO
     )
@@ -143,7 +128,14 @@ class HomeViewModel internal constructor(
     private var savedRouteIds: Set<Int> = emptySet()
     private var searchIndex: SearchIndex = SearchIndex.from()
     private var searchJob: Job? = null
-    private var addressSearchJob: Job? = null
+    private val addressGeocoder: DebouncedGeocoder? = geocodingProvider?.let { provider ->
+        DebouncedGeocoder(
+            provider = provider,
+            scope = viewModelScope,
+            ioDispatcher = geocodeDispatcher,
+            debounceMillis = addressDebounceMillis
+        )
+    }
 
     init {
         searchHistoryRepository?.let { repo ->
@@ -224,15 +216,12 @@ class HomeViewModel internal constructor(
                 cachedStopSource = built.second.second
                 routesById = built.third
                 rebuildFavoriteSearchSourceOnly()
-                val currentLocation = mutableState.value.location
-                val center = currentLocation ?: HCMC_CENTER
-                val nearest = computeNearestStop(currentLocation)
+                val center = mutableState.value.location ?: HCMC_CENTER
                 val previewPoints = computePreviewStopPoints(center)
                 mutableState.update {
                     it.copy(
                         baselineLoading = false,
                         baselineError = false,
-                        nearestStop = nearest,
                         previewStopPoints = previewPoints,
                         savedStops = resolveSavedStops(),
                         savedRoutes = resolveSavedRoutes()
@@ -250,30 +239,14 @@ class HomeViewModel internal constructor(
 
     fun updateLocation(location: LatLng?) {
         val center = location ?: HCMC_CENTER
-        val nearest = computeNearestStop(location)
         val previewPoints = computePreviewStopPoints(center)
         mutableState.update {
             it.copy(
                 initializing = false,
                 location = location,
-                nearestStop = nearest,
                 previewStopPoints = previewPoints
             )
         }
-    }
-
-    private fun computeNearestStop(location: LatLng?): HomeNearestStop? {
-        val center = location ?: return null
-        val index = stationIndex ?: return null
-        val nearest = nearbyStops(index.stops.values, center, NEAREST_STOP_RADIUS_METERS).firstOrNull()
-            ?: return null
-        val routeNumbers = index.services(nearest.stop.id).map { it.route.routeNo }
-        return HomeNearestStop(
-            stationId = nearest.stop.id,
-            name = nearest.stop.name,
-            distanceMeters = nearest.meters,
-            routeNumbers = routeNumbers
-        )
     }
 
     private fun computePreviewStopPoints(center: LatLng): List<LatLng> {
@@ -289,11 +262,11 @@ class HomeViewModel internal constructor(
 
     fun updateSearchQuery(query: String) {
         searchJob?.cancel()
-        addressSearchJob?.cancel()
         val displayQuery = query.trim()
         val normalized = normalizeQuery(query)
         when {
             normalized.isEmpty() -> {
+                addressGeocoder?.cancel()
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
@@ -303,6 +276,7 @@ class HomeViewModel internal constructor(
                 }
             }
             normalized.length < SearchIndex.MIN_QUERY_LENGTH -> {
+                addressGeocoder?.cancel()
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
@@ -312,62 +286,28 @@ class HomeViewModel internal constructor(
                 }
             }
             else -> {
-                val shouldGeocode = geocodingProvider != null &&
-                    displayQuery.length >= GEOCODE_MIN_QUERY_LENGTH
+                val initialAddressState = addressGeocoder?.prepareSearch(displayQuery)
+                    ?: AddressSearchState.Idle
                 mutableState.update {
                     it.copy(
                         searchQuery = query,
                         searchState = UnifiedSearchUiState.Loading(displayQuery),
-                        addressSearchState = if (shouldGeocode) {
-                            AddressSearchState.Loading
-                        } else {
-                            AddressSearchState.Idle
-                        }
+                        addressSearchState = initialAddressState
                     )
                 }
                 scheduleSearch(rawQuery = query, displayQuery = displayQuery, applyDebounce = true)
-                if (shouldGeocode) {
-                    scheduleAddressSearch(rawQuery = query, displayQuery = displayQuery)
+                if (initialAddressState == AddressSearchState.Loading) {
+                    addressGeocoder?.search(
+                        query = displayQuery,
+                        nearProvider = { mutableState.value.location },
+                        emitInitialState = false
+                    ) { nextAddressState ->
+                        if (mutableState.value.searchQuery == query) {
+                            mutableState.update { it.copy(addressSearchState = nextAddressState) }
+                        }
+                    }
                 }
             }
-        }
-    }
-
-    private fun scheduleAddressSearch(rawQuery: String, displayQuery: String) {
-        val provider = geocodingProvider ?: return
-        addressSearchJob = viewModelScope.launch {
-            if (addressDebounceMillis > 0L) {
-                delay(addressDebounceMillis)
-            }
-            ensureActive()
-            if (mutableState.value.searchQuery != rawQuery) return@launch
-
-            val near = mutableState.value.location
-            val result = try {
-                withContext(geocodeDispatcher) {
-                    provider.search(displayQuery, near)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GeocodeResult.Error(GeocodeErrorKind.Network)
-            }
-
-            ensureActive()
-            if (mutableState.value.searchQuery != rawQuery) return@launch
-
-            val nextAddressState = when (result) {
-                is GeocodeResult.Ok -> {
-                    val capped = result.items
-                        .filterNot { it.outOfServiceArea }
-                        .take(GEOCODE_MAX_RESULTS)
-                    if (capped.isEmpty()) AddressSearchState.Empty
-                    else AddressSearchState.Success(capped)
-                }
-                GeocodeResult.Empty -> AddressSearchState.Empty
-                is GeocodeResult.Error -> AddressSearchState.Error(result.kind)
-            }
-            mutableState.update { it.copy(addressSearchState = nextAddressState) }
         }
     }
 
@@ -382,7 +322,6 @@ class HomeViewModel internal constructor(
             HomeSavedStop(
                 stationId = stop.id,
                 name = stop.name,
-                address = stop.address,
                 routeNumbers = index.services(stop.id).map { it.route.routeNo }
             )
         }.take(MAX_RECENT_ITEMS)
@@ -396,35 +335,23 @@ class HomeViewModel internal constructor(
                     routeId = route.id,
                     routeNo = route.routeNo,
                     name = route.name,
-                    fareVnd = route.fareVnd,
-                    isVinBus = route.isVinBus()
+                    fareVnd = route.fareVnd
                 )
             }
 
-    private fun savedStopsAsFavoritePlaces(): List<FavoritePlace> {
-        val index = stationIndex ?: return emptyList()
-        return savedStopIds.mapNotNull { id ->
-            val stop = index.stops[id] ?: return@mapNotNull null
-            FavoritePlace(
-                id = stop.id.toLong(),
-                name = stop.name,
-                label = null,
-                group = null,
-                lat = stop.location.latitude,
-                lng = stop.location.longitude,
-                createdAt = 0L
-            )
-        }
-    }
-
     private fun rebuildFavoriteSearchSourceOnly() {
-        val favorites = savedStopsAsFavoritePlaces()
+        val index = stationIndex
+        val savedStops = if (index != null) {
+            savedStopIds.mapNotNull { id -> index.stops[id] }
+        } else {
+            emptyList()
+        }
         searchIndex = SearchIndex(
             sources = buildList {
                 cachedRouteSource?.let(::add)
                 cachedStopSource?.let(::add)
-                if (favorites.isNotEmpty()) {
-                    add(FavoriteSearchSource(favorites))
+                if (savedStops.isNotEmpty()) {
+                    add(SavedStopSearchSource(savedStops))
                 }
             }
         )
@@ -487,7 +414,6 @@ class HomeViewModel internal constructor(
     }
 
     companion object {
-        private const val NEAREST_STOP_RADIUS_METERS = 5_000
         private const val PREVIEW_STOPS_RADIUS_METERS = 1_500
         private const val MAX_PREVIEW_STOPS = 20
         private const val MAX_RECENT_ITEMS = 3

@@ -52,10 +52,6 @@ private data class CachedGeocodePlaceDto(
     }
 }
 
-/**
- * Lưu đệm kết quả tìm địa chỉ trong 7 ngày theo khoá `(normalizedQuery, nearRound1km)`.
- * Không lưu kết quả `Empty` hoặc `Error`.
- */
 class CachingGeocodingProvider(
     private val cacheDao: GeocodeCacheDao,
     private val remote: GeocodingProvider,
@@ -77,7 +73,7 @@ class CachingGeocodingProvider(
         if (cached != null && !isGeocodeCacheExpired(cached.retrievedAt, now, ttlMillis)) {
             val decoded = decodeItems(cached.payloadJson)
             if (decoded.isNotEmpty()) {
-                return GeocodeResult.Ok(items = decoded, fromCache = true)
+                return GeocodeResult.Ok(items = decoded)
             }
         }
 
@@ -105,7 +101,7 @@ class CachingGeocodingProvider(
                             )
                         )
                     }
-                    remoteResult.copy(items = inArea, fromCache = false)
+                    GeocodeResult.Ok(items = inArea)
                 }
             }
             GeocodeResult.Empty, is GeocodeResult.Error -> remoteResult
@@ -131,7 +127,6 @@ class CachingGeocodingProvider(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                // Dọn nền lỗi không làm hỏng luồng tra cứu địa chỉ.
             }
         }
         if (cleanupScope != null) {

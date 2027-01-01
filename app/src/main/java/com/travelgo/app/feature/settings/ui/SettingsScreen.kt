@@ -59,12 +59,6 @@ fun ThemeMode.displayLabel(): String = when (this) {
     ThemeMode.DARK -> "Tối"
 }
 
-private data class SettingsInfoDialog(
-    val icon: ImageVector,
-    val title: String,
-    val message: String
-)
-
 private fun ThemeMode.icon(): ImageVector = when (this) {
     ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
     ThemeMode.LIGHT -> Icons.Outlined.LightMode
@@ -78,13 +72,10 @@ fun SettingsScreen(
     onFareGuide: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    dataVersionSummary: DataUpdateSummary = DataUpdateSummary(
-        version = "1.0.0",
-        datasetSummary = "118 tuyến, 4.279 trạm"
-    ),
+    dataVersionSummary: DataUpdateSummary = DataUpdateSummary(),
     modifier: Modifier = Modifier
 ) {
-    var information by remember { mutableStateOf<SettingsInfoDialog?>(null) }
+    var showAboutDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
 
     val datasetSummaryText = dataVersionSummary.datasetSummary ?: "Đang tải dữ liệu nền..."
@@ -244,13 +235,7 @@ fun SettingsScreen(
                         iconContainer = MaterialTheme.colorScheme.surfaceContainer,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "Giới thiệu TravelGo",
-                        onClick = {
-                            information = SettingsInfoDialog(
-                                icon = Icons.Outlined.DirectionsBus,
-                                title = "Giới thiệu TravelGo",
-                                message = "Ứng dụng tra cứu giao thông công cộng TravelGo."
-                            )
-                        }
+                        onClick = { showAboutDialog = true }
                     )
                 }
             }
@@ -343,16 +328,16 @@ fun SettingsScreen(
         }
     }
 
-    information?.let { info ->
+    if (showAboutDialog) {
         AppDialog(
-            title = info.title,
-            icon = info.icon,
-            onDismiss = { information = null },
+            title = "Giới thiệu TravelGo",
+            icon = Icons.Outlined.DirectionsBus,
+            onDismiss = { showAboutDialog = false },
             confirmLabel = "Đóng",
-            onConfirm = { information = null }
+            onConfirm = { showAboutDialog = false }
         ) {
             Text(
-                text = info.message,
+                text = "Ứng dụng tra cứu giao thông công cộng TravelGo.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -367,7 +352,6 @@ private fun SettingsRow(
     iconTint: Color,
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     trailingValue: String? = null,
     showChevron: Boolean = true,
     onClick: () -> Unit
@@ -395,25 +379,12 @@ private fun SettingsRow(
                 )
             }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
         if (trailingValue != null) {
             Text(
                 text = trailingValue,

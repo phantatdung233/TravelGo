@@ -56,7 +56,6 @@ describe('StopsPage', () => {
       </MemoryRouter>,
     );
 
-    // Search stops
     const searchInput = screen.getByLabelText('Tìm kiếm trạm');
     await user.type(searchInput, 'Bến Thành');
     await waitFor(() => {
@@ -67,12 +66,10 @@ describe('StopsPage', () => {
       });
     });
 
-    // Select stop -> loads routeRefs
     await user.click(await screen.findByRole('button', { name: /Bến Thành/i }));
     expect(await screen.findByText(/Tuyến 01/)).toBeInTheDocument();
     expect(screen.getByText(/Tuyến 03/)).toBeInTheDocument();
 
-    // Edit stop name & address
     const nameInput = screen.getByLabelText('Tên trạm *');
     const addrInput = screen.getByLabelText('Địa chỉ');
     await user.clear(nameInput);
@@ -90,7 +87,6 @@ describe('StopsPage', () => {
       });
     });
 
-    // Delete stop -> 409 STOP_IN_USE dialog lists referencing routes
     await user.click(screen.getByRole('button', { name: 'Xoá trạm' }));
     const confirmButtons = screen.getAllByRole('button', { name: 'Xoá trạm' });
     await user.click(confirmButtons[confirmButtons.length - 1]);
@@ -164,7 +160,7 @@ describe('StopsPage', () => {
         const offset = query?.offset ?? 0;
         const count = Math.min(limit, Math.max(0, 4279 - offset));
         return {
-          items: makeBatch(offset, Math.min(count, 2)), // keep DOM light in test while honoring offset/limit
+          items: makeBatch(offset, Math.min(count, 2)),
           total: 4279,
         };
       }),
@@ -182,7 +178,6 @@ describe('StopsPage', () => {
     expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Trang sau' })).toBeEnabled();
 
-    // Next page -> offset 200
     await user.click(screen.getByRole('button', { name: 'Trang sau' }));
     await waitFor(() => {
       expect(api.listStops).toHaveBeenLastCalledWith({
@@ -193,7 +188,6 @@ describe('StopsPage', () => {
     });
     expect(await screen.findByText('Đang hiển thị 201–202 / 4279 trạm')).toBeInTheDocument();
 
-    // Previous page -> offset 0
     await user.click(screen.getByRole('button', { name: 'Trang trước' }));
     await waitFor(() => {
       expect(api.listStops).toHaveBeenLastCalledWith({
@@ -203,7 +197,6 @@ describe('StopsPage', () => {
       });
     });
 
-    // Switch page size to 5000 ("Tất cả (5000)")
     await user.selectOptions(screen.getByLabelText('Số trạm mỗi trang'), '5000');
     await waitFor(() => {
       expect(api.listStops).toHaveBeenLastCalledWith({
@@ -213,7 +206,6 @@ describe('StopsPage', () => {
       });
     });
 
-    // Blank lat/lng must be rejected instead of coercing "" -> 0
     await user.click(screen.getByRole('button', { name: 'Thêm trạm' }));
     await user.type(screen.getByLabelText('Tên trạm *'), 'Trạm rỗng toạ độ');
     await user.clear(screen.getByLabelText('Vĩ độ (lat)'));

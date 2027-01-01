@@ -22,10 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.preferencesOf
 import com.travelgo.app.acceptance.readTestBaselineResource
 import com.travelgo.app.core.baseline.AssetDataRepository
+import com.travelgo.app.core.designsystem.map.MAP_STOPS_MIN_ZOOM
 import com.travelgo.app.core.designsystem.map.MapFocusLayer
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapLineRole
@@ -45,11 +44,8 @@ import com.travelgo.app.core.model.LocationPermissionState
 import com.travelgo.app.core.model.PlacePoint
 import com.travelgo.app.core.model.PlaceSource
 import com.travelgo.app.core.model.Stop
-import com.travelgo.app.feature.map.data.readStationRadius
 import com.travelgo.app.testutil.findMapView
 import com.travelgo.app.testutil.settleImmediateFrames
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,16 +60,6 @@ import org.osmdroid.views.overlay.Polyline
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.IOException
-
-class StationRadiusTest {
-    @Test fun readsSavedRadiusOrFallsBackOnIoError() = runBlocking {
-        val key = intPreferencesKey("searchRadiusMeters")
-        assertEquals(1000, readStationRadius(flowOf(preferencesOf(key to 1000))))
-        assertEquals(500, readStationRadius(flowOf(preferencesOf(key to 42))))
-        assertEquals(500, readStationRadius(flow { throw IOException() }))
-    }
-}
 
 @Config(sdk = [34], fontScale = 1.0f, application = Application::class)
 class StationMapTest : StationChecks()
@@ -103,7 +89,6 @@ abstract class StationChecks {
         var state by mutableStateOf(
             MapUiState(
                 index = index,
-                radius = 500,
                 searchIndex = searchIdx,
                 addressSearchState = AddressSearchState.Success(listOf(samplePlace))
             )
@@ -116,25 +101,20 @@ abstract class StationChecks {
             TravelGoTheme {
                 StationMap(
                     state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {},
-                    onSelectStop = { state = state.copy(selectedStopId = it) },
-                    onRoute = { openedRoute = it },
-                    onOpenRouteSearch = { routeSearchStop = it },
-                    onSelectAddress = { selectedAddress = it }
+                    actions = StationMapActions(
+                        onSelectStop = { state = state.copy(selectedStopId = it) },
+                        onRoute = { openedRoute = it },
+                        onOpenRouteSearch = { routeSearchStop = it },
+                        onSelectAddress = { selectedAddress = it }
+                    )
                 )
             }
         }
 
-        // Chưa cấp quyền vị trí: hiện banner Chưa bật vị trí + nút Cấp quyền vị trí
         compose.onNodeWithText(LOCATION_PERMISSION_MESSAGE).assertExists()
         compose.onNodeWithText("Mở cài đặt").assertExists()
         compose.onNodeWithTag("map-grant-location").assertExists()
 
-        // Có vị trí: bottom sheet tập trung vào 1 trạm gần nhất cùng danh sách tuyến cuộn được & nút Chỉ đường
         compose.runOnIdle {
             state = state.copy(
                 permission = LocationPermissionState.Granted,
@@ -154,7 +134,6 @@ abstract class StationChecks {
         compose.onNodeWithTag("map-stop-route-${firstService.route.id}").performClick()
         assertEquals(firstService.route.id, openedRoute)
 
-        // Danh sách tuyến nằm trong 1 khung cố định (~3 tuyến) và giữ nguyên chiều cao khi cuộn
         compose.onNodeWithTag("map-stop-routes-frame").assertExists()
         val initialListHeight = compose.onNodeWithTag("map-stop-sheet-list")
             .fetchSemanticsNode().boundsInRoot.height
@@ -167,13 +146,11 @@ abstract class StationChecks {
         assertEquals(initialListHeight, scrolledListHeight, 2f)
         compose.onNodeWithTag("map-stop-route-${lastService.route.id}").assertExists()
 
-        // Nút CTA được đổi tên thành "Chỉ đường" và cố định ở cuối thẻ trạm
         compose.onNodeWithText("Chỉ đường").assertExists()
         compose.onNodeWithTag("map-find-route-cta").performClick()
         assertNotNull(routeSearchStop)
         assertEquals(stop.id, routeSearchStop!!.id)
 
-        // Tìm trạm, tuyến và địa chỉ inline từ thanh tìm kiếm nổi phía trên (không còn nút Tìm địa chỉ OSM)
         compose.onNodeWithTag("map-search-input").performTextReplacement("60")
         compose.onNodeWithTag("map-search-results").assertExists()
         compose.onNodeWithText("Tuyến").assertExists()
@@ -184,7 +161,6 @@ abstract class StationChecks {
         assertEquals("Ngã tư 60", selectedAddress?.name)
         assertEquals(PlaceSource.Address, selectedAddress?.source)
 
-        // Mất mạng: hiển thị nhãn Offline
         compose.runOnIdle {
             state = state.copy(online = false)
         }
@@ -203,7 +179,6 @@ abstract class StationChecks {
             permission = LocationPermissionState.Granted,
             myLocation = stop.location,
             index = index,
-            radius = 500,
             selectedStopId = stop.id
         )
 
@@ -211,14 +186,11 @@ abstract class StationChecks {
             TravelGoTheme {
                 StationMap(
                     state = state.copy(savedStopIds = savedStopIds),
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {},
-                    onToggleSavedStop = { id ->
-                        savedStopIds = if (id in savedStopIds) savedStopIds - id else savedStopIds + id
-                    }
+                    actions = StationMapActions(
+                        onToggleSavedStop = { id ->
+                            savedStopIds = if (id in savedStopIds) savedStopIds - id else savedStopIds + id
+                        }
+                    )
                 )
             }
         }
@@ -248,19 +220,16 @@ abstract class StationChecks {
             )
         }
 
-        // Bấm nút bookmark trên thẻ trạm lưu/bỏ lưu 1 chạm ngay lập tức và không có nền/viền bao quanh
         assertTransparentNoBorder("map-stop-bookmark")
         compose.onNodeWithTag("map-stop-bookmark").performClick()
         assertEquals(setOf(stop.id), savedStopIds)
         compose.onNodeWithTag("map-stop-bookmark").performClick()
         assertEquals(emptySet<Int>(), savedStopIds)
 
-        // Không còn nút nổi "Lưu điểm đã chọn" và không còn nút kéo trên thẻ trạm
         compose.onNodeWithTag("map-save-picked-point").assertDoesNotExist()
         compose.onNodeWithText("Lưu điểm đã chọn").assertDoesNotExist()
         compose.onNodeWithTag("map-sheet-drag-handle").assertDoesNotExist()
 
-        // Đang mở rộng: ấn nút định vị bản thân sẽ tự thu gọn thẻ trạm xuống thanh gọn thống nhất
         val expandedBounds = compose.onNodeWithTag("stations").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithContentDescription("Về vị trí của tôi").assertIsDisplayed().performClick()
         compose.waitForIdle()
@@ -272,7 +241,6 @@ abstract class StationChecks {
         compose.onNodeWithText("Tuyến đi qua").assertDoesNotExist()
         assertTransparentNoBorder("map-stop-collapsed-bookmark")
 
-        // Ấn lại thanh gọn để mở rộng lại thẻ trạm
         compose.onNodeWithTag("map-stop-collapsed-bar").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Tuyến đi qua").assertExists()
@@ -288,7 +256,6 @@ abstract class StationChecks {
             permission = LocationPermissionState.Granted,
             myLocation = stop.location,
             index = index,
-            radius = 500,
             selectedStopId = stop.id
         )
 
@@ -299,14 +266,7 @@ abstract class StationChecks {
                         .size(width = 360.dp, height = 720.dp)
                         .testTag("map-viewport")
                 ) {
-                    StationMap(
-                        state = state,
-                        onOpenSettings = {},
-                        onRetryTiles = {},
-                        onTileError = {},
-                        onStation = {},
-                        onRetry = {}
-                    )
+                    StationMap(state = state)
                 }
             }
         }
@@ -319,7 +279,6 @@ abstract class StationChecks {
             .fetchSemanticsNode()
             .boundsInRoot
 
-        // 1. Thẻ trạm lơ lửng: có khoảng hở hai bên và khoảng hở phía dưới so với đáy (thanh điều hướng)
         assert(expandedCard.left > viewport.left + 4f) {
             "Expected floating card left inset (> ${viewport.left + 4f}), got ${expandedCard.left}"
         }
@@ -330,7 +289,6 @@ abstract class StationChecks {
             "Expected floating card bottom gap above navigation (< ${viewport.bottom - 4f}), got ${expandedCard.bottom}"
         }
 
-        // 2. Nút định vị bản thân ở góc trên bên phải ngay dưới thanh tìm kiếm
         assert(locateButton.top >= searchInput.bottom) {
             "Expected locate button top (${locateButton.top}) below search input bottom (${searchInput.bottom})"
         }
@@ -341,11 +299,9 @@ abstract class StationChecks {
             "Expected locate button aligned to right edge, got right=${locateButton.right} in viewport width=${viewport.width}"
         }
 
-        // 3. Không còn badge OpenStreetMap contributors và nút kéo trên thẻ trạm
         compose.onNodeWithText("© OpenStreetMap contributors").assertDoesNotExist()
         compose.onNodeWithTag("map-sheet-drag-handle").assertDoesNotExist()
 
-        // 4. Khi ấn nút định vị bản thân, thẻ trạm tự thu gọn và vẫn lơ lửng phía trên thanh điều hướng
         compose.onNodeWithContentDescription("Về vị trí của tôi").performClick()
         compose.waitForIdle()
         val collapsedCard = compose.onNodeWithTag("stations").fetchSemanticsNode().boundsInRoot
@@ -371,24 +327,15 @@ abstract class StationChecks {
         val searchIdx = SearchIndex.from(data = baseline)
         val state = MapUiState(
             index = index,
-            radius = 500,
             searchIndex = searchIdx
         )
 
         compose.setContent {
             TravelGoTheme {
-                StationMap(
-                    state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {}
-                )
+                StationMap(state = state)
             }
         }
 
-        // "chợ" khớp rất nhiều tuyến và trạm trong dữ liệu thật
         compose.onNodeWithTag("map-search-input").performTextReplacement("chợ")
         compose.onNodeWithTag("map-search-results").assertExists()
         compose.onNodeWithTag("map-search-find-address").assertDoesNotExist()
@@ -398,7 +345,6 @@ abstract class StationChecks {
         assert(allRoutes.size > 3) { "Precondition: query 'chợ' matches > 3 routes" }
         assert(allStops.size > 3) { "Precondition: query 'chợ' matches > 3 stops" }
 
-        // Chỉ hiển thị tối đa 3 tuyến và 3 trạm gần chính xác nhất
         compose.onNodeWithTag("map-search-route-${allRoutes[0].routeId}").assertExists()
         compose.onNodeWithTag("map-search-route-${allRoutes[3].routeId}").assertDoesNotExist()
         compose.onNodeWithTag("map-search-results")
@@ -423,21 +369,13 @@ abstract class StationChecks {
         )
         val state = MapUiState(
             index = index,
-            radius = 500,
             searchIndex = searchIdx,
             addressSearchState = AddressSearchState.Success(listOf(samplePlace))
         )
 
         compose.setContent {
             TravelGoTheme(darkTheme = false) {
-                StationMap(
-                    state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {}
-                )
+                StationMap(state = state)
             }
         }
 
@@ -496,7 +434,6 @@ abstract class StationChecks {
                 permission = LocationPermissionState.Granted,
                 myLocation = stop.location,
                 index = index,
-                radius = 500,
                 selectedStopId = stop.id,
                 focusOverlay = overlay
             )
@@ -506,12 +443,9 @@ abstract class StationChecks {
             TravelGoTheme {
                 StationMap(
                     state = state,
-                    onOpenSettings = {},
-                    onRetryTiles = {},
-                    onTileError = {},
-                    onStation = {},
-                    onRetry = {},
-                    onClearFocusOverlay = { state = state.copy(focusOverlay = null) }
+                    actions = StationMapActions(
+                        onClearFocusOverlay = { state = state.copy(focusOverlay = null) }
+                    )
                 )
             }
         }
@@ -572,7 +506,6 @@ abstract class StationChecks {
             AssetDataRepository(::readTestBaselineResource).loadBaseline()
         }
         val stops = baseline.stops
-        // Khung quận 1 trung tâm có hơn 40 trạm
         val downtownZoomedIn = MapViewport(
             north = 10.782,
             south = 10.766,
@@ -592,7 +525,6 @@ abstract class StationChecks {
         }
         assertEquals(expectedInside.map { it.id }.toSet(), visible.map { it.id }.toSet())
 
-        // Khi zoom xa dưới ngưỡng MAP_STOPS_MIN_ZOOM thì ẩn hết trạm không chọn để tránh lag
         val zoomedOut = downtownZoomedIn.copy(zoom = MAP_STOPS_MIN_ZOOM - 0.5)
         val hiddenNoFocus = resolveVisibleMapStops(
             stops = stops,
@@ -637,14 +569,8 @@ abstract class StationChecks {
                             permission = LocationPermissionState.Granted,
                             myLocation = stop.location,
                             index = index,
-                            radius = 500,
                             focusOverlay = overlay
-                        ),
-                        onOpenSettings = {},
-                        onRetryTiles = {},
-                        onTileError = {},
-                        onStation = {},
-                        onRetry = {}
+                        )
                     )
                 }
             }
@@ -739,7 +665,6 @@ abstract class StationChecks {
                 myLocation = stop.location,
                 online = false,
                 index = index,
-                radius = 500,
                 searchIndex = searchIdx,
                 selectedStopId = stop.id,
                 busTracker = tracker,
@@ -756,17 +681,14 @@ abstract class StationChecks {
                 Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
                     StationMap(
                         state = state,
-                        onOpenSettings = {},
-                        onRetryTiles = {},
-                        onTileError = {},
-                        onStation = {},
-                        onRetry = {},
-                        onClearFocusOverlay = { state = state.copy(focusOverlay = null) },
-                        onSelectFocusOverlayLayer = { layerIdx ->
-                            state.focusOverlay?.let { current ->
-                                state = state.copy(focusOverlay = current.copy(activeLayerIndex = layerIdx))
+                        actions = StationMapActions(
+                            onClearFocusOverlay = { state = state.copy(focusOverlay = null) },
+                            onSelectFocusOverlayLayer = { layerIdx ->
+                                state.focusOverlay?.let { current ->
+                                    state = state.copy(focusOverlay = current.copy(activeLayerIndex = layerIdx))
+                                }
                             }
-                        },
+                        ),
                         nowMillisProvider = { currentTime }
                     )
                 }
@@ -779,13 +701,11 @@ abstract class StationChecks {
             .filterIsInstance<Marker>()
             .filter { it.id?.startsWith("sim-bus-") == true }
 
-        // 1. Default main map without focus overlay -> zero simulated buses, zero "Mô phỏng" label
         compose.runOnIdle {
             assertEquals("Default main map must not draw simulated buses", emptyList<Marker>(), simBusMarkers())
         }
         compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
 
-        // 2. Open route focus overlay -> Chiều đi shows only direction 0 buses
         compose.runOnUiThread { state = state.copy(focusOverlay = routeOverlay) }
         compose.settleImmediateFrames()
         compose.onNodeWithText("Mô phỏng", substring = true, ignoreCase = true).assertDoesNotExist()
@@ -814,7 +734,6 @@ abstract class StationChecks {
             }
         }
 
-        // 3. Clock tick advances buses in-place without rebuilding route polyline
         currentTime = 108_000L
         compose.mainClock.advanceTimeBy(1_000L)
         compose.settleImmediateFrames()
@@ -832,7 +751,6 @@ abstract class StationChecks {
             assertTrue("Expected moving buses on main map overlay to advance after tick", anyMoved)
         }
 
-        // 4. Switch to Chiều về -> only direction 1 buses
         compose.onNodeWithTag("map-focus-layer-1").performClick()
         compose.settleImmediateFrames()
         val expectedDir1 = tracker.busesForRoute(route01.id, directionIndex = 1, nowMillis = 108_000L)
@@ -843,7 +761,6 @@ abstract class StationChecks {
             assertTrue(markers.all { it.id.startsWith("sim-bus-${route01.id}-1-") })
         }
 
-        // 5. Switch to Cả 2 -> both direction 0 and direction 1 buses simultaneously
         compose.onNodeWithTag("map-focus-layer-2").performClick()
         compose.settleImmediateFrames()
         val expectedBoth = tracker.busesForRoute(route01.id, directionIndex = null, nowMillis = 108_000L)
@@ -855,7 +772,6 @@ abstract class StationChecks {
             assertTrue(markers.any { it.id.startsWith("sim-bus-${route01.id}-1-") })
         }
 
-        // 6. Searching hides moving buses temporarily
         compose.onNodeWithTag("map-search-input").performTextReplacement("01")
         compose.settleImmediateFrames()
         compose.runOnIdle {
@@ -867,14 +783,12 @@ abstract class StationChecks {
             assertEquals(expectedBoth.size, simBusMarkers().size)
         }
 
-        // 7. Closing focus overlay immediately clears all moving buses
         compose.onNodeWithTag("map-clear-focus-overlay").performClick()
         compose.settleImmediateFrames()
         compose.runOnIdle {
             assertEquals("Closing route overlay must clear simulated buses", emptyList<Marker>(), simBusMarkers())
         }
 
-        // 8. Opening a journey plan overlay (simulatedRoute == null) draws zero simulated buses
         compose.runOnUiThread { state = state.copy(focusOverlay = planOverlay) }
         compose.settleImmediateFrames()
         compose.runOnIdle {

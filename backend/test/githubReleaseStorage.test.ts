@@ -46,10 +46,6 @@ interface RecordedRequest {
   hasSignal: boolean;
 }
 
-/**
- * In-memory fake implementing the subset of GitHub REST API v3 (2022-11-28)
- * used by GitHubReleaseStorage (Releases, Release Assets, Git Data, Contents).
- */
 class FakeGitHubServer {
   readonly releasesByTag = new Map<string, FakeRelease>();
   readonly assetsById = new Map<number, { release: FakeRelease; asset: FakeAsset }>();
@@ -138,7 +134,6 @@ class FakeGitHubServer {
 
     const prefix = `/repos/${this.repo}`;
 
-    // Upload asset: POST https://uploads.github.com/repos/{repo}/releases/{id}/assets?name=...
     if (url.hostname === "uploads.github.com" && method === "POST") {
       const uploadMatch = new RegExp(`^${prefix}/releases/(\\d+)/assets$`).exec(url.pathname);
       if (uploadMatch?.[1]) {
@@ -185,7 +180,6 @@ class FakeGitHubServer {
       }
     }
 
-    // GET release by tag
     const tagMatch = new RegExp(`^${prefix}/releases/tags/(.+)$`).exec(url.pathname);
     if (tagMatch?.[1] && method === "GET") {
       const tag = decodeURIComponent(tagMatch[1]);
@@ -199,7 +193,6 @@ class FakeGitHubServer {
       });
     }
 
-    // POST create release
     if (url.pathname === `${prefix}/releases` && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         tag_name: string;
@@ -231,7 +224,6 @@ class FakeGitHubServer {
       });
     }
 
-    // GET / DELETE release asset by ID
     const assetMatch = new RegExp(`^${prefix}/releases/assets/(\\d+)$`).exec(url.pathname);
     if (assetMatch?.[1]) {
       const assetId = Number(assetMatch[1]);
@@ -252,7 +244,6 @@ class FakeGitHubServer {
       }
     }
 
-    // Git Data API: GET ref
     const refMatch = new RegExp(`^${prefix}/git/ref/heads/(.+)$`).exec(url.pathname);
     if (refMatch?.[1] && method === "GET") {
       const branch = decodeURIComponent(refMatch[1]);
@@ -266,7 +257,6 @@ class FakeGitHubServer {
       );
     }
 
-    // Git Data API: POST blobs
     if (url.pathname === `${prefix}/git/blobs` && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as { content: string };
       const sha = this.makeSha("blob");
@@ -277,7 +267,6 @@ class FakeGitHubServer {
       });
     }
 
-    // Git Data API: POST trees
     if (url.pathname === `${prefix}/git/trees` && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         base_tree?: string;
@@ -291,7 +280,6 @@ class FakeGitHubServer {
       });
     }
 
-    // Git Data API: POST commits
     if (url.pathname === `${prefix}/git/commits` && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         message: string;
@@ -310,7 +298,6 @@ class FakeGitHubServer {
       });
     }
 
-    // Git Data API: POST refs
     if (url.pathname === `${prefix}/git/refs` && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}")) as { ref: string; sha: string };
       const branch = body.ref.replace(/^refs\/heads\//, "");
@@ -341,7 +328,6 @@ class FakeGitHubServer {
       });
     }
 
-    // Contents API: GET / PUT /repos/{repo}/contents/{path}
     const contentsMatch = new RegExp(`^${prefix}/contents/(.+)$`).exec(url.pathname);
     if (contentsMatch?.[1]) {
       const filePath = contentsMatch[1]
@@ -454,7 +440,7 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
     );
   });
 
-  it("creates dataset-v* releases, uploads/reads/replaces zip assets, and reports exists accurately", async () => {
+  it("creates dataset-v* releases and uploads, reads, and replaces zip assets", async () => {
     const fake = new FakeGitHubServer(REPO, TOKEN);
     const storage = new GitHubReleaseStorage({
       repo: REPO,
@@ -462,7 +448,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       fetchFn: fake.fetch,
     });
 
-    expect(await storage.exists("baseline-1.0.0.zip")).toBe(false);
     expect(await storage.read("baseline-1.0.0.zip")).toBeNull();
 
     const zipV1 = Buffer.from("PK\x03\x04first-payload-bytes");
@@ -477,11 +462,9 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
     expect(release?.assets[0]?.name).toBe("baseline-1.0.0.zip");
     expect(release?.assets[0]?.contentType).toBe("application/zip");
 
-    expect(await storage.exists("baseline-1.0.0.zip")).toBe(true);
     const downloaded1 = await storage.read("baseline-1.0.0.zip");
     expect(downloaded1?.equals(zipV1)).toBe(true);
 
-    // Re-uploading replaces stale asset on existing release instead of failing with 422.
     const zipV1Updated = Buffer.from("PK\x03\x04replaced-payload-bytes");
     await storage.save("baseline-1.0.0.zip", zipV1Updated);
 
@@ -525,7 +508,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       JSON.parse(ghPages!.files.get("api/releases/latest")!.content.toString("utf8")),
     ).toEqual(dto1);
 
-    // Second publish updates api/releases/latest with existing SHA and skips redundant CNAME commit.
     const requestCountBefore = fake.requests.length;
     const dto2: PublicReleaseDto = {
       ...dto1,
@@ -568,15 +550,11 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
     expect(fake.branches.get("gh-pages")?.files.has("CNAME")).toBe(false);
     expect(fake.branches.get("gh-pages")?.files.has("api/releases/latest")).toBe(true);
 
-    // Bad token -> clear error with status 401 and GitHub message.
     const badAuthStorage = new GitHubReleaseStorage({
       repo: REPO,
       token: "wrong-token",
       fetchFn: fake.fetch,
     });
-    await expect(badAuthStorage.exists("baseline-1.0.0.zip")).rejects.toThrow(
-      /401.*Bad credentials/,
-    );
     await expect(
       badAuthStorage.save("baseline-1.0.0.zip", Buffer.from("zip")),
     ).rejects.toThrow(/401.*Bad credentials/);
@@ -599,7 +577,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
     try {
       const seeded = await seedMinimalRoute(ctx.db);
 
-      // 1. Publish 1.0.0.
       const pub100 = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/publish",
@@ -612,7 +589,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       );
       expect(fake.releasesByTag.has("dataset-v1.0.0")).toBe(true);
 
-      // 2. Edit fare and publish 1.0.1.
       await ctx.app.inject({
         method: "PUT",
         url: `/api/admin/routes/${seeded.routeId}`,
@@ -628,7 +604,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       expect(pub101.statusCode).toBe(201);
       expect(pub101.json().version).toBe("1.0.1");
 
-      // 3. Rollback to 1.0.0 reads baseline-1.0.0.zip from GitHub Releases and publishes dataset-v1.0.2 + gh-pages!
       const rollback = await ctx.app.inject({
         method: "POST",
         url: "/api/admin/releases/1.0.0/rollback",
@@ -643,7 +618,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
         "https://github.com/phantatdung233/TravelGo/releases/download/dataset-v1.0.2/baseline-1.0.2.zip",
       );
 
-      // Verify GET /api/releases/latest matches gh-pages api/releases/latest JSON exactly (no isActive leak).
       const latestApi = await ctx.app.inject({
         method: "GET",
         url: "/api/releases/latest",
@@ -658,7 +632,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       expect(ghLatestJson).toEqual(latestApi.json());
       expect("isActive" in ghLatestJson).toBe(false);
 
-      // Verify the uploaded dataset-v1.0.2 zip on GitHub contains the rolled-back fare (5000 VND).
       const uploadedZipBuf = await ghStorage.read("baseline-1.0.2.zip");
       expect(uploadedZipBuf).not.toBeNull();
       const zip = await JSZip.loadAsync(uploadedZipBuf!);
@@ -710,7 +683,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       corsOrigin: "http://localhost:5173",
     };
 
-    // When autoSeedOnStart is false, DB stays empty and no GitHub writes occur.
     const noSeedBoot = await bootstrapServer({
       config: { ...baseConfig, autoSeedOnStart: false },
       releaseStorage: ghStorage,
@@ -724,7 +696,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       await noSeedBoot.app.close();
     }
 
-    // First boot with autoSeedOnStart=true seeds 118 routes & publishes 1.0.0 to GitHub Releases + gh-pages.
     const firstBoot = await bootstrapServer({
       config: { ...baseConfig, autoSeedOnStart: true },
       releaseStorage: ghStorage,
@@ -748,7 +719,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
         "data.travelgo.app\n",
       );
 
-      // Simulate an admin edit that must survive restart.
       const routesRes = await firstBoot.app.inject({
         method: "GET",
         url: "/api/admin/routes",
@@ -766,7 +736,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       await firstBoot.app.close();
     }
 
-    // Second boot against the same persisted DB skips seeding/publishing & creates zero GitHub write requests.
     const requestsBeforeSecondBoot = fake.requests.length;
     const secondBoot = await bootstrapServer({
       config: { ...baseConfig, autoSeedOnStart: true },
@@ -801,7 +770,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       await secondBoot.app.close();
     }
 
-    // Simulate prior transient gh-pages failure: api/releases/latest missing on gh-pages while DB already has 1.0.0.
     fake.branches.get("gh-pages")!.files.delete("api/releases/latest");
     expect(fake.branches.get("gh-pages")!.files.has("api/releases/latest")).toBe(false);
 
@@ -814,7 +782,6 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       expect(thirdBoot.seedResult?.publishedInitialRelease).toBe(false);
       expect(thirdBoot.seedResult?.activeVersion).toBe("1.0.0");
 
-      // Self-healed: api/releases/latest was restored on gh-pages!
       const healedRaw = fake.branches
         .get("gh-pages")
         ?.files.get("api/releases/latest")
@@ -848,7 +815,7 @@ describe("GitHubReleaseStorage & gh-pages snapshot publishing seam", () => {
       fetchFn: hangingFetch,
     });
 
-    await expect(storage.exists("baseline-1.0.0.zip")).rejects.toThrow();
+    await expect(storage.read("baseline-1.0.0.zip")).rejects.toThrow();
     expect(observedSignal).toBeInstanceOf(AbortSignal);
     expect(observedSignal?.aborted).toBe(true);
   });

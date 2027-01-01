@@ -9,17 +9,23 @@ import java.time.ZoneId
 class DomainExtensionsTest {
 
     @Test
-    fun normalizeFavoriteLabelAcceptsBothShortAndFullWorkLabel() {
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("Nơi làm"))
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("  nơi   làm "))
-        assertEquals(WORK_LABEL, normalizeFavoriteLabel("Nơi làm việc"))
-    }
-
-    @Test
     fun compactFormattingAndDirectionLabelsMatchSpec() {
         assertEquals("6.000đ", formatFare(6000))
-        assertEquals("6.000đ", formatFareCompact(6000))
-        assertEquals("15.000đ", formatFareCompact(15000))
+        assertEquals("15.000đ", formatFare(15000))
+        assertEquals("0 m", formatDistance(0.0))
+        assertEquals("450 m", formatDistance(450.0))
+        assertEquals("1,3 km", formatDistance(1260.0))
+        assertEquals("10,4 km", formatDistance(10_400.0))
+        assertEquals("Tìm địa chỉ cần kết nối mạng", GeocodeErrorKind.Network.toUserMessage())
+        assertEquals("Cần kết nối mạng để tìm thêm địa chỉ.", GeocodeErrorKind.Network.toInlineHintMessage())
+        assertEquals(
+            "Dịch vụ tìm địa chỉ tạm bận, thử lại sau ít giây.",
+            GeocodeErrorKind.Timeout.toInlineHintMessage()
+        )
+        assertEquals(
+            "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi.",
+            DataUpdateFailureReason.SERVER_ERROR.toUserMessage()
+        )
 
         assertEquals("12 phút", formatHeadway(Headway(12, 12)))
         assertEquals("6 - 12 phút", formatHeadway(Headway(6, 12)))

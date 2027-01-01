@@ -23,8 +23,8 @@ Phép đo debug trước đó có độ trễ lớn ở khởi tạo Compose. C�
 
 ## Hệ quả
 
-TravelGoMap quản lý lifecycle osmdroid, gửi User-Agent định danh TravelGo và luôn hiện ghi công OSM. Mất mạng hoặc lỗi tile dùng nền surfaceContainerHigh và giữ overlay vị trí. Logic camera và quyền ở domain dùng Kotlin thuần.
+`TravelGoMap` quản lý lifecycle osmdroid, gửi `User-Agent` định danh `TravelGo` qua `OsmdroidConfig` (`TRAVELGO_OSM_TILE_SOURCE`) và ghi nhận nguồn bản đồ OpenStreetMap trong tài liệu dự án (`README.md`). Khi mất mạng hoặc lỗi tải tile, lớp phủ thông báo hiển thị trên nền `surfaceContainerLow` và giữ nguyên overlay vị trí. Logic camera, marker pool và quyền ở tầng domain/location được tách biệt rõ ràng.
 
-Cần kiểm tra release trên thiết bị thật và mạng 4G/Wi-Fi trước khi cam kết hiệu năng sản phẩm. Số đo chi tiết giữ trong maplibre-spike-report.md theo yêu cầu người dùng.
+Cần kiểm tra bản release trên thiết bị thật và mạng 4G/Wi-Fi trước khi cam kết hiệu năng sản phẩm.
 
-Định vị dùng LocationManager của Android, phân biệt quyền Granted, Denied và PermanentlyDenied. Đăng ký các provider được phép truy cập, kể cả khi đang tắt, để khôi phục lấy vị trí khi provider bật lại trong lúc màn hình vẫn mở. Listener vị trí và MapView được giải phóng khi rời màn hình.
+Định vị dùng `LocationManager` của Android qua `core/location/` (`AndroidCurrentLocationProvider`, `LocationPermissionController`, `PlatformObservers`), phân biệt quyền `Granted`, `Denied` và `PermanentlyDenied`. Đăng ký các provider được phép truy cập, kể cả khi đang tắt, để khôi phục lấy vị trí khi provider bật lại trong lúc màn hình vẫn mở. Listener vị trí và `MapView` được giải phóng khi rời màn hình.

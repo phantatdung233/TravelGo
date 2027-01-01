@@ -1,6 +1,6 @@
 *.iml
 .gradle
-/local.properties
+.kotlin/
 local.properties
 **/.idea/
 .DS_Store
@@ -15,8 +15,6 @@ local.properties
 .env.*
 !.env.example
 .env.production.local
-*service-account*.json
-*-firebase-adminsdk-*.json
 
 # Android release signing keystores & build artifacts (NEVER commit)
 keystore.properties

@@ -62,17 +62,14 @@ class MapPinRendererTest {
         val r = size * 0.255f
         val u = r * 0.78f
 
-        // Đầu và thân hình con người màu trắng nằm bên trong huy hiệu xanh
         val headY = (cy - u * 0.62f).toInt()
         val torsoY = (cy + u * 0.05f).toInt()
         assertEquals("Expected white person head pixel at ($cx, $headY)", ring, bitmap.getPixel(cx, headY))
         assertEquals("Expected white person torso pixel at ($cx, $torsoY)", ring, bitmap.getPixel(cx, torsoY))
 
-        // Khoảng trống giữa hai chân vẫn giữ màu xanh của huy hiệu (tách rõ 2 chân)
         val betweenLegsY = (cy + u * 0.60f).toInt()
         assertEquals("Expected medallion blue gap between legs at ($cx, $betweenLegsY)", core, bitmap.getPixel(cx, betweenLegsY))
 
-        // Vòng ngoài trắng và vòng sáng định vị đều được vẽ
         val outerRingX = (cx + size * 0.28f).toInt()
         assertEquals("Expected white outer ring pixel", ring, bitmap.getPixel(outerRingX, cy))
         val haloPixel = bitmap.getPixel((cx + size * 0.40f).toInt(), cy)
@@ -94,7 +91,6 @@ class MapPinRendererTest {
         val pointerProbe = (size * 0.37f).toInt()
         val borderProbe = (size * 0.295f).toInt()
 
-        // Verify both directions (white bus on blue, dark high-contrast bus on yellow) and all 4 cardinal bearings (N/E/S/W)
         data class Case(val fill: Int, val glyph: Int, val bearing: Float, val label: String)
         val cases = listOf(
             Case(outboundBlue, outboundGlyph, 0f, "North"),
@@ -116,8 +112,6 @@ class MapPinRendererTest {
             assertEquals(size, bitmap.width)
             assertEquals(size, bitmap.height)
 
-            // Upright bus glyph in center stays oriented identically regardless of bearing:
-            // roof/lower body in glyphColor, windshield in fillColor.
             val glyphRadius = size * 0.27f * 0.62f
             val roofY = (cy - glyphRadius * 0.72f).toInt()
             val windshieldY = (cy - glyphRadius * 0.30f).toInt()
@@ -138,7 +132,6 @@ class MapPinRendererTest {
                 bitmap.getPixel(cx, lowerFrontY)
             )
 
-            // Crisp white border on the side opposite the directional pointer
             val oppositeBorderPixel = when (bearing) {
                 0f -> bitmap.getPixel(cx, cy + borderProbe)
                 90f -> bitmap.getPixel(cx - borderProbe, cy)
@@ -147,7 +140,6 @@ class MapPinRendererTest {
             }
             assertEquals("Expected crisp white border opposite $label arrow", border, oppositeBorderPixel)
 
-            // Directional pointer triangle appears ONLY on the expected cardinal side
             val northPixel = bitmap.getPixel(cx, cy - pointerProbe)
             val eastPixel = bitmap.getPixel(cx + pointerProbe, cy)
             val southPixel = bitmap.getPixel(cx, cy + pointerProbe)
@@ -212,8 +204,6 @@ class MapPinRendererTest {
     fun movingBusBitmapShadowHasUniformAlphaWithoutCompoundingSeams() {
         val size = 180
         val shadow = Color.argb(61, 22, 29, 23)
-        // Render with transparent border/fill/glyph so ONLY the shadow silhouette is painted,
-        // exposing any overlapping circle+pointer+stroke alpha-compounding seam directly.
         for (bearing in listOf(0f, 90f, 180f, 270f)) {
             val bitmap = cachedMovingBusBitmap(
                 fillColor = Color.TRANSPARENT,
@@ -250,21 +240,23 @@ class MapPinRendererTest {
             hostView = LocalView.current
             TravelGoTheme(darkTheme = true) {
                 TravelGoMap(
-                    busMarkers = listOf(
-                        MapBusMarker(
-                            id = outboundId,
-                            point = LatLng(10.772, 106.698),
-                            bearingDegrees = 0f,
-                            direction = MapBusDirection.Outbound
-                        ),
-                        MapBusMarker(
-                            id = returnId,
-                            point = LatLng(10.776, 106.702),
-                            bearingDegrees = 180f,
-                            direction = MapBusDirection.Return
+                    content = TravelGoMapContent(
+                        busMarkers = listOf(
+                            MapBusMarker(
+                                id = outboundId,
+                                point = LatLng(10.772, 106.698),
+                                bearingDegrees = 0f,
+                                direction = MapBusDirection.Outbound
+                            ),
+                            MapBusMarker(
+                                id = returnId,
+                                point = LatLng(10.776, 106.702),
+                                bearingDegrees = 180f,
+                                direction = MapBusDirection.Return
+                            )
                         )
                     ),
-                    offline = true
+                    network = TravelGoMapNetwork(offline = true)
                 )
             }
         }
@@ -288,7 +280,6 @@ class MapPinRendererTest {
             val lowerFrontY = (cy + glyphRadius * 0.25f).toInt()
             val windshieldY = (cy - glyphRadius * 0.30f).toInt()
 
-            // Crisp white border in Dark Theme (NOT dark surfaceContainerLowest)
             assertEquals(
                 "Outbound bus must keep crisp white border in Dark Theme",
                 MapBusBadgeBorder.toArgb(),
@@ -300,7 +291,6 @@ class MapPinRendererTest {
                 returnBitmap.getPixel(cx, northBorderY)
             )
 
-            // High-contrast bus glyphs on their respective fill colors
             assertEquals(
                 "Outbound bus glyph must stay white on blue in Dark Theme",
                 MapBusOutboundGlyph.toArgb(),
@@ -322,7 +312,6 @@ class MapPinRendererTest {
                 returnBitmap.getPixel(cx, windshieldY)
             )
 
-            // Consistent dark shadow below badge in Dark Theme (NOT light onSurface glow)
             val shadowY = (cy + size * 0.335f).toInt().coerceAtMost(size - 1)
             val shadowPixel = outboundBitmap.getPixel(cx, shadowY)
             assertTrue("Expected visible dark shadow pixel in Dark Theme", Color.alpha(shadowPixel) > 0)
@@ -354,7 +343,6 @@ class MapPinRendererTest {
             sizePx = 64
         )
 
-        // Generate > 2 MB of moving-bus bitmaps across unique bearings & sizes to force LRU eviction
         for (step in 0 until 40) {
             cachedMovingBusBitmap(
                 fillColor = RouteOutboundBlue.toArgb(),

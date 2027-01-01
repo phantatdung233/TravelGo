@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Bus,
@@ -27,38 +27,36 @@ export function AdminLayout() {
   const [activeVersion, setActiveVersion] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refreshActiveVersion = useCallback(async () => {
     try {
       const res = await api.getHealth();
-      setActiveVersion(res.activeVersion);
+      if (mountedRef.current) {
+        setActiveVersion(res.activeVersion);
+      }
     } catch {
-      // Non-blocking status badge
+      return;
     }
   }, [api]);
 
   useEffect(() => {
-    let active = true;
-    api
-      .getHealth()
-      .then((res) => {
-        if (active) setActiveVersion(res.activeVersion);
-      })
-      .catch(() => {
-        // Non-blocking status badge
-      });
-    return () => {
-      active = false;
-    };
-  }, [api]);
+    void refreshActiveVersion();
+  }, [refreshActiveVersion]);
 
   const releaseRefreshValue = useMemo(
     () => ({
-      activeVersion,
       setActiveVersion,
       refreshActiveVersion,
     }),
-    [activeVersion, refreshActiveVersion],
+    [refreshActiveVersion],
   );
 
   const handleLogout = async () => {
@@ -71,9 +69,8 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F4FCF1] text-[#161D17]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-[#BCCABC]/70 bg-white lg:flex">
+    <div className="flex min-h-screen bg-surface text-ink">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-outline/70 bg-white lg:flex">
         <div className="tg-brand-gradient flex items-center gap-3 rounded-br-3xl px-5 py-5 text-white">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/30 bg-white/15">
             <TravelGoLogo className="h-6 w-6" />
@@ -92,8 +89,8 @@ export function AdminLayout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[#0CA656] text-white shadow-xs'
-                    : 'text-[#3D4A3F] hover:bg-[#EEF6EB] hover:text-[#0CA656]'
+                    ? 'bg-brand text-white shadow-xs'
+                    : 'text-ink-muted hover:bg-surface-low hover:text-brand'
                 }`
               }
             >
@@ -103,10 +100,10 @@ export function AdminLayout() {
           ))}
         </nav>
 
-        <div className="space-y-2.5 border-t border-[#E3EAE0] p-4">
-          <div className="flex items-center justify-between rounded-2xl border border-[#BCCABC]/60 bg-[#EEF6EB] px-3.5 py-2.5">
-            <span className="text-xs font-medium text-[#3D4A3F]">Phiên bản</span>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#0CA656]">
+        <div className="space-y-2.5 border-t border-surface-high p-4">
+          <div className="flex items-center justify-between rounded-2xl border border-outline/60 bg-surface-low px-3.5 py-2.5">
+            <span className="text-xs font-medium text-ink-muted">Phiên bản</span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-brand">
               {activeVersion ? `v${activeVersion}` : '—'}
             </span>
           </div>
@@ -115,7 +112,7 @@ export function AdminLayout() {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-[#BCCABC] bg-white px-4 py-2 text-sm font-medium text-[#3D4A3F] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-[#BA1A1A] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-outline bg-white px-4 py-2 text-sm font-medium text-ink-muted transition-colors hover:border-red-200 hover:bg-red-50 hover:text-danger disabled:opacity-50"
           >
             <LogOut className="h-4 w-4" />
             <span>{loggingOut ? 'Đang thoát...' : 'Đăng xuất'}</span>
@@ -123,7 +120,6 @@ export function AdminLayout() {
         </div>
       </aside>
 
-      {/* Mobile Header + Drawer */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="tg-brand-gradient flex items-center justify-between rounded-b-2xl px-4 py-3 text-white lg:hidden">
           <div className="flex items-center gap-2.5">
@@ -143,7 +139,7 @@ export function AdminLayout() {
         </header>
 
         {mobileMenuOpen && (
-          <div className="border-b border-[#BCCABC]/70 bg-white px-4 py-3 lg:hidden">
+          <div className="border-b border-outline/70 bg-white px-4 py-3 lg:hidden">
             <nav className="space-y-1">
               {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
                 <NavLink
@@ -153,8 +149,8 @@ export function AdminLayout() {
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium ${
                       isActive
-                        ? 'bg-[#0CA656] text-white'
-                        : 'text-[#3D4A3F] hover:bg-[#EEF6EB]'
+                        ? 'bg-brand text-white'
+                        : 'text-ink-muted hover:bg-surface-low'
                     }`
                   }
                 >
@@ -166,7 +162,7 @@ export function AdminLayout() {
                 type="button"
                 onClick={handleLogout}
                 disabled={loggingOut}
-                className="mt-2 flex w-full items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-[#BA1A1A] hover:bg-red-50"
+                className="mt-2 flex w-full items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-danger hover:bg-red-50"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Đăng xuất</span>

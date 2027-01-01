@@ -1,19 +1,12 @@
 package com.travelgo.app.feature.journey.domain
 
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.LatLng
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlin.math.roundToLong
 
 const val WALK_CACHE_TTL_MILLIS: Long = 30L * 24L * 60L * 60L * 1000L
 const val WALK_CACHE_MATCH_METERS: Double = 8.0
 const val WALK_SAME_POINT_METERS: Double = 1.0
-const val WALK_WARM_DEFAULT_LIMIT: Int = 10
 private const val COORD_SCALE_4: Long = 10_000L
 
 enum class WalkSource {
@@ -48,34 +41,11 @@ sealed interface WalkResult {
     data class Error(val kind: WalkErrorKind) : WalkResult
 }
 
-data class WarmFailure(
-    val from: LatLng,
-    val to: LatLng,
-    val error: WalkErrorKind
-)
-
-data class WarmReport(
-    val succeeded: Int,
-    val failed: List<WarmFailure>
-)
-
 interface WalkRouteProvider {
     suspend fun route(from: LatLng, to: LatLng): WalkResult
-
-    suspend fun warm(
-        origin: LatLng,
-        stops: List<LatLng>,
-        limit: Int = WALK_WARM_DEFAULT_LIMIT
-    ): WarmReport = warmWalkRoutes(this, origin, stops, limit)
 }
 
-/**
- * Làm tròn toạ độ tới 4 chữ số thập phân (dưới dạng số nguyên nhân `10_000`)
- * để làm khoá chỉ mục SQLite chính xác, tránh sai số dấu phẩy động.
- */
 fun roundCoord4Key(value: Double): Long = (value * COORD_SCALE_4).roundToLong()
-
-fun roundCoord4(value: Double): Double = roundCoord4Key(value).toDouble() / COORD_SCALE_4
 
 fun isSameWalkPoint(from: LatLng, to: LatLng): Boolean =
     haversineMeters(from, to) < WALK_SAME_POINT_METERS
@@ -95,52 +65,6 @@ fun isWalkCacheExpired(
     ttlMillis: Long = WALK_CACHE_TTL_MILLIS
 ): Boolean = nowMillis - retrievedAt > ttlMillis
 
-/**
- * Làm ấm cache song song cho các cặp `(origin, stop)` với tối đa `limit` yêu cầu đồng thời.
- * Lưu các cặp thành công qua `provider.route(...)`, gom lỗi vào [WarmReport.failed] và không ném ngoại lệ
- * (ngoài [CancellationException] để giữ đúng cooperative cancellation của coroutines).
- */
-suspend fun warmWalkRoutes(
-    provider: WalkRouteProvider,
-    origin: LatLng,
-    stops: List<LatLng>,
-    limit: Int = WALK_WARM_DEFAULT_LIMIT
-): WarmReport {
-    if (stops.isEmpty()) return WarmReport(succeeded = 0, failed = emptyList())
-    val maxConcurrency = limit.coerceIn(1, WALK_WARM_DEFAULT_LIMIT)
-    val semaphore = Semaphore(maxConcurrency)
-
-    val outcomes = coroutineScope {
-        stops.map { stop ->
-            async {
-                semaphore.withPermit {
-                    try {
-                        provider.route(origin, stop) to stop
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        WalkResult.Error(WalkErrorKind.Network) to stop
-                    }
-                }
-            }
-        }.awaitAll()
-    }
-
-    var succeeded = 0
-    val failed = mutableListOf<WarmFailure>()
-    for ((result, stop) in outcomes) {
-        when (result) {
-            is WalkResult.Ok -> succeeded++
-            is WalkResult.Error -> failed += WarmFailure(origin, stop, result.kind)
-        }
-    }
-    return WarmReport(succeeded = succeeded, failed = failed)
-}
-
-/**
- * Giải mã chuỗi polyline độ chính xác 6 chữ số thập phân (chuẩn Valhalla `polyline6`).
- * Trả danh sách rỗng nếu chuỗi không hợp lệ hoặc bị cắt cụt.
- */
 fun decodePolyline6(encoded: String): List<LatLng> {
     if (encoded.isEmpty()) return emptyList()
     val result = mutableListOf<LatLng>()
@@ -183,9 +107,6 @@ fun decodePolyline6(encoded: String): List<LatLng> {
     return result
 }
 
-/**
- * Mã hoá danh sách toạ độ thành chuỗi `polyline6` để lưu gọn trong cache Room.
- */
 fun encodePolyline6(points: List<LatLng>): String {
     if (points.isEmpty()) return ""
     val sb = StringBuilder()

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,17 +35,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -53,10 +49,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.core.designsystem.components.AppCard
+import com.travelgo.app.core.designsystem.components.AppRetryCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
+import com.travelgo.app.core.designsystem.components.MapPreviewOpenButton
+import com.travelgo.app.core.designsystem.components.verticalScrollbar
 import com.travelgo.app.core.designsystem.map.MapFocusOverlay
 import com.travelgo.app.core.designsystem.map.MapMode
 import com.travelgo.app.core.designsystem.map.TravelGoMap
+import com.travelgo.app.core.designsystem.map.TravelGoMapCamera
+import com.travelgo.app.core.designsystem.map.TravelGoMapContent
 import com.travelgo.app.core.designsystem.map.rememberSimulationClockMillis
 import com.travelgo.app.core.designsystem.map.toMapBusMarkers
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
@@ -65,6 +66,7 @@ import com.travelgo.app.core.model.directionTabLabel
 import com.travelgo.app.core.model.formatFare
 import com.travelgo.app.core.model.formatHeadway
 import com.travelgo.app.core.model.formatHours
+import com.travelgo.app.feature.routes.domain.DirectionDetail
 import com.travelgo.app.feature.routes.domain.DetailVisit
 
 @Composable
@@ -85,100 +87,10 @@ fun RouteDetailScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        AppSubHeader(
-            title = if (ready != null) "Tuyến ${ready.route.routeNo}" else "Chi tiết tuyến",
+        RouteDetailHeader(
+            ready = ready,
             onBack = onBack,
-            titleContent = if (ready != null) {
-                {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(
-                                text = "Tuyến ${ready.route.routeNo}",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.sm,
-                                    vertical = Spacing.xxs
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            } else {
-                null
-            },
-            actions = {
-                if (ready != null) {
-                    IconButton(
-                        onClick = onToggleSaved,
-                        modifier = Modifier.testTag("route-detail-bookmark")
-                    ) {
-                        Icon(
-                            imageVector = if (ready.isSaved) {
-                                Icons.Filled.Bookmark
-                            } else {
-                                Icons.Outlined.BookmarkBorder
-                            },
-                            contentDescription = if (ready.isSaved) "Bỏ lưu tuyến" else "Lưu tuyến",
-                            tint = if (ready.isSaved) FavoriteYellow else MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            },
-            bottomContent = if (ready != null) {
-                {
-                    val route = ready.route
-                    val metaColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
-                    val metaSummary = "${formatHours(route.operatingHours)} · ${formatFare(route.fareVnd)} · ${formatHeadway(route.headway)}"
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xxs),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = route.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .basicMarquee(
-                                    iterations = 3,
-                                    initialDelayMillis = 1200,
-                                    repeatDelayMillis = 1500
-                                )
-                                .testTag("route-detail-title")
-                        )
-                        Text(
-                            text = metaSummary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = metaColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .basicMarquee(
-                                    iterations = 3,
-                                    initialDelayMillis = 1200,
-                                    repeatDelayMillis = 1500
-                                )
-                                .testTag("route-detail-meta")
-                        )
-                    }
-                }
-            } else {
-                null
-            }
+            onToggleSaved = onToggleSaved
         )
 
         when (state) {
@@ -193,17 +105,11 @@ fun RouteDetailScreen(
                 )
             }
             RouteDetailState.Error -> {
-                Column(
-                    modifier = Modifier.padding(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    Text(
-                        text = "Không tải được thông tin tuyến.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = onRetry) { Text("Thử lại") }
-                }
+                AppRetryCard(
+                    message = "Không tải được thông tin tuyến.",
+                    onRetry = onRetry,
+                    inCard = false
+                )
             }
             is RouteDetailState.Ready -> {
                 DirectionContent(
@@ -216,6 +122,109 @@ fun RouteDetailScreen(
             }
         }
     }
+}
+
+@Composable
+private fun RouteDetailHeader(
+    ready: RouteDetailState.Ready?,
+    onBack: () -> Unit,
+    onToggleSaved: () -> Unit
+) {
+    AppSubHeader(
+        title = if (ready != null) "Tuyến ${ready.route.routeNo}" else "Chi tiết tuyến",
+        onBack = onBack,
+        titleContent = if (ready != null) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Text(
+                            text = "Tuyến ${ready.route.routeNo}",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(
+                                horizontal = Spacing.sm,
+                                vertical = Spacing.xxs
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        },
+        actions = {
+            if (ready != null) {
+                IconButton(
+                    onClick = onToggleSaved,
+                    modifier = Modifier.testTag("route-detail-bookmark")
+                ) {
+                    Icon(
+                        imageVector = if (ready.isSaved) {
+                            Icons.Filled.Bookmark
+                        } else {
+                            Icons.Outlined.BookmarkBorder
+                        },
+                        contentDescription = if (ready.isSaved) "Bỏ lưu tuyến" else "Lưu tuyến",
+                        tint = if (ready.isSaved) FavoriteYellow else MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+        },
+        bottomContent = if (ready != null) {
+            {
+                val route = ready.route
+                val metaColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                val metaSummary = "${formatHours(route.operatingHours)} · ${formatFare(route.fareVnd)} · ${formatHeadway(route.headway)}"
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.xxs),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = route.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee(
+                                iterations = 3,
+                                initialDelayMillis = 1200,
+                                repeatDelayMillis = 1500
+                            )
+                            .testTag("route-detail-title")
+                    )
+                    Text(
+                        text = metaSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = metaColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee(
+                                iterations = 3,
+                                initialDelayMillis = 1200,
+                                repeatDelayMillis = 1500
+                            )
+                            .testTag("route-detail-meta")
+                    )
+                }
+            }
+        } else {
+            null
+        }
+    )
 }
 
 @Composable
@@ -235,7 +244,6 @@ private fun DirectionContent(
     LaunchedEffect(state.route.id, state.selected) {
         stopsListState.scrollToItem(0)
     }
-    val scrollbarColor = MaterialTheme.colorScheme.outlineVariant
 
     LazyColumn(
         modifier = Modifier
@@ -245,213 +253,224 @@ private fun DirectionContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         item(key = "route-map-card") {
-            val previewOverlay = remember(state.route, direction) {
-                direction.toMapFocusOverlay(route = state.route)
-            }
-            val mapTabOverlay = remember(state.route, state.directions, state.selected) {
-                toMultiDirectionMapFocusOverlay(
-                    route = state.route,
-                    directions = state.directions,
-                    selectedIndex = state.selected
-                )
-            }
-            val activeDirectionIndex = direction.directionIndex
-            val busNowMillis = rememberSimulationClockMillis(
-                enabled = state.busTracker != null,
+            RouteDetailMapCard(
+                state = state,
+                direction = direction,
+                onOpenOnMap = onOpenOnMap,
                 nowMillisProvider = nowMillisProvider
             )
-            val busMarkers = remember(state.busTracker, state.route.id, activeDirectionIndex, busNowMillis) {
-                state.busTracker
-                    ?.busesForRoute(
-                        routeId = state.route.id,
-                        directionIndex = activeDirectionIndex,
-                        nowMillis = busNowMillis
-                    )
-                    ?.toMapBusMarkers()
-                    .orEmpty()
-            }
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(196.dp)
-                ) {
-                    TravelGoMap(
-                        styledMarkers = previewOverlay.markers,
-                        busMarkers = busMarkers,
-                        cameraPoints = previewOverlay.cameraPoints,
-                        polylines = previewOverlay.polylines,
-                        mode = MapMode.Full,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (onOpenOnMap != null) {
-                        Surface(
-                            onClick = { onOpenOnMap(mapTabOverlay) },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(Spacing.xs)
-                                .testTag("route-detail-open-map")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = Spacing.sm,
-                                    vertical = Spacing.xs
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                            ) {
-                                Text(
-                                    text = "Mở bản đồ",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                Icon(
-                                    imageVector = Icons.Outlined.NorthEast,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         item(key = "direction-selector") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Row(
+            RouteDirectionSelector(
+                directions = state.directions,
+                selectedIndex = state.selected,
+                onSelect = onSelect
+            )
+        }
+
+        item(key = "stops-timeline-card") {
+            RouteStopsTimelineCard(
+                direction = direction,
+                selectedIndex = state.selected,
+                tripMinutesLabel = tripMinutesLabel,
+                stopsListState = stopsListState,
+                onStation = onStation
+            )
+        }
+    }
+}
+
+@Composable
+private fun RouteDetailMapCard(
+    state: RouteDetailState.Ready,
+    direction: DirectionDetail,
+    onOpenOnMap: ((MapFocusOverlay) -> Unit)?,
+    nowMillisProvider: () -> Long
+) {
+    val previewOverlay = remember(state.route, direction) {
+        direction.toMapFocusOverlay(route = state.route)
+    }
+    val mapTabOverlay = remember(state.route, state.directions, state.selected) {
+        toMultiDirectionMapFocusOverlay(
+            route = state.route,
+            directions = state.directions,
+            selectedIndex = state.selected
+        )
+    }
+    val activeDirectionIndex = direction.directionIndex
+    val busNowMillis = rememberSimulationClockMillis(
+        enabled = state.busTracker != null,
+        nowMillisProvider = nowMillisProvider
+    )
+    val busMarkers = remember(state.busTracker, state.route.id, activeDirectionIndex, busNowMillis) {
+        state.busTracker
+            ?.busesForRoute(
+                routeId = state.route.id,
+                directionIndex = activeDirectionIndex,
+                nowMillis = busNowMillis
+            )
+            ?.toMapBusMarkers()
+            .orEmpty()
+    }
+
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(196.dp)
+        ) {
+            TravelGoMap(
+                content = TravelGoMapContent(
+                    polylines = previewOverlay.polylines,
+                    styledMarkers = previewOverlay.markers,
+                    busMarkers = busMarkers
+                ),
+                camera = TravelGoMapCamera(
+                    mode = MapMode.Full,
+                    cameraPoints = previewOverlay.cameraPoints
+                ),
+                modifier = Modifier.fillMaxSize()
+            )
+            if (onOpenOnMap != null) {
+                MapPreviewOpenButton(
+                    onClick = { onOpenOnMap(mapTabOverlay) },
+                    buttonTag = "route-detail-open-map",
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouteDirectionSelector(
+    directions: List<DirectionDetail>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            directions.forEachIndexed { index, dir ->
+                val isSelected = selectedIndex == index
+                val label = directionTabLabel(dir.directionIndex)
+                Surface(
+                    onClick = { onSelect(index) },
+                    shape = CircleShape,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    contentColor = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.xxs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    state.directions.forEachIndexed { index, dir ->
-                        val isSelected = state.selected == index
-                        val label = directionTabLabel(dir.directionIndex)
-                        Surface(
-                            onClick = { onSelect(index) },
-                            shape = CircleShape,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            contentColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = Spacing.minTouchTarget)
-                                .semantics(mergeDescendants = true) {
-                                    this.selected = isSelected
-                                }
-                                .testTag("route-direction-tab-$index")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = Spacing.sm),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (dir.directionIndex == 0) {
-                                        Icons.Outlined.DirectionsBus
-                                    } else {
-                                        Icons.Outlined.SwapHoriz
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .padding(end = Spacing.xxs)
-                                        .size(18.dp)
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        .weight(1f)
+                        .heightIn(min = Spacing.minTouchTarget)
+                        .semantics(mergeDescendants = true) {
+                            this.selected = isSelected
                         }
+                        .testTag("route-direction-tab-$index")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = Spacing.sm),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (dir.directionIndex == 0) {
+                                Icons.Outlined.DirectionsBus
+                            } else {
+                                Icons.Outlined.SwapHoriz
+                            },
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = Spacing.xxs)
+                                .size(18.dp)
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
         }
+    }
+}
 
-        item(key = "stops-timeline-card") {
-            val stopsHeight = (direction.visits.size * 52).coerceIn(144, 276).dp
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${direction.visits.size} trạm",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (tripMinutesLabel != null) {
-                            Text(
-                                text = tripMinutesLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    LazyColumn(
-                        state = stopsListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(stopsHeight)
-                            .drawWithContent {
-                                drawContent()
-                                val layoutInfo = stopsListState.layoutInfo
-                                val total = layoutInfo.totalItemsCount
-                                val visible = layoutInfo.visibleItemsInfo.size
-                                if (total > visible && visible > 0) {
-                                    val thumbWidth = 3.dp.toPx()
-                                    val thumbHeight = (size.height * (visible.toFloat() / total)).coerceAtLeast(24.dp.toPx())
-                                    val maxOffset = (total - visible).coerceAtLeast(1)
-                                    val fraction = (stopsListState.firstVisibleItemIndex.toFloat() / maxOffset).coerceIn(0f, 1f)
-                                    val top = (size.height - thumbHeight) * fraction
-                                    drawRoundRect(
-                                        color = scrollbarColor,
-                                        topLeft = Offset(size.width - thumbWidth, top),
-                                        size = Size(thumbWidth, thumbHeight),
-                                        cornerRadius = CornerRadius(thumbWidth, thumbWidth)
-                                    )
-                                }
-                            }
-                            .testTag("route-detail-stops-list"),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                    ) {
-                        itemsIndexed(
-                            items = direction.visits,
-                            key = { index, visit -> "${state.selected}-$index-${visit.stop.id}" }
-                        ) { index, visit ->
-                            StopTimelineRow(
-                                visit = visit,
-                                isFirst = index == 0,
-                                isLast = index == direction.visits.lastIndex,
-                                onClick = { onStation(visit.stop.id) }
-                            )
-                        }
-                    }
+@Composable
+private fun RouteStopsTimelineCard(
+    direction: DirectionDetail,
+    selectedIndex: Int,
+    tripMinutesLabel: String?,
+    stopsListState: LazyListState,
+    onStation: (Int) -> Unit
+) {
+    val stopsHeight = (direction.visits.size * 52).coerceIn(144, 276).dp
+    val scrollbarColor = MaterialTheme.colorScheme.outlineVariant
+
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${direction.visits.size} trạm",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (tripMinutesLabel != null) {
+                    Text(
+                        text = tripMinutesLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            LazyColumn(
+                state = stopsListState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(stopsHeight)
+                    .verticalScrollbar(
+                        listState = stopsListState,
+                        color = scrollbarColor
+                    )
+                    .testTag("route-detail-stops-list"),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                itemsIndexed(
+                    items = direction.visits,
+                    key = { index, visit -> "$selectedIndex-$index-${visit.stop.id}" }
+                ) { index, visit ->
+                    StopTimelineRow(
+                        visit = visit,
+                        isFirst = index == 0,
+                        isLast = index == direction.visits.lastIndex,
+                        onClick = { onStation(visit.stop.id) }
+                    )
                 }
             }
         }

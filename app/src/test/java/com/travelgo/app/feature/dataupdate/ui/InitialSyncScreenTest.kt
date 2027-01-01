@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.model.DataUpdateFailureReason
+import com.travelgo.app.core.model.toUserMessage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +57,6 @@ abstract class InitialSyncScreenChecks {
             }
         }
 
-        // Loading state
         compose.onNodeWithTag("initial-sync-logo").assertIsDisplayed()
         compose.onNodeWithText("TravelGo").assertIsDisplayed()
         compose.onNodeWithText("Xe buýt thông minh TP.HCM").assertIsDisplayed()
@@ -65,12 +65,11 @@ abstract class InitialSyncScreenChecks {
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .assertIsDisplayed()
 
-        // Network failure state + Retry CTA + Debug server URL override
         compose.runOnIdle {
             state.value = state.value.copy(
                 status = InitialSyncStatus.Failed(
                     reason = DataUpdateFailureReason.NETWORK_OR_TIMEOUT,
-                    message = initialSyncFailureMessage(DataUpdateFailureReason.NETWORK_OR_TIMEOUT)
+                    message = DataUpdateFailureReason.NETWORK_OR_TIMEOUT.toUserMessage()
                 )
             )
         }
@@ -86,13 +85,12 @@ abstract class InitialSyncScreenChecks {
         compose.onNodeWithTag("debug-server-url-reset").performScrollTo().performClick()
         assertEquals(1, resets)
 
-        // Checksum failure distinguishes server/checksum error & release mode hides debug server card
         compose.runOnIdle {
             state.value = state.value.copy(
                 isDebugBuild = false,
                 status = InitialSyncStatus.Failed(
                     reason = DataUpdateFailureReason.CHECKSUM_MISMATCH,
-                    message = initialSyncFailureMessage(DataUpdateFailureReason.CHECKSUM_MISMATCH)
+                    message = DataUpdateFailureReason.CHECKSUM_MISMATCH.toUserMessage()
                 )
             )
         }

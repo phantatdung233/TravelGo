@@ -4,9 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
-import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.travelgo.app.core.database.entity.GeocodeCacheEntity
 import com.travelgo.app.core.database.entity.SearchHistoryEntity
@@ -114,13 +111,11 @@ class FavoriteRouteAndHistoryDaoTest {
         dao.recordEntry(entry(p1, p2), maxEntries = 3)
         dao.recordEntry(entry(p2, p3), maxEntries = 3)
         dao.recordEntry(entry(p3, p4), maxEntries = 3)
-        // Re-recording (p1, p2) moves it to most recent without duplicating
         dao.recordEntry(entry(p1, p2), maxEntries = 3)
         val afterDedupe = dao.observeRecent(3).first().map { it.toDomain() }
         assertEquals(3, afterDedupe.size)
         assertEquals("Điểm A", afterDedupe.first().originName)
 
-        // Adding a 4th distinct pair trims the oldest
         dao.recordEntry(entry(p4, p1), maxEntries = 3)
         val afterTrim = dao.observeRecent(3).first().map { it.toDomain() }
         assertEquals(3, afterTrim.size)
@@ -146,8 +141,175 @@ class FavoriteRouteAndHistoryDaoTest {
     }
 
     @Test
-    fun migration1To5CreatesAllTablesAndPreservesFavoritePlaces() {
-        val dbFile = File(tempFolder.root, "migration_test.db")
+    fun migration5To6DropsFavoritePlacesAndPreservesAllOtherTables() = runBlocking {
+        val dbFile = File(tempFolder.root, "migration_5_to_6.db")
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE `favorite_places` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `label` TEXT,
+                    `place_group` TEXT,
+                    `lat` REAL NOT NULL,
+                    `lng` REAL NOT NULL,
+                    `createdAt` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE `walk_route_cache` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `fromLat4` INTEGER NOT NULL,
+                    `fromLng4` INTEGER NOT NULL,
+                    `toLat4` INTEGER NOT NULL,
+                    `toLng4` INTEGER NOT NULL,
+                    `fromLat` REAL NOT NULL,
+                    `fromLng` REAL NOT NULL,
+                    `toLat` REAL NOT NULL,
+                    `toLng` REAL NOT NULL,
+                    `geometry` TEXT NOT NULL,
+                    `distanceMeters` REAL NOT NULL,
+                    `durationSeconds` INTEGER NOT NULL,
+                    `service` TEXT NOT NULL,
+                    `retrievedAt` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE INDEX `index_walk_route_cache_fromLat4_fromLng4_toLat4_toLng4`
+                ON `walk_route_cache` (`fromLat4`, `fromLng4`, `toLat4`, `toLng4`)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE `geocode_cache` (
+                    `cacheKey` TEXT NOT NULL,
+                    `queryText` TEXT NOT NULL,
+                    `payloadJson` TEXT NOT NULL,
+                    `retrievedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`cacheKey`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE `favorite_routes` (
+                    `routeId` INTEGER NOT NULL,
+                    `savedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`routeId`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE `favorite_stops` (
+                    `stationId` INTEGER NOT NULL,
+                    `savedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`stationId`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE `search_history` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `pairKey` TEXT NOT NULL,
+                    `originName` TEXT NOT NULL,
+                    `originLat` REAL NOT NULL,
+                    `originLng` REAL NOT NULL,
+                    `destinationName` TEXT NOT NULL,
+                    `destinationLat` REAL NOT NULL,
+                    `destinationLng` REAL NOT NULL,
+                    `searchedAtMillis` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE INDEX `index_search_history_pairKey`
+                ON `search_history` (`pairKey`)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE INDEX `index_search_history_searchedAtMillis`
+                ON `search_history` (`searchedAtMillis`)
+                """.trimIndent()
+            )
+
+            sqlite.execSQL(
+                "INSERT INTO favorite_places(name, label, place_group, lat, lng, createdAt) VALUES ('Nhà tôi', 'Nhà', NULL, 10.772, 106.698, 10)"
+            )
+            sqlite.execSQL(
+                "INSERT INTO favorite_places(name, label, place_group, lat, lng, createdAt) VALUES ('Công ty', 'Nơi làm', NULL, 10.785, 106.705, 20)"
+            )
+            sqlite.execSQL("INSERT INTO favorite_stops(stationId, savedAt) VALUES (35, 100)")
+            sqlite.execSQL("INSERT INTO favorite_stops(stationId, savedAt) VALUES (10, 200)")
+            sqlite.execSQL("INSERT INTO favorite_routes(routeId, savedAt) VALUES (19, 300)")
+            sqlite.execSQL("INSERT INTO favorite_routes(routeId, savedAt) VALUES (1, 400)")
+            sqlite.execSQL(
+                "INSERT INTO search_history(pairKey, originName, originLat, originLng, destinationName, destinationLat, destinationLng, searchedAtMillis) VALUES ('k1', 'Bến Thành', 10.772, 106.698, 'Suối Tiên', 10.866, 106.803, 500)"
+            )
+            sqlite.execSQL(
+                "INSERT INTO search_history(pairKey, originName, originLat, originLng, destinationName, destinationLat, destinationLng, searchedAtMillis) VALUES ('k2', 'Chợ Lớn', 10.751, 106.653, 'Đầm Sen', 10.768, 106.637, 600)"
+            )
+            sqlite.execSQL(
+                "INSERT INTO walk_route_cache(fromLat4, fromLng4, toLat4, toLng4, fromLat, fromLng, toLat, toLng, geometry, distanceMeters, durationSeconds, service, retrievedAt) VALUES (107721, 1066983, 107699, 1066991, 10.7721, 106.6983, 10.7699, 106.6991, 'geom1', 250.0, 180, 'osrm', 1000)"
+            )
+            sqlite.execSQL(
+                "INSERT INTO walk_route_cache(fromLat4, fromLng4, toLat4, toLng4, fromLat, fromLng, toLat, toLng, geometry, distanceMeters, durationSeconds, service, retrievedAt) VALUES (107800, 1067000, 107810, 1067010, 10.7800, 106.7000, 10.7810, 106.7010, 'geom2', 140.0, 110, 'valhalla', 2000)"
+            )
+            sqlite.execSQL(
+                "INSERT INTO geocode_cache(cacheKey, queryText, payloadJson, retrievedAt) VALUES ('ben thanh|none', 'ben thanh', '[]', 1000)"
+            )
+            sqlite.version = 5
+        }
+
+        val migratedDb = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TravelGoDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(TravelGoDatabase.MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            migratedDb.openHelper.writableDatabase.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'favorite_places'"
+            ).use { cursor ->
+                assertFalse("favorite_places table should be dropped", cursor.moveToFirst())
+            }
+
+            assertEquals(listOf(10, 35), migratedDb.favoriteStopDao().observeSavedStopIds().first())
+            assertEquals(listOf(1, 19), migratedDb.favoriteRouteDao().observeSavedRouteIds().first())
+
+            val history = migratedDb.searchHistoryDao().observeRecent(10).first()
+            assertEquals(2, history.size)
+            assertEquals(listOf("Chợ Lớn", "Bến Thành"), history.map { it.originName })
+            assertEquals(listOf("Đầm Sen", "Suối Tiên"), history.map { it.destinationName })
+
+            val walkRoutes = migratedDb.walkRouteCacheDao().getAll()
+            assertEquals(2, walkRoutes.size)
+            assertEquals(listOf("geom2", "geom1"), walkRoutes.map { it.geometry })
+            assertEquals(140.0, walkRoutes[0].distanceMeters, 1e-6)
+            assertEquals(250.0, walkRoutes[1].distanceMeters, 1e-6)
+            assertEquals(listOf("valhalla", "osrm"), walkRoutes.map { it.service })
+
+            val geocode = migratedDb.geocodeCacheDao().findByKey("ben thanh|none")
+            assertNotNull(geocode)
+            assertEquals("ben thanh", geocode?.queryText)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun migration1To6CreatesAllTablesAndDropsFavoritePlaces() = runBlocking {
+        val dbFile = File(tempFolder.root, "migration_1_to_6.db")
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -168,55 +330,33 @@ class FavoriteRouteAndHistoryDaoTest {
             sqlite.version = 1
         }
 
-        val helper = FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(
-                ApplicationProvider.getApplicationContext()
+        val migratedDb = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TravelGoDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(
+                TravelGoDatabase.MIGRATION_1_2,
+                TravelGoDatabase.MIGRATION_2_3,
+                TravelGoDatabase.MIGRATION_3_4,
+                TravelGoDatabase.MIGRATION_4_5,
+                TravelGoDatabase.MIGRATION_5_6
             )
-                .name(dbFile.absolutePath)
-                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
-                    override fun onCreate(db: SupportSQLiteDatabase) = Unit
-                    override fun onUpgrade(
-                        db: SupportSQLiteDatabase,
-                        oldVersion: Int,
-                        newVersion: Int
-                    ) {
-                        TravelGoDatabase.MIGRATION_1_2.migrate(db)
-                        TravelGoDatabase.MIGRATION_2_3.migrate(db)
-                        TravelGoDatabase.MIGRATION_3_4.migrate(db)
-                        TravelGoDatabase.MIGRATION_4_5.migrate(db)
-                    }
-                })
-                .build()
-        )
+            .allowMainThreadQueries()
+            .build()
 
-        val migrated = helper.writableDatabase
-        migrated.query("SELECT name FROM favorite_places").use { cursor ->
-            assertTrue(cursor.moveToFirst())
-            assertEquals("Công ty", cursor.getString(0))
+        try {
+            migratedDb.openHelper.writableDatabase.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'favorite_places'"
+            ).use { cursor ->
+                assertFalse(cursor.moveToFirst())
+            }
+            assertTrue(migratedDb.favoriteStopDao().toggle(stationId = 35, savedAt = 100L))
+            assertTrue(migratedDb.favoriteRouteDao().toggle(routeId = 19, savedAt = 100L))
+            assertEquals(listOf(35), migratedDb.favoriteStopDao().observeSavedStopIds().first())
+            assertEquals(listOf(19), migratedDb.favoriteRouteDao().observeSavedRouteIds().first())
+        } finally {
+            migratedDb.close()
         }
-        migrated.execSQL(
-            "INSERT INTO walk_route_cache(fromLat4, fromLng4, toLat4, toLng4, fromLat, fromLng, toLat, toLng, geometry, distanceMeters, durationSeconds, service, retrievedAt) VALUES (107721, 1066983, 107699, 1066991, 10.7721, 106.6983, 10.7699, 106.6991, 'abc', 250.0, 180, 'valhalla', 1000)"
-        )
-        migrated.execSQL(
-            "INSERT INTO geocode_cache(cacheKey, queryText, payloadJson, retrievedAt) VALUES ('ben thanh|none', 'ben thanh', '[]', 1000)"
-        )
-        migrated.execSQL("INSERT INTO favorite_routes(routeId, savedAt) VALUES (19, 100)")
-        migrated.query("SELECT routeId FROM favorite_routes").use { cursor ->
-            assertTrue(cursor.moveToFirst())
-            assertEquals(19, cursor.getInt(0))
-        }
-        migrated.execSQL("INSERT INTO favorite_stops(stationId, savedAt) VALUES (35, 100)")
-        migrated.query("SELECT stationId FROM favorite_stops").use { cursor ->
-            assertTrue(cursor.moveToFirst())
-            assertEquals(35, cursor.getInt(0))
-        }
-        migrated.execSQL(
-            "INSERT INTO search_history(pairKey, originName, originLat, originLng, destinationName, destinationLat, destinationLng, searchedAtMillis) VALUES ('k', 'A', 10.7, 106.7, 'B', 10.8, 106.8, 200)"
-        )
-        migrated.query("SELECT originName FROM search_history").use { cursor ->
-            assertTrue(cursor.moveToFirst())
-            assertEquals("A", cursor.getString(0))
-        }
-        helper.close()
     }
 }

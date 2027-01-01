@@ -5,9 +5,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * Bộ giới hạn tần suất `1 yêu cầu/giây` dùng chung toàn ứng dụng theo `ADR-0006`.
- */
 class GeocodeRateLimiter(
     private val minIntervalMillis: Long = GEOCODE_RATE_LIMIT_MILLIS,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },

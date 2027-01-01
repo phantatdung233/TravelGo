@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -34,7 +35,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -45,12 +45,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.travelgo.app.BuildConfig
 import com.travelgo.app.core.designsystem.components.AppCard
+import com.travelgo.app.core.designsystem.components.AppRetryCard
 import com.travelgo.app.core.designsystem.components.AppSubHeader
 import com.travelgo.app.core.designsystem.theme.Spacing
 import com.travelgo.app.core.model.ActiveDataSource
-import com.travelgo.app.core.model.DataUpdateFailureReason
+import com.travelgo.app.core.model.DatasetManifest
 import com.travelgo.app.core.model.formatActiveDataSourceLabel
 import com.travelgo.app.core.model.formatVietnamDateTime
+import com.travelgo.app.core.model.toUserMessage
 import java.text.NumberFormat
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -96,7 +98,6 @@ fun DataVersionScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        val isChecking = (state as? DataVersionUiState.Success)?.updateStatus is UpdateCheckStatus.Checking
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -123,287 +124,20 @@ fun DataVersionScreen(
                         )
                     }
                     DataVersionUiState.Empty -> item {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(Spacing.md),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                            ) {
-                                Text("Chưa có dữ liệu nền", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Quay lại mục Cài đặt và mở lại Phiên bản dữ liệu để tải lại.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        DataVersionEmptyCard()
                     }
                     DataVersionUiState.Error -> item {
-                        AppCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(Spacing.md),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                            ) {
-                                Text(
-                                    "Không đọc được bộ dữ liệu nền",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                TextButton(onClick = onRetry) { Text("Thử lại") }
-                            }
-                        }
+                        AppRetryCard(
+                            message = "Không đọc được bộ dữ liệu nền",
+                            onRetry = onRetry
+                        )
                     }
                     is DataVersionUiState.Success -> {
-                        val manifest = state.manifest
-                        val numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
-
-                        if (isChecking) {
-                            item(key = "checking-card") {
-                                AppCard(
-                                    selected = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Refresh,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary
-                                                )
-                                                Text(
-                                                    text = "Đang kiểm tra...",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                            FilledTonalButton(
-                                                onClick = onCancelUpdateCheck,
-                                                shape = CircleShape,
-                                                modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
-                                            ) {
-                                                Text("Huỷ")
-                                            }
-                                        }
-                                        LinearProgressIndicator(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(Spacing.xxs)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (state.updateStatus is UpdateCheckStatus.Error) {
-                            item(key = "error-card") {
-                                Card(
-                                    shape = MaterialTheme.shapes.large,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ErrorOutline,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                                                Text(
-                                                    text = "Cập nhật thất bại",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                                )
-                                                Text(
-                                                    text = "Giữ nguyên bản v${manifest.version}",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                                )
-                                                Text(
-                                                    text = state.updateStatus.detailMessage
-                                                        ?: updateFailureMessage(state.updateStatus.reason),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                                )
-                                            }
-                                        }
-                                        OutlinedButton(
-                                            onClick = onCheckForUpdates,
-                                            shape = CircleShape,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = Spacing.minTouchTarget)
-                                        ) {
-                                            Text("Thử lại")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item(key = "version-summary-card") {
-                            AppCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(Spacing.md),
-                                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Phiên bản ${manifest.version}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                        ) {
-                                            Text(
-                                                text = formatActiveDataSourceLabel(state.source),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(
-                                                    horizontal = Spacing.sm,
-                                                    vertical = Spacing.xxs
-                                                )
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                                        ) {
-                                            Text(
-                                                text = numbers.format(manifest.counts.routes),
-                                                style = MaterialTheme.typography.headlineSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = "Tuyến xe",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .width(1.dp)
-                                                .height(44.dp)
-                                                .background(MaterialTheme.colorScheme.outlineVariant)
-                                        )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                                        ) {
-                                            Text(
-                                                text = numbers.format(manifest.counts.stops),
-                                                style = MaterialTheme.typography.headlineSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = "Trạm dừng",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = "${numbers.format(manifest.counts.directions)} Chiều tuyến · ${numbers.format(manifest.counts.stopVisits)} Lượt trạm",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-
-                        item(key = "metadata-card") {
-                            AppCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    MetadataRow("Phát hành", formatReleasedAt(manifest.releasedAt))
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    MetadataRow("Dung lượng", formatMegabytes(manifest.sizeBytes))
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    MetadataRow(
-                                        "Kiểm tra gần nhất",
-                                        formatLastChecked(state.lastCheckedAtEpochMillis)
-                                    )
-                                    state.shortSha256?.let { shortHash ->
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        val hashLabel = if (state.source is ActiveDataSource.Remote) {
-                                            "Mã SHA-256 (gói)"
-                                        } else {
-                                            "Mã SHA-256"
-                                        }
-                                        MetadataRow(hashLabel, shortHash)
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    MetadataRow(
-                                        "Thu thập gốc",
-                                        manifest.collectedAt?.takeUnless { it.isBlank() }
-                                            ?: "Chưa rõ ngày thu thập gốc"
-                                    )
-                                }
-                            }
-                        }
-
-                        item(key = "check-update-button") {
-                            Button(
-                                onClick = onCheckForUpdates,
-                                enabled = !isChecking,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = Spacing.minTouchTarget)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = Spacing.xs)
-                                )
-                                Text("Kiểm tra cập nhật")
-                            }
-                        }
+                        dataVersionSuccessItems(
+                            state = state,
+                            onCheckForUpdates = onCheckForUpdates,
+                            onCancelUpdateCheck = onCancelUpdateCheck
+                        )
                     }
                 }
 
@@ -420,17 +154,323 @@ fun DataVersionScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
 
-                item(key = "osm-footer") {
+private fun LazyListScope.dataVersionSuccessItems(
+    state: DataVersionUiState.Success,
+    onCheckForUpdates: () -> Unit,
+    onCancelUpdateCheck: () -> Unit
+) {
+    val isChecking = state.updateStatus is UpdateCheckStatus.Checking
+
+    if (isChecking) {
+        item(key = "checking-card") {
+            UpdateCheckingCard(onCancel = onCancelUpdateCheck)
+        }
+    }
+
+    if (state.updateStatus is UpdateCheckStatus.Error) {
+        item(key = "error-card") {
+            UpdateFailureCard(
+                currentVersion = state.manifest.version,
+                error = state.updateStatus,
+                onRetry = onCheckForUpdates
+            )
+        }
+    }
+
+    item(key = "version-summary-card") {
+        DataVersionSummaryCard(
+            manifest = state.manifest,
+            source = state.source
+        )
+    }
+
+    item(key = "metadata-card") {
+        DataVersionMetadataCard(
+            manifest = state.manifest,
+            source = state.source,
+            shortSha256 = state.shortSha256,
+            lastCheckedAtEpochMillis = state.lastCheckedAtEpochMillis
+        )
+    }
+
+    item(key = "check-update-button") {
+        Button(
+            onClick = onCheckForUpdates,
+            enabled = !isChecking,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Spacing.minTouchTarget)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = null,
+                modifier = Modifier.padding(end = Spacing.xs)
+            )
+            Text("Kiểm tra cập nhật")
+        }
+    }
+}
+
+@Composable
+private fun DataVersionEmptyCard() {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Text("Chưa có dữ liệu nền", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Quay lại mục Cài đặt và mở lại Phiên bản dữ liệu để tải lại.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateCheckingCard(onCancel: () -> Unit) {
+    AppCard(
+        selected = true,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                     Text(
-                        text = "© OpenStreetMap contributors",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        text = "Đang kiểm tra...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onCancel,
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = Spacing.minTouchTarget)
+                ) {
+                    Text("Huỷ")
+                }
+            }
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Spacing.xxs)
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateFailureCard(
+    currentVersion: String,
+    error: UpdateCheckStatus.Error,
+    onRetry: () -> Unit
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                    Text(
+                        text = "Cập nhật thất bại",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = "Giữ nguyên bản v$currentVersion",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = error.detailMessage ?: error.reason.toUserMessage(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
                     )
                 }
             }
+            OutlinedButton(
+                onClick = onRetry,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Spacing.minTouchTarget)
+            ) {
+                Text("Thử lại")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataVersionSummaryCard(
+    manifest: DatasetManifest,
+    source: ActiveDataSource
+) {
+    val numbers = remember { NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")) }
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Phiên bản ${manifest.version}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Text(
+                        text = formatActiveDataSourceLabel(source),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(
+                            horizontal = Spacing.sm,
+                            vertical = Spacing.xxs
+                        )
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DatasetCountMetric(
+                    value = numbers.format(manifest.counts.routes),
+                    label = "Tuyến xe",
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(44.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                DatasetCountMetric(
+                    value = numbers.format(manifest.counts.stops),
+                    label = "Trạm dừng",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(
+                text = "${numbers.format(manifest.counts.directions)} Chiều tuyến · ${numbers.format(manifest.counts.stopVisits)} Lượt trạm",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun DatasetCountMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun DataVersionMetadataCard(
+    manifest: DatasetManifest,
+    source: ActiveDataSource,
+    shortSha256: String?,
+    lastCheckedAtEpochMillis: Long?
+) {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            MetadataRow("Phát hành", formatReleasedAt(manifest.releasedAt))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            MetadataRow("Dung lượng", formatMegabytes(manifest.sizeBytes))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            MetadataRow("Kiểm tra gần nhất", formatLastChecked(lastCheckedAtEpochMillis))
+            shortSha256?.let { shortHash ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val hashLabel = if (source is ActiveDataSource.Remote) {
+                    "Mã SHA-256 (gói)"
+                } else {
+                    "Mã SHA-256"
+                }
+                MetadataRow(hashLabel, shortHash)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            MetadataRow(
+                "Thu thập gốc",
+                manifest.collectedAt?.takeUnless { it.isBlank() } ?: "Chưa rõ ngày thu thập gốc"
+            )
         }
     }
 }
@@ -481,23 +521,4 @@ private fun formatMegabytes(bytes: Long): String {
 private fun formatLastChecked(epochMillis: Long?): String {
     if (epochMillis == null) return "Chưa kiểm tra"
     return formatVietnamDateTime(epochMillis)
-}
-
-internal fun updateFailureMessage(reason: DataUpdateFailureReason): String = when (reason) {
-    DataUpdateFailureReason.NETWORK_OR_TIMEOUT ->
-        "Không thể kiểm tra cập nhật do mất mạng hoặc quá thời gian chờ."
-    DataUpdateFailureReason.SERVER_ERROR ->
-        "Máy chủ chưa có bản phát hành hoặc đang gặp lỗi."
-    DataUpdateFailureReason.INVALID_METADATA ->
-        "Thông tin phiên bản dữ liệu trên máy chủ không hợp lệ."
-    DataUpdateFailureReason.DOWNLOAD_FAILED ->
-        "Không tải được gói dữ liệu mới."
-    DataUpdateFailureReason.CHECKSUM_MISMATCH ->
-        "Mã kiểm tra SHA-256 không khớp. Đã từ chối gói mới."
-    DataUpdateFailureReason.EXTRACT_FAILED ->
-        "Gói nén dữ liệu bị lỗi khi giải nén."
-    DataUpdateFailureReason.VALIDATION_FAILED ->
-        "Gói dữ liệu mới thiếu tệp hoặc không hợp lệ."
-    DataUpdateFailureReason.ACTIVATION_FAILED ->
-        "Không thể chuyển sang bản dữ liệu mới."
 }

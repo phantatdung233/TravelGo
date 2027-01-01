@@ -31,9 +31,6 @@ class FareGuideViewModelTest {
             headway = Headway(10, 15),
             operatingHours = OperatingHours(300, 1230),
             timeOfTrip = "35",
-            totalTrip = "80",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R1:0")
         )
         val r2 = Route(
@@ -46,9 +43,6 @@ class FareGuideViewModelTest {
             headway = Headway(15, 20),
             operatingHours = OperatingHours(300, 1320),
             timeOfTrip = "55",
-            totalTrip = "90",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R2:0")
         )
         val r3 = Route(
@@ -61,9 +55,6 @@ class FareGuideViewModelTest {
             headway = Headway(15, 20),
             operatingHours = OperatingHours(360, 1320),
             timeOfTrip = "45",
-            totalTrip = "30",
-            timetableIn = "",
-            timetableOut = "",
             directionIds = listOf("R3:0")
         )
         return BaselineData(

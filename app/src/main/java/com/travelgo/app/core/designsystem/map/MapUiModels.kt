@@ -107,9 +107,4 @@ data class MapFocusOverlay(
         }
 }
 
-/**
- * Cho biết màn hình chứa bản đồ có đang hiển thị ở tab hiện tại hay không.
- * Khi tab chuyển sang nền, `MapView` tạm dừng và ẩn (`View.INVISIBLE`, giữ nguyên kích thước đo)
- * thay vì bị huỷ và tạo lại, loại bỏ khựng UI thread mỗi lần đổi tab hoặc thoát màn hình sâu.
- */
 val LocalTabActive = compositionLocalOf { true }

@@ -5,22 +5,10 @@ import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
 import com.travelgo.app.core.model.RouteDirection
 import com.travelgo.app.core.model.Stop
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.matchesWordPrefix
 import com.travelgo.app.core.model.naturalCompare
 import com.travelgo.app.core.model.normalizeQuery
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
-
-fun haversineMeters(a: LatLng, b: LatLng): Double {
-    val lat = Math.toRadians(b.latitude - a.latitude)
-    val lon = Math.toRadians(b.longitude - a.longitude)
-    val h = sin(lat / 2).pow(2) + cos(Math.toRadians(a.latitude)) *
-        cos(Math.toRadians(b.latitude)) * sin(lon / 2).pow(2)
-    return 2 * 6371000.0 * asin(sqrt(h.coerceIn(0.0, 1.0)))
-}
 
 data class NearbyStop(val stop: Stop, val meters: Double)
 
@@ -44,7 +32,6 @@ class StationIndex(data: BaselineData) {
     }
     private val keys = stops.mapValues { (_, stop) -> normalizeQuery(stop.name) to normalizeQuery(stop.address) }
 
-    // null keeps the nearby list visible until the query reaches two characters.
     fun search(input: String): List<Stop>? {
         val query = normalizeQuery(input)
         if (query.length < 2) return null

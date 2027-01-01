@@ -72,10 +72,6 @@ data class ValhallaErrorResponse(
     val error: String? = null
 )
 
-/**
- * Adapter mạng gọi dịch vụ Valhalla (`POST /route`, `costing = "pedestrian"`) theo `ADR-0009`.
- * Không tự retry khi gặp mã `429` và không trả đoạn thẳng giả lập khi lỗi.
- */
 class RemoteWalkRouteProvider(
     private val client: OkHttpClient = defaultClient(),
     private val baseUrl: String = DEFAULT_BASE_URL,

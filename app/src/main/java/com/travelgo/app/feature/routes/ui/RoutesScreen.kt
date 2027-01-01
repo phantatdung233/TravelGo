@@ -32,7 +32,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -44,13 +43,14 @@ import com.travelgo.app.core.designsystem.components.AppCard
 import com.travelgo.app.core.designsystem.components.AppEmptyCard
 import com.travelgo.app.core.designsystem.components.AppHeader
 import com.travelgo.app.core.designsystem.components.AppPillSearchField
+import com.travelgo.app.core.designsystem.components.AppRetryCard
 import com.travelgo.app.core.designsystem.components.FarePill
 import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.RouteBadgePill
 import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.designsystem.theme.FavoriteYellow
 import com.travelgo.app.core.designsystem.theme.Spacing
-import com.travelgo.app.core.model.formatFareCompact
+import com.travelgo.app.core.model.formatFare
 import com.travelgo.app.core.model.formatHours
 
 @Composable
@@ -137,19 +137,11 @@ fun RoutesScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             state.error -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    Text(
-                        text = "Không tải được danh sách tuyến.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = onRetry) { Text("Thử lại") }
-                }
+                AppRetryCard(
+                    message = "Không tải được danh sách tuyến.",
+                    onRetry = onRetry,
+                    inCard = false
+                )
             }
             state.rows.isEmpty() -> {
                 Column(
@@ -239,7 +231,7 @@ private fun RouteListCard(
                     RouteBadgePill(
                         label = "Tuyến ${route.number}"
                     )
-                    FarePill(text = formatFareCompact(route.fareVnd))
+                    FarePill(text = formatFare(route.fareVnd))
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

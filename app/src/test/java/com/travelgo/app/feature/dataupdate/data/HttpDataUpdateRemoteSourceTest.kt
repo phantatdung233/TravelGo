@@ -181,7 +181,6 @@ class HttpDataUpdateRemoteSourceTest {
             remote.fetchLatestMetadata()
             fail("Expected IllegalStateException on malformed JSON")
         } catch (_: IllegalStateException) {
-            // Expected
         }
 
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"version":"1.0.0"}"""))
@@ -189,7 +188,6 @@ class HttpDataUpdateRemoteSourceTest {
             remote.fetchLatestMetadata()
             fail("Expected IllegalStateException on missing fields")
         } catch (_: IllegalStateException) {
-            // Expected
         }
     }
 
@@ -205,7 +203,6 @@ class HttpDataUpdateRemoteSourceTest {
             releaseRemote.fetchLatestMetadata()
             fail("Expected release mode to reject http:// baseUrl")
         } catch (_: IllegalArgumentException) {
-            // Expected
         }
 
         val httpsStore = inMemoryEndpointStore("https://api.travelgo.app")
@@ -221,10 +218,8 @@ class HttpDataUpdateRemoteSourceTest {
             )
             fail("Expected release mode to reject http:// absolute package URL")
         } catch (_: IllegalArgumentException) {
-            // Expected
         }
 
-        // Release defaultClient disables HTTPS -> HTTP SSL redirect downgrades.
         val releaseClient = HttpDataUpdateRemoteSource.defaultClient(allowCleartext = false)
         assertTrue(
             "Release client must not follow cross-protocol HTTPS -> HTTP redirects",
@@ -236,7 +231,6 @@ class HttpDataUpdateRemoteSourceTest {
             debugClient.followSslRedirects
         )
 
-        // When OkHttp refuses a 302 downgrade redirect, remote source surfaces HttpStatusException(302).
         server.enqueue(
             MockResponse()
                 .setResponseCode(302)
@@ -322,10 +316,8 @@ class HttpDataUpdateRemoteSourceTest {
                 debugStore.saveOverrideBaseUrl("ftp://invalid")
                 fail("Expected invalid scheme to be rejected")
             } catch (_: IllegalArgumentException) {
-                // Expected
             }
 
-            // Release store always returns default URL regardless of persisted override
             val releaseStore = PreferencesServerEndpointStore(
                 dataStore = dataStore,
                 defaultUrl = "https://api.travelgo.app",
@@ -335,7 +327,6 @@ class HttpDataUpdateRemoteSourceTest {
             releaseStore.saveOverrideBaseUrl("http://evil.local:3001")
             assertEquals("https://api.travelgo.app", releaseStore.readBaseUrl())
 
-            // Reset debug override
             debugStore.saveOverrideBaseUrl(null)
             assertEquals("http://10.0.2.2:3001", debugStore.readBaseUrl())
         } finally {
@@ -428,7 +419,6 @@ class HttpDataUpdateRemoteSourceTest {
             cappedRemote.downloadPackage("/api/releases/1.0.0/package.zip", destFile)
             fail("Expected IOException when stream exceeds maxPackageBytes")
         } catch (_: IOException) {
-            // Expected
         }
         assertTrue("Partial oversized file should be deleted", !destFile.exists())
     }

@@ -11,8 +11,9 @@ const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const BACKEND_ROOT = path.resolve(MODULE_DIR, "..");
 export const DEFAULT_ADMIN_PASSWORD = "change-me-admin-password";
 export const DEFAULT_SESSION_SECRET = "change-me-session-secret";
-export const DEFAULT_GITHUB_PAGES_BRANCH = "gh-pages";
-export const MIN_PRODUCTION_SECRET_LENGTH = 16;
+const DEFAULT_GITHUB_PAGES_BRANCH = "gh-pages";
+const MIN_PRODUCTION_SECRET_LENGTH = 16;
+const RESOLVED_CONFIG = Symbol("resolvedConfig");
 
 export type TrustProxyConfig = boolean | number | string;
 
@@ -265,7 +266,7 @@ export function loadConfig(
       ? overrides.trustProxy
       : parseTrustProxy(env.TRUST_PROXY, isProduction ? 1 : false);
 
-  return {
+  const config: AppConfig = {
     port: overrides.port ?? port,
     host: overrides.host ?? env.HOST ?? "0.0.0.0",
     databasePath,
@@ -290,4 +291,16 @@ export function loadConfig(
     cookieSecure,
     seedRawDir,
   };
+  Object.defineProperty(config, RESOLVED_CONFIG, {
+    value: true,
+    enumerable: false,
+  });
+  return config;
+}
+
+export function resolveConfig(config?: Partial<AppConfig>): AppConfig {
+  if (config && RESOLVED_CONFIG in config) {
+    return config as AppConfig;
+  }
+  return loadConfig(config);
 }

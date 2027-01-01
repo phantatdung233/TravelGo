@@ -59,10 +59,6 @@ export async function createTestContext(options: {
   };
 }
 
-/**
- * Seeds a minimal valid 1-route dataset (2 directions, 2 stops, 4 visits)
- * for fast CRUD/validation tests without parsing all 4.8 MB of raw files each time.
- */
 export async function seedMinimalRoute(db: SqlDatabase): Promise<{
   routeId: number;
   stopAId: number;

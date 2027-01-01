@@ -6,13 +6,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.travelgo.app.core.database.dao.FavoritePlaceDao
 import com.travelgo.app.core.database.dao.FavoriteRouteDao
 import com.travelgo.app.core.database.dao.FavoriteStopDao
 import com.travelgo.app.core.database.dao.GeocodeCacheDao
 import com.travelgo.app.core.database.dao.SearchHistoryDao
 import com.travelgo.app.core.database.dao.WalkRouteCacheDao
-import com.travelgo.app.core.database.entity.FavoritePlaceEntity
 import com.travelgo.app.core.database.entity.FavoriteRouteEntity
 import com.travelgo.app.core.database.entity.FavoriteStopEntity
 import com.travelgo.app.core.database.entity.GeocodeCacheEntity
@@ -21,18 +19,16 @@ import com.travelgo.app.core.database.entity.WalkRouteCacheEntity
 
 @Database(
     entities = [
-        FavoritePlaceEntity::class,
         WalkRouteCacheEntity::class,
         GeocodeCacheEntity::class,
         FavoriteRouteEntity::class,
         FavoriteStopEntity::class,
         SearchHistoryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TravelGoDatabase : RoomDatabase() {
-    abstract fun favoritePlaceDao(): FavoritePlaceDao
     abstract fun walkRouteCacheDao(): WalkRouteCacheDao
     abstract fun geocodeCacheDao(): GeocodeCacheDao
     abstract fun favoriteRouteDao(): FavoriteRouteDao
@@ -144,8 +140,11 @@ abstract class TravelGoDatabase : RoomDatabase() {
             }
         }
 
-        @Volatile
-        private var instance: TravelGoDatabase? = null
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `favorite_places`")
+            }
+        }
 
         fun create(context: Context): TravelGoDatabase =
             Room.databaseBuilder(
@@ -153,12 +152,13 @@ abstract class TravelGoDatabase : RoomDatabase() {
                 TravelGoDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6
+                )
                 .build()
-
-        fun getInstance(context: Context): TravelGoDatabase =
-            instance ?: synchronized(this) {
-                instance ?: create(context).also { instance = it }
-            }
     }
 }

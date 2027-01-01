@@ -95,7 +95,7 @@ fun HomeScreen(
     onUseFavoriteAsDestination: (PlacePoint) -> Unit = {},
     onSelectAddress: (PlacePoint) -> Unit = {}
 ) {
-    var pendingFavorite by remember { mutableStateOf<SearchResult.FavoriteResult?>(null) }
+    var pendingFavorite by remember { mutableStateOf<SearchResult.SavedStopResult?>(null) }
     val searchState = state.searchState
     val isIdle = searchState is UnifiedSearchUiState.Idle
     val listState = rememberLazyListState()
@@ -121,10 +121,6 @@ fun HomeScreen(
             onClearSearch()
         }
 
-        // Dùng một LazyColumn duy nhất với stickyHeader(key = "home-search-bar") cố định:
-        // - Khi Idle: HomeHeroBanner cuộn tự nhiên; thanh tìm kiếm ghim gọn trên đỉnh khi cuộn xuống.
-        // - Khi đang nhập (!Idle): HomeHeroBanner ẩn đi, thanh tìm kiếm luôn ghim ở đỉnh kể cả khi
-        //   cuộn danh sách kết quả và giữ nguyên slot nên không bao giờ mất focus hay tụt bàn phím.
         LazyColumn(
             state = listState,
             modifier = Modifier

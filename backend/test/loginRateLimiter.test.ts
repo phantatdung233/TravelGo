@@ -24,39 +24,33 @@ describe("LoginRateLimiter unit seam", () => {
       retryAfterSeconds: 0,
     });
 
-    // Failures at t=0s, t=10s, t=20s
     limiter.recordFailure("10.0.0.1");
     now += 10_000;
     limiter.recordFailure("10.0.0.1");
     now += 10_000;
     limiter.recordFailure("10.0.0.1");
 
-    // Blocked until the earliest failure (t=0s) expires at t=60s -> 40s left.
     expect(limiter.check("10.0.0.1")).toEqual({
       allowed: false,
       retryAfterSeconds: 40,
     });
 
-    // Advance 39.1s -> 0.9s left -> rounds up to 1s.
     now += 39_100;
     expect(limiter.check("10.0.0.1")).toEqual({
       allowed: false,
       retryAfterSeconds: 1,
     });
 
-    // Advance 0.9s -> earliest failure expired -> 2 failures left -> allowed.
     now += 900;
     expect(limiter.check("10.0.0.1")).toEqual({
       allowed: true,
       retryAfterSeconds: 0,
     });
 
-    // Reset clears key without disturbing other keys.
     limiter.recordFailure("10.0.0.2");
     limiter.reset("10.0.0.1");
     expect(limiter.check("10.0.0.1").allowed).toBe(true);
 
-    // Bounded maxEntries (3): inserting 5 distinct keys never exceeds maxEntries.
     limiter.recordFailure("10.0.0.3");
     limiter.recordFailure("10.0.0.4");
     limiter.recordFailure("10.0.0.5");
@@ -83,7 +77,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
     });
 
     try {
-      // 10 consecutive failed login attempts return 401.
       for (let attempt = 1; attempt <= DEFAULT_LOGIN_MAX_ATTEMPTS; attempt += 1) {
         const res = await app.inject({
           method: "POST",
@@ -95,7 +88,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
         expect(res.json()).toMatchObject({ error: "INVALID_CREDENTIALS" });
       }
 
-      // 11th attempt from same IP is blocked with 429 + Retry-After, even with correct password.
       const blocked = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -109,7 +101,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(retryAfter).toBeGreaterThan(0);
       expect(retryAfter).toBeLessThanOrEqual(DEFAULT_LOGIN_WINDOW_MS / 1000);
 
-      // Spoofing X-Forwarded-For when trustProxy=false must NOT bypass the block.
       const spoofed = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -119,7 +110,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       });
       expect(spoofed.statusCode).toBe(429);
 
-      // A different IP is unaffected and can log in immediately.
       const otherIp = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -129,7 +119,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(otherIp.statusCode).toBe(200);
       expect(otherIp.json()).toEqual({ authenticated: true });
 
-      // Advancing past the 15-minute window unblocks the original IP.
       now += DEFAULT_LOGIN_WINDOW_MS;
       const unblocked = await app.inject({
         method: "POST",
@@ -140,8 +129,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(unblocked.statusCode).toBe(200);
       expect(unblocked.json()).toEqual({ authenticated: true });
 
-      // Verify successful login resets counter:
-      // 9 failed attempts -> 1 successful login -> 10 more failed attempts all return 401 -> 11th returns 429.
       for (let i = 0; i < DEFAULT_LOGIN_MAX_ATTEMPTS - 1; i += 1) {
         const failRes = await app.inject({
           method: "POST",
@@ -205,7 +192,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
     });
 
     try {
-      // Proxy socket is always 127.0.0.1, but X-Forwarded-For distinguishes real clients.
       for (let i = 0; i < 2; i += 1) {
         const res = await app.inject({
           method: "POST",
@@ -227,7 +213,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(blockedClientA.statusCode).toBe(429);
       expect(Number(blockedClientA.headers["retry-after"])).toBeGreaterThan(0);
 
-      // Different forwarded IP behind the same reverse proxy succeeds.
       const allowedClientB = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -265,8 +250,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
     });
 
     try {
-      // Attacker rotates spoofed leftmost X-Forwarded-For values while real client IP
-      // appended by the single Render TLS proxy remains 203.0.113.9.
       for (const spoofedLeft of ["1.2.3.4", "5.6.7.8", "9.10.11.12"]) {
         const res = await app.inject({
           method: "POST",
@@ -278,7 +261,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
         expect(res.statusCode).toBe(401);
       }
 
-      // 4th attempt with yet another spoofed leftmost IP is still blocked on 203.0.113.9!
       const blocked = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -290,7 +272,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(blocked.json()).toMatchObject({ error: "TOO_MANY_REQUESTS" });
       expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
 
-      // A genuine different client IP behind the same proxy succeeds.
       const otherClient = await app.inject({
         method: "POST",
         url: "/api/admin/auth/login",
@@ -335,7 +316,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
         expect(res.json()).toMatchObject({ error: "UNAUTHORIZED" });
       }
 
-      // 11th attempt is blocked with 429 + Retry-After even with the valid Bearer token.
       const blocked = await app.inject({
         method: "GET",
         url: "/api/admin/auth/me",
@@ -348,7 +328,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(Number.isInteger(retryAfter)).toBe(true);
       expect(retryAfter).toBeGreaterThan(0);
 
-      // Different IP with valid Bearer succeeds and resets its own bucket cleanly.
       for (let i = 0; i < 3; i += 1) {
         const bad = await app.inject({
           method: "GET",
@@ -367,7 +346,6 @@ describe("Login endpoint rate limiting & trustProxy HTTP seam", () => {
       expect(validBearer.statusCode).toBe(200);
       expect(validBearer.json()).toEqual({ authenticated: true });
 
-      // After reset, IP 198.51.100.89 gets a full fresh 10-attempt window before 429.
       for (let i = 0; i < DEFAULT_LOGIN_MAX_ATTEMPTS; i += 1) {
         const failRes = await app.inject({
           method: "GET",

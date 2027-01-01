@@ -17,6 +17,7 @@ import com.travelgo.app.core.model.StopVisit
 import com.travelgo.app.core.model.averageMinutes
 import com.travelgo.app.core.model.formatSimulatedEtaCompact
 import com.travelgo.app.core.model.formatSimulatedEtaDetailed
+import com.travelgo.app.core.model.haversineMeters
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,9 +47,6 @@ class SimulatedBusTrackerTest {
         headway = headway,
         operatingHours = operatingHours,
         timeOfTrip = timeOfTrip,
-        totalTrip = "100",
-        timetableIn = "",
-        timetableOut = "",
         directionIds = directionIds
     )
 
@@ -103,11 +101,8 @@ class SimulatedBusTrackerTest {
     fun busesForRouteIsDeterministic24x7ClampsFleetSizeAndFiltersDirections() {
         val stopA = testStop(1, 10.770, 106.690)
         val stopB = testStop(2, 10.770, 106.710)
-        // Route 1: timeOfTrip=40, headway avg=10 -> 4 buses per direction
         val routeNormal = testRoute(id = 1, headway = Headway(10, 10), timeOfTrip = "40")
-        // Route 2: timeOfTrip=20, headway avg=60 -> ratio 0.33 -> clamped to 2 buses
         val routeSparse = testRoute(id = 2, headway = Headway(60, 60), timeOfTrip = "20", directionIds = listOf("R2:0"))
-        // Route 3: timeOfTrip=120, headway avg=5 -> ratio 24 -> clamped to 6 buses
         val routeDense = testRoute(id = 3, headway = Headway(5, 5), timeOfTrip = "120", directionIds = listOf("R3:0"))
 
         val dir1Out = RouteDirection(
@@ -141,7 +136,6 @@ class SimulatedBusTrackerTest {
         val trackerA = SimulatedBusTracker.from(data)
         val trackerB = SimulatedBusTracker.from(data)
 
-        // 02:00 AM ICT (outside 05:00 - 20:00 operatingHours) — must still run 24/7
         val twoAmIct = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli()
 
         val outboundFirst = trackerA.busesForRoute(routeId = 1, directionIndex = 0, nowMillis = twoAmIct)
@@ -159,15 +153,12 @@ class SimulatedBusTrackerTest {
         assertEquals(8, both.size)
         assertEquals(outboundFirst + inbound, both)
 
-        // Fleet clamping to 2..6
         assertEquals(2, trackerA.busesForRoute(routeId = 2, directionIndex = 0, nowMillis = twoAmIct).size)
         assertEquals(6, trackerA.busesForRoute(routeId = 3, directionIndex = 0, nowMillis = twoAmIct).size)
 
-        // Unknown route or direction returns empty list
         assertEquals(emptyList<SimulatedBusPosition>(), trackerA.busesForRoute(routeId = 999, directionIndex = null, nowMillis = twoAmIct))
         assertEquals(emptyList<SimulatedBusPosition>(), trackerA.busesForRoute(routeId = 1, directionIndex = 2, nowMillis = twoAmIct))
 
-        // Different directions of the same route have distinct phase offsets (positions don't mirror at same t)
         val outboundNormalizedProgress = outboundFirst.map {
             (it.position.longitude - stopA.location.longitude) / (stopB.location.longitude - stopA.location.longitude)
         }
@@ -185,10 +176,10 @@ class SimulatedBusTrackerTest {
     @Test
     fun cardinalBearingsStopDwell14SecondsAndTerminalIncomingBearing() {
         val s1 = testStop(1, 10.770, 106.700)
-        val s2 = testStop(2, 10.780, 106.700) // North of s1
-        val s3 = testStop(3, 10.780, 106.710) // East of s2
-        val s4 = testStop(4, 10.770, 106.710) // South of s3
-        val s5 = testStop(5, 10.770, 106.700) // West of s4 (back near s1)
+        val s2 = testStop(2, 10.780, 106.700)
+        val s3 = testStop(3, 10.780, 106.710)
+        val s4 = testStop(4, 10.770, 106.710)
+        val s5 = testStop(5, 10.770, 106.700)
 
         val route = testRoute(id = 10, headway = Headway(30, 30), timeOfTrip = "10", directionIds = listOf("R10:0"))
         val dir = RouteDirection(
@@ -206,36 +197,40 @@ class SimulatedBusTrackerTest {
         )
         val tracker = SimulatedBusTracker.from(baselineOf(listOf(route), listOf(dir), listOf(s1, s2, s3, s4, s5)))
 
-        // Sample bus 0 across the full 10-minute (600s) cycle at 1-second resolution
+        val stopsById = mapOf(1 to s1, 2 to s2, 3 to s3, 4 to s4, 5 to s5)
         val samples = (0 until 600).map { sec ->
             tracker.busesForRoute(routeId = 10, directionIndex = 0, nowMillis = sec * 1_000L)
-                .single { it.busIndex == 0 }
+                .single { it.id == "sim-bus-10-0-0" }
         }
 
-        // Verify 14-second dwell count at every stop (1..5)
-        for (stopId in 1..5) {
-            val dwellSamples = samples.filter { it.isDwelling && it.dwellingStopId == stopId }
-            assertEquals("Stop $stopId should dwell for 14 seconds", 14, dwellSamples.size)
+        val dwellByStop = (1..5).associateWith { stopId ->
+            val stopLoc = stopsById.getValue(stopId).location
+            samples.filter { haversineMeters(it.position, stopLoc) < 1e-3 }
+        }
+        assertEquals(28, dwellByStop.getValue(1).size)
+        for (stopId in 2..4) {
+            assertEquals("Stop $stopId should dwell for 14 seconds", 14, dwellByStop.getValue(stopId).size)
         }
 
-        // Dwelling bearings: outgoing bearing at stops 1..4, incoming bearing at terminal stop 5
         val expectedDwellBearings = mapOf(
-            1 to 0f,    // outgoing North
-            2 to 90f,   // outgoing East
-            3 to 180f,  // outgoing South
-            4 to 270f,  // outgoing West
-            5 to 270f   // terminal preserves incoming West
+            2 to 90f,
+            3 to 180f,
+            4 to 270f
         )
         for ((stopId, expectedDeg) in expectedDwellBearings) {
-            val dwellSamples = samples.filter { it.isDwelling && it.dwellingStopId == stopId }
+            val dwellSamples = dwellByStop.getValue(stopId)
             assertTrue(
                 "Stop $stopId dwell bearings should match $expectedDeg°, got ${dwellSamples.map { it.bearingDegrees }.distinct()}",
                 dwellSamples.all { angularDiffDegrees(it.bearingDegrees, expectedDeg) < 2f }
             )
         }
+        val originAndTerminalBearings = dwellByStop.getValue(1).map { it.bearingDegrees }
+        assertEquals(14, originAndTerminalBearings.count { angularDiffDegrees(it, 0f) < 2f })
+        assertEquals(14, originAndTerminalBearings.count { angularDiffDegrees(it, 270f) < 2f })
 
-        // Moving samples must cover all 4 cardinal directions
-        val moving = samples.filterNot { it.isDwelling }
+        val moving = samples.filter { sample ->
+            stopsById.values.none { stop -> haversineMeters(sample.position, stop.location) < 1e-3 }
+        }
         for (cardinal in listOf(0f, 90f, 180f, 270f)) {
             assertTrue(
                 "Expected moving samples heading $cardinal°",
@@ -245,13 +240,12 @@ class SimulatedBusTrackerTest {
     }
 
     @Test
-    fun nextEtaForStopAndNextEtasForStopStaySynchronizedWithVehiclePositionsAndForRouteFactory() {
+    fun nextEtasForStopStaySynchronizedWithVehiclePositionsAndForRouteFactory() {
         val s1 = testStop(1, 10.770, 106.700)
         val s2 = testStop(2, 10.780, 106.700)
         val s3 = testStop(3, 10.790, 106.700)
         val sOther = testStop(4, 10.800, 106.720)
 
-        // Route 1: timeOfTrip=20m (1200s), headway=10m -> 2 buses spaced 600s apart, visits s1->s2->s3 (dir 0) and s3->s2->s1 (dir 1)
         val route1 = testRoute(id = 1, headway = Headway(10, 10), timeOfTrip = "20")
         val r1Out = RouteDirection(
             id = "R1:0",
@@ -275,7 +269,6 @@ class SimulatedBusTrackerTest {
                 StopVisit(1, 3, straightSegment(s2, s1))
             )
         )
-        // Route 2 only serves s2 -> sOther (does NOT serve s1)
         val route2 = testRoute(id = 2, headway = Headway(15, 15), timeOfTrip = "30", directionIds = listOf("R2:0"))
         val r2Out = RouteDirection(
             id = "R2:0",
@@ -295,40 +288,36 @@ class SimulatedBusTrackerTest {
         val singleDirRetTracker = SimulatedBusTracker.forRoute(route1, listOf(r1Ret), stops.associateBy { it.id })
         val route1Tracker = SimulatedBusTracker.forRoute(route1, listOf(r1Out, r1Ret), stops.associateBy { it.id })
 
-        // Verify forRoute matches from identically
         val probeTime = 1_750_000_000_000L
         assertEquals(
             fullTracker.busesForRoute(1, null, probeTime),
             route1Tracker.busesForRoute(1, null, probeTime)
         )
         assertEquals(
-            fullTracker.nextEtaForStop(2, 1, probeTime),
-            route1Tracker.nextEtaForStop(2, 1, probeTime)
+            fullTracker.nextEtasForStop(2, probeTime)[1],
+            route1Tracker.nextEtasForStop(2, probeTime)[1]
         )
 
-        // Find exact first second when bus 0 of dir 0 starts dwelling at stop 2
         val base = 1_750_000_000_000L
         val arrivalSec = (0 until 1200).first { sec ->
-            val prev = singleDirOutTracker.busesForRoute(1, 0, base + (sec - 1) * 1_000L).single { it.busIndex == 0 }
-            val curr = singleDirOutTracker.busesForRoute(1, 0, base + sec * 1_000L).single { it.busIndex == 0 }
-            !prev.isDwelling && curr.isDwelling && curr.dwellingStopId == 2
+            val prev = singleDirOutTracker.busesForRoute(1, 0, base + (sec - 1) * 1_000L).single { it.id == "sim-bus-1-0-0" }
+            val curr = singleDirOutTracker.busesForRoute(1, 0, base + sec * 1_000L).single { it.id == "sim-bus-1-0-0" }
+            haversineMeters(prev.position, s2.location) > 1e-3 && haversineMeters(curr.position, s2.location) < 1e-3
         }
         val arrivalMillis = base + arrivalSec * 1_000L
 
-        // During the full 14 seconds of dwell at stop 2, ETA must be 0s ("Đang tới" / "Xe đang tới")
         for (offsetSec in 0 until 14) {
-            val eta = singleDirOutTracker.nextEtaForStop(2, 1, arrivalMillis + offsetSec * 1_000L)!!
+            val eta = singleDirOutTracker.nextEtasForStop(2, arrivalMillis + offsetSec * 1_000L)[1]!!
             assertEquals("Expected 0s ETA at dwell offset ${offsetSec}s", 0, eta.secondsUntilArrival)
             assertTrue(eta.isDwellingAtStop)
             assertEquals("Đang tới", formatSimulatedEtaCompact(eta.secondsUntilArrival))
             assertEquals("Xe đang tới", formatSimulatedEtaDetailed(eta.secondsUntilArrival))
         }
 
-        // Countdown from 130s before arrival to arrival: strictly monotonic decrease, exact formatting thresholds
         var previousSeconds = Int.MAX_VALUE
         for (leadSec in 130 downTo 0) {
             val t = arrivalMillis - leadSec * 1_000L
-            val eta = singleDirOutTracker.nextEtaForStop(2, 1, t)!!
+            val eta = singleDirOutTracker.nextEtasForStop(2, t)[1]!!
             assertTrue("ETA must decrease monotonically: prev=$previousSeconds curr=${eta.secondsUntilArrival}", eta.secondsUntilArrival <= previousSeconds)
             previousSeconds = eta.secondsUntilArrival
             if (leadSec in 60..119) {
@@ -341,30 +330,26 @@ class SimulatedBusTrackerTest {
         }
         assertEquals(0, previousSeconds)
 
-        // Multi-direction stop (stop 2 served by dir 0 and dir 1): picks minimum across both directions
-        val outEta = singleDirOutTracker.nextEtaForStop(2, 1, probeTime)!!
-        val retEta = singleDirRetTracker.nextEtaForStop(2, 1, probeTime)!!
-        val combinedEta = fullTracker.nextEtaForStop(2, 1, probeTime)!!
+        val outEta = singleDirOutTracker.nextEtasForStop(2, probeTime)[1]!!
+        val retEta = singleDirRetTracker.nextEtasForStop(2, probeTime)[1]!!
+        val combinedEta = fullTracker.nextEtasForStop(2, probeTime)[1]!!
         assertEquals(minOf(outEta.secondsUntilArrival, retEta.secondsUntilArrival), combinedEta.secondsUntilArrival)
 
-        // nextEtasForStop returns all routes serving stop 2 (routes 1 & 2) and only route 1 at stop 1
         val etasAtStop2 = fullTracker.nextEtasForStop(2, probeTime)
         assertEquals(setOf(1, 2), etasAtStop2.keys)
         assertEquals(combinedEta, etasAtStop2[1])
-        assertEquals(fullTracker.nextEtaForStop(2, 2, probeTime), etasAtStop2[2])
 
         val etasAtStop1 = fullTracker.nextEtasForStop(1, probeTime)
         assertEquals(setOf(1), etasAtStop1.keys)
-        assertEquals(null, fullTracker.nextEtaForStop(1, 2, probeTime))
-        assertEquals(null, fullTracker.nextEtaForStop(999, 1, probeTime))
+        assertEquals(null, etasAtStop1[2])
         assertEquals(emptyMap<Int, SimulatedStopEta>(), fullTracker.nextEtasForStop(999, probeTime))
     }
 
     @Test
     fun followsBentRoadPolylineFallsBackToStraightLineAndScalesDwellOnShortTrips() {
         val stopA = testStop(1, 10.770, 106.700)
-        val corner = LatLng(10.780, 106.700) // ~1.11 km North of A
-        val stopB = testStop(2, 10.780, 106.710) // ~1.09 km East of corner
+        val corner = LatLng(10.780, 106.700)
+        val stopB = testStop(2, 10.780, 106.710)
         val diagonalMidpoint = LatLng(10.775, 106.705)
 
         val lPath = listOf(stopA.location, corner, stopB.location)
@@ -382,15 +367,17 @@ class SimulatedBusTrackerTest {
         )
         val bentTracker = SimulatedBusTracker.forRoute(routeBent, listOf(dirBent), mapOf(1 to stopA, 2 to stopB))
         val bentSamples = (0 until 600).map { sec ->
-            bentTracker.busesForRoute(20, 0, sec * 1_000L).single { it.busIndex == 0 }
+            bentTracker.busesForRoute(20, 0, sec * 1_000L).single { it.id == "sim-bus-20-0-0" }
         }
-        val movingBent = bentSamples.filterNot { it.isDwelling }
+        val movingBent = bentSamples.filter {
+            haversineMeters(it.position, stopA.location) > 1e-3 &&
+                haversineMeters(it.position, stopB.location) > 1e-3
+        }
         val minDistToCorner = movingBent.minOf { haversineMeters(it.position, corner) }
         val minDistToDiagonalMid = movingBent.minOf { haversineMeters(it.position, diagonalMidpoint) }
         assertTrue("Bus should pass right over road corner vertex (minDist=${minDistToCorner}m)", minDistToCorner < 15.0)
         assertTrue("Bus must NOT cut diagonally across buildings (minDistToDiagonal=${minDistToDiagonalMid}m)", minDistToDiagonalMid > 400.0)
 
-        // Straight-line fallback when segment.path has < 2 points
         val dirMissingShape = dirBent.copy(
             id = "R21:0",
             routeId = 21,
@@ -402,7 +389,7 @@ class SimulatedBusTrackerTest {
         val routeMissingShape = testRoute(id = 21, headway = Headway(10, 10), timeOfTrip = "10", directionIds = listOf("R21:0"))
         val fallbackTracker = SimulatedBusTracker.forRoute(routeMissingShape, listOf(dirMissingShape), mapOf(1 to stopA, 2 to stopB))
         val fallbackSamples = (0 until 600).map { sec ->
-            fallbackTracker.busesForRoute(21, 0, sec * 1_000L).single { it.busIndex == 0 }
+            fallbackTracker.busesForRoute(21, 0, sec * 1_000L).single { it.id == "sim-bus-21-0-0" }
         }
         val minDistOnStraightFallback = fallbackSamples.minOf { haversineMeters(it.position, diagonalMidpoint) }
         assertTrue(
@@ -410,7 +397,6 @@ class SimulatedBusTrackerTest {
             minDistOnStraightFallback < 20.0
         )
 
-        // Pathologically short trip (10 stops in 1 minute): dwell scales proportionally and travel stays strictly positive
         val shortStops = (1..10).map { i -> testStop(i, 10.770 + i * 0.001, 106.700) }
         val shortVisits = shortStops.mapIndexed { idx, stop ->
             if (idx == 0) StopVisit(stop.id, 1, ShapeSegment(emptyList(), 0.0))
@@ -420,16 +406,16 @@ class SimulatedBusTrackerTest {
         val dirShort = RouteDirection("R22:0", 22, 0, "Short", shortVisits)
         val shortTracker = SimulatedBusTracker.forRoute(routeShort, listOf(dirShort), shortStops.associateBy { it.id })
         val shortSamples = (0 until 60).map { sec ->
-            shortTracker.busesForRoute(22, 0, sec * 1_000L).single { it.busIndex == 0 }
+            shortTracker.busesForRoute(22, 0, sec * 1_000L).single { it.id == "sim-bus-22-0-0" }
         }
-        assertTrue("Short trip must still have strictly positive moving ticks", shortSamples.any { !it.isDwelling })
-        assertTrue("Short trip must still dwell at stops", shortSamples.any { it.isDwelling })
+        val shortAtStop = { pos: LatLng -> shortStops.any { haversineMeters(pos, it.location) < 1e-3 } }
+        assertTrue("Short trip must still have strictly positive moving ticks", shortSamples.any { !shortAtStop(it.position) })
+        assertTrue("Short trip must still dwell at stops", shortSamples.any { shortAtStop(it.position) })
     }
 
     @Test
     fun parsesTripRangesAndFallsBackFromPathLengthWhenTimeOfTripInvalid() {
         val stopA = testStop(1, 10.770, 106.700)
-        // ~12 km away (~12_000m / 300 m/min = 40 min fallback)
         val stopFar = testStop(2, 10.878, 106.700)
         val dirBase = RouteDirection(
             id = "R30:0",
@@ -443,12 +429,10 @@ class SimulatedBusTrackerTest {
         )
         val stopsMap = mapOf(1 to stopA, 2 to stopFar)
 
-        // Range "50 - 60" -> average 55 min, headway 10..12 (avg 11) -> 55/11 = 5 buses
         val rangeRoute = testRoute(id = 30, headway = Headway(10, 12), timeOfTrip = "50 - 60", directionIds = listOf("R30:0"))
         val rangeTracker = SimulatedBusTracker.forRoute(rangeRoute, listOf(dirBase), stopsMap)
         assertEquals(5, rangeTracker.busesForRoute(30, 0, 1_750_000_000_000L).size)
 
-        // Negative or blank timeOfTrip falls back to path length (~12km / 300m/min = ~40 min -> 40/10 = 4 buses, NOT 10/10=2)
         for (invalidTrip in listOf("", "N/A", "0", "-10")) {
             val routeInvalid = testRoute(id = 31, headway = Headway(10, 10), timeOfTrip = invalidTrip, directionIds = listOf("R31:0"))
             val dirInvalid = dirBase.copy(id = "R31:0", routeId = 31)
@@ -468,8 +452,8 @@ class SimulatedBusTrackerTest {
 
         val tracker = SimulatedBusTracker.from(data)
         val stationIndex = StationIndex(data)
-        val daytime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli() // 10:30 ICT
-        val lateNight = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli() // 02:00 ICT
+        val daytime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli()
+        val lateNight = Instant.parse("2026-06-15T19:00:00Z").toEpochMilli()
 
         for (nowMillis in listOf(daytime, lateNight)) {
             for (route in data.routes) {
@@ -485,17 +469,10 @@ class SimulatedBusTrackerTest {
                     assertTrue("Lat out of HCMC bounds for route ${route.routeNo}: ${bus.position}", bus.position.latitude in 9.5..12.0)
                     assertTrue("Lng out of HCMC bounds for route ${route.routeNo}: ${bus.position}", bus.position.longitude in 105.5..107.8)
                     assertTrue("Bearing out of [0,360): ${bus.bearingDegrees}", bus.bearingDegrees >= 0f && bus.bearingDegrees < 360f)
-                    val stopId = bus.dwellingStopId
-                    if (bus.isDwelling && stopId != null) {
-                        val eta = tracker.nextEtaForStop(stopId, route.id, nowMillis)!!
-                        assertEquals("Dwelling bus at stop $stopId on route ${route.routeNo} must have 0s ETA", 0, eta.secondsUntilArrival)
-                        assertTrue(eta.isDwellingAtStop)
-                    }
                 }
             }
         }
 
-        // Hub stop 35 (Bến xe buýt Sài Gòn): ETAs must match every serving route from StationIndex
         val expectedRouteIds = stationIndex.services(35).map { it.route.id }.toSet()
         val hubEtas = tracker.nextEtasForStop(35, lateNight)
         assertEquals(expectedRouteIds, hubEtas.keys)
@@ -523,7 +500,7 @@ class SimulatedBusTrackerTest {
             )
         )
         val tracker = SimulatedBusTracker.forRoute(routeHuge, listOf(dirHuge), mapOf(1 to stopA, 2 to stopB))
-        val eta = tracker.nextEtaForStop(stopId = 1, routeId = 99, nowMillis = 1_750_000_000_000L)!!
+        val eta = tracker.nextEtasForStop(stopId = 1, nowMillis = 1_750_000_000_000L)[99]!!
         assertTrue(
             "Huge timeOfTrip must clamp cleanly without Int overflow (got ${eta.secondsUntilArrival}s)",
             eta.secondsUntilArrival in 0..21_600
@@ -552,7 +529,6 @@ class SimulatedBusTrackerTest {
         val tracker = SimulatedBusTracker.from(data)
         val probeTime = Instant.parse("2026-06-15T03:30:00Z").toEpochMilli()
 
-        // Querying all ETAs at major hub stop 35 must compile lightweight schedules ONLY (zero geometry compilation)
         val hubEtas = tracker.nextEtasForStop(35, probeTime)
         assertTrue("Expected multiple route ETAs at hub stop 35", hubEtas.size >= 5)
         assertTrue("Expected lightweight schedules to be compiled", tracker.compiledScheduleCountForTest() >= hubEtas.size)
@@ -562,25 +538,18 @@ class SimulatedBusTrackerTest {
             tracker.compiledGeometryCountForTest()
         )
 
-        // Calling busesForRoute lazily compiles geometry for ONLY the requested route
         val route01 = data.routes.single { it.routeNo == "01" }
         val outbound = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = probeTime)
         assertTrue(outbound.isNotEmpty())
         assertEquals(1, tracker.compiledGeometryCountForTest())
 
-        // Schedule and geometry remain 100% synchronized: every dwelling bus still yields ETA == 0s
-        for (sec in 0 until 600) {
+        val route01OutboundDir = data.directions.single { it.routeId == route01.id && it.direction == 0 }
+        val firstStop = data.stops.single { it.id == route01OutboundDir.visits.first().stopId }
+        val dwellingAtFirst = (0 until 600).any { sec ->
             val t = probeTime + sec * 1_000L
-            val buses = tracker.busesForRoute(route01.id, directionIndex = 0, nowMillis = t)
-            for (bus in buses) {
-                val stopId = bus.dwellingStopId
-                if (bus.isDwelling && stopId != null) {
-                    val eta = tracker.nextEtaForStop(stopId, route01.id, t)!!
-                    assertEquals(0, eta.secondsUntilArrival)
-                    assertTrue(eta.isDwellingAtStop)
-                    assertTrue(eta.isArrivingSoon)
-                }
-            }
+            val eta = tracker.nextEtasForStop(firstStop.id, t)[route01.id]
+            eta != null && eta.isDwellingAtStop && eta.secondsUntilArrival == 0 && eta.isArrivingSoon
         }
+        assertTrue("Expected route 01 to dwell at its first stop within 600s", dwellingAtFirst)
     }
 }

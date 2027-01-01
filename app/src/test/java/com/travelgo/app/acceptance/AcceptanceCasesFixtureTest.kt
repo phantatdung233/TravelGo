@@ -1,6 +1,6 @@
 package com.travelgo.app.acceptance
 
-import com.travelgo.app.core.domain.haversineMeters
+import com.travelgo.app.core.model.haversineMeters
 import com.travelgo.app.core.model.BaselineData
 import com.travelgo.app.core.model.LatLng
 import com.travelgo.app.core.model.Route
@@ -19,10 +19,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
-/**
- * Kiểm định độc lập fixture `acceptance/cases.json` và tài liệu `docs/qa/acceptance-cases.md`
- * trực tiếp trên dữ liệu nền `app/src/test/resources/baseline/` (không gọi `JourneyPlanner`).
- */
 class AcceptanceCasesFixtureTest {
 
     @Test
@@ -160,7 +156,6 @@ class AcceptanceCasesFixtureTest {
                     )
                     assertTrue("${case.id}: ONE_TRANSFER must have acceptable routes", case.acceptableRoutes.isNotEmpty())
 
-                    // Verify purity across ALL regular stops within maxEndWalkMeters (independent of topStops).
                     val (sameAllKeys, diffAllKeys) = findOneTransferKeys(originAll, destAll)
                     val (sameTopKeys, diffTopKeys) = findOneTransferKeys(originTop, destTop)
                     val fixtureKeys = mutableSetOf<TransferKey>()

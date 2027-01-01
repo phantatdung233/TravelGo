@@ -17,7 +17,6 @@ val BeVietnamProFontFamily = FontFamily(
 
 private val BaseTypography = Typography()
 
-// Toàn bộ các slot Material 3 dùng Be Vietnam Pro, với 5 cấp chuẩn trong DESIGN.md
 val Typography = Typography(
     displayLarge = BaseTypography.displayLarge.copy(fontFamily = BeVietnamProFontFamily),
     displayMedium = BaseTypography.displayMedium.copy(fontFamily = BeVietnamProFontFamily),

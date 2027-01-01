@@ -2,7 +2,6 @@ package com.travelgo.app.core.database.di
 
 import android.content.Context
 import com.travelgo.app.core.database.TravelGoDatabase
-import com.travelgo.app.core.database.dao.FavoritePlaceDao
 import com.travelgo.app.core.database.dao.FavoriteRouteDao
 import com.travelgo.app.core.database.dao.FavoriteStopDao
 import com.travelgo.app.core.database.dao.GeocodeCacheDao
@@ -22,10 +21,6 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): TravelGoDatabase =
         TravelGoDatabase.create(context)
-
-    @Provides
-    fun provideFavoritePlaceDao(database: TravelGoDatabase): FavoritePlaceDao =
-        database.favoritePlaceDao()
 
     @Provides
     fun provideWalkRouteCacheDao(database: TravelGoDatabase): WalkRouteCacheDao =

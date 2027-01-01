@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import com.travelgo.app.HiltTestActivity
 import com.travelgo.app.core.designsystem.theme.TravelGoTheme
 import com.travelgo.app.core.domain.SearchHistoryRepository
+import com.travelgo.app.feature.journey.ui.RouteSearchActions
 import com.travelgo.app.feature.journey.ui.RouteSearchScreen
 import com.travelgo.app.feature.journey.ui.RouteSearchStatus
 import com.travelgo.app.feature.journey.ui.RouteSearchViewModel
@@ -45,18 +46,14 @@ import kotlin.system.measureTimeMillis
 
 @HiltAndroidTest
 @Config(sdk = [34], application = HiltTestApplication::class, fontScale = 1.0f)
-class DemoScenarioUiTest : DemoScenarioUiChecks("1.0f")
+class DemoScenarioUiTest : DemoScenarioUiChecks()
 
 @HiltAndroidTest
 @Config(sdk = [34], application = HiltTestApplication::class, fontScale = 1.3f)
-class DemoScenarioLargeFontUiTest : DemoScenarioUiChecks("1.3f")
+class DemoScenarioLargeFontUiTest : DemoScenarioUiChecks()
 
-/**
- * Chạy thử kịch bản demo 6 bước (`TASK-13B`, #46) hai lượt liên tiếp có bấm giờ
- * ở cả `fontScale = 1.0f` và `1.3f`.
- */
 @RunWith(RobolectricTestRunner::class)
-abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
+abstract class DemoScenarioUiChecks {
 
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -83,7 +80,6 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         val acc01 = fixture.cases.single { it.id == "ACC-01" }
         val acc13 = fixture.cases.single { it.id == "ACC-13" }
 
-        // Chuẩn bị trước lịch sử tìm đường gần đây cho bước 6 rồi dọn sạch sau khi test xong.
         runBlocking {
             searchHistoryRepository.record(acc01.origin.toPlacePoint(), acc01.destination.toPlacePoint())
         }
@@ -106,11 +102,6 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
                 }
             }
 
-            println(
-                "DEMO_RUN fontScale=$fontScaleLabel " +
-                    "navPass1=${navPassMs[0]}ms navPass2=${navPassMs[1]}ms " +
-                    "routingPass1=${routePassMs[0]}ms routingPass2=${routePassMs[1]}ms"
-            )
             assertTrue(navPassMs.all { it >= 0L })
             assertTrue(routePassMs.all { it >= 0L })
         } finally {
@@ -127,13 +118,11 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             }
         }
 
-        // Bước 1: Mở ứng dụng tại tab Trang chủ.
         compose.onNode(navTab("Trang chủ")).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("home-overview-list").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Bước 2: Tra tuyến "60" và mở chi tiết tuyến 60-1.
         compose.onNode(navTab("Tuyến")).performClick()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty()
@@ -149,7 +138,6 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("routes-search-clear").performClick()
 
-        // Bước 3: Xem trạm trung tâm khu vực Bến Thành (Bến xe buýt Sài Gòn — Trạm 35).
         compose.onNode(navTab("Trang chủ")).performClick()
         compose.onNodeWithTag("home-overview-list")
             .performScrollToNode(hasTestTag("home-search-input"))
@@ -170,7 +158,6 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         compose.onNodeWithContentDescription("Quay lại").performClick()
         compose.onNodeWithTag("home-search-clear").performClick()
 
-        // Bước 6: Bấm mục lịch sử tìm đường trong khối Gần đây rồi quay lại Trang chủ.
         compose.onNodeWithTag("home-overview-list")
             .performScrollToNode(hasTestTag("home-recent-searches"))
         compose.onNodeWithTag("home-recent-header-history").assertIsDisplayed()
@@ -189,14 +176,12 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
         transferVm: RouteSearchViewModel,
         acc13: AcceptanceCase
     ) {
-        // Bước 4: Tìm đường đi thẳng (ACC-01).
         directVm.setOrigin(acc01.origin.toPlacePoint())
         directVm.setDestination(acc01.destination.toPlacePoint())
         directVm.search()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(directVm.state.value.status is RouteSearchStatus.Ready)
 
-        // Bước 5: Tìm đường 1 lần chuyển tuyến (ACC-13).
         transferVm.setOrigin(acc13.origin.toPlacePoint())
         transferVm.setDestination(acc13.destination.toPlacePoint())
         transferVm.search()
@@ -218,19 +203,19 @@ abstract class DemoScenarioUiChecks(private val fontScaleLabel: String) {
             TravelGoTheme {
                 RouteSearchScreen(
                     state = state,
-                    onOriginSelected = vm::setOrigin,
-                    onDestinationSelected = vm::setDestination,
-                    onPickCurrentLocation = vm::pickCurrentLocation,
-                    onSwapPoints = vm::swapPoints,
-                    onMaxRoutesSelected = vm::setMaxRoutes,
-                    onSelectPlan = vm::selectPlan,
-                    onSearch = vm::search,
-                    onCancelSearch = vm::cancelSearch,
-                    onOpenSettings = {},
-                    onClearLocationNotice = vm::clearLocationNotice,
-                    onBack = {},
-                    onOpenPlanDetail = vm::openPlanDetail,
-                    onClosePlanDetail = vm::closePlanDetail,
+                    actions = RouteSearchActions(
+                        onOriginSelected = vm::setOrigin,
+                        onDestinationSelected = vm::setDestination,
+                        onPickCurrentLocation = vm::pickCurrentLocation,
+                        onSwapPoints = vm::swapPoints,
+                        onMaxRoutesSelected = vm::setMaxRoutes,
+                        onSelectPlan = vm::selectPlan,
+                        onSearch = vm::search,
+                        onCancelSearch = vm::cancelSearch,
+                        onClearLocationNotice = vm::clearLocationNotice,
+                        onOpenPlanDetail = vm::openPlanDetail,
+                        onClosePlanDetail = vm::closePlanDetail
+                    ),
                     planMapContent = { _, _ -> }
                 )
             }

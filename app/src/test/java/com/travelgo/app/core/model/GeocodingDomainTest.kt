@@ -24,8 +24,8 @@ class GeocodingDomainTest {
 
     @Test
     fun isWithinHcmcServiceAreaChecks25KmRadiusAndInvalidCoordinates() {
-        assertTrue(isWithinHcmcServiceArea(LatLng(10.7725, 106.6980))) // Chợ Bến Thành
-        assertFalse(isWithinHcmcServiceArea(LatLng(21.0285, 105.8542))) // Hà Nội
+        assertTrue(isWithinHcmcServiceArea(LatLng(10.7725, 106.6980)))
+        assertFalse(isWithinHcmcServiceArea(LatLng(21.0285, 105.8542)))
         assertFalse(isWithinHcmcServiceArea(LatLng(Double.NaN, 106.7)))
         assertFalse(isWithinHcmcServiceArea(LatLng(95.0, 106.7)))
     }

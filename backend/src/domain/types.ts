@@ -14,7 +14,7 @@ export interface DatasetCountsDto {
   stopVisits: number;
 }
 
-export interface DatasetFileMetaDto {
+interface DatasetFileMetaDto {
   sizeBytes: number;
   sha256: string;
 }

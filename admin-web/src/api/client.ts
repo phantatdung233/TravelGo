@@ -22,7 +22,7 @@ import type {
   ValidationReportDto,
 } from './types';
 
-export interface ApiErrorOptions {
+interface ApiErrorOptions {
   status: number;
   code: string;
   message: string;
@@ -50,6 +50,10 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  return isApiError(error) && error.message ? error.message : fallback;
+}
+
 export interface AdminApiClient {
   setUnauthorizedHandler(handler: (() => void) | null): void;
   getHealth(): Promise<HealthResponseDto>;
@@ -57,7 +61,6 @@ export interface AdminApiClient {
   logout(): Promise<AuthResponseDto>;
   checkAuth(): Promise<AuthResponseDto>;
   listRoutes(query?: RouteListQuery): Promise<RouteListResponseDto>;
-  getRoute(id: number): Promise<AdminRouteDto>;
   createRoute(input: RouteInputDto): Promise<AdminRouteDto>;
   updateRoute(id: number, input: Partial<RouteInputDto>): Promise<AdminRouteDto>;
   deleteRoute(id: number): Promise<DeleteResponseDto>;
@@ -213,12 +216,6 @@ export class HttpAdminApiClient implements AdminApiClient {
     if (query?.category) params.set('category', query.category);
     const qs = params.toString();
     return this.request<RouteListResponseDto>(`/api/admin/routes${qs ? `?${qs}` : ''}`, {
-      method: 'GET',
-    });
-  }
-
-  getRoute(id: number): Promise<AdminRouteDto> {
-    return this.request<AdminRouteDto>(`/api/admin/routes/${id}`, {
       method: 'GET',
     });
   }

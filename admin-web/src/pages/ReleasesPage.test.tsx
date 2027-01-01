@@ -124,11 +124,9 @@ describe('ReleasesPage', () => {
       </MemoryRouter>,
     );
 
-    // Release history loads
     expect(await screen.findByText('v1.1.0')).toBeInTheDocument();
     expect(screen.getByText('v1.0.0')).toBeInTheDocument();
 
-    // 1. Validate returning structured errors + warnings
     await user.click(screen.getByRole('button', { name: 'Kiểm định dữ liệu' }));
     expect(
       await screen.findByText('Đoạn hình dạng không được để trống ở lượt trạm #4.'),
@@ -139,7 +137,6 @@ describe('ReleasesPage', () => {
       screen.getByText(/Có 2 trạm mồ côi sẽ được tự động loại trừ/),
     ).toBeInTheDocument();
 
-    // 2. Publish blocked by 422 displays inline error
     await user.click(screen.getByLabelText(/Minor/i));
     await user.type(screen.getByLabelText('Ghi chú phát hành'), 'Thêm tuyến D4 mới');
     await user.click(screen.getByRole('button', { name: 'Phát hành phiên bản mới' }));
@@ -147,7 +144,6 @@ describe('ReleasesPage', () => {
       await screen.findByText('Phát hành bị chặn do dữ liệu chưa vượt qua kiểm định.'),
     ).toBeInTheDocument();
 
-    // 3. Re-validate valid -> publish succeeds
     await user.click(screen.getByRole('button', { name: 'Kiểm định dữ liệu' }));
     expect(
       await screen.findByText('Dữ liệu hợp lệ — Sẵn sàng phát hành phiên bản mới.'),
@@ -162,9 +158,7 @@ describe('ReleasesPage', () => {
     });
     expect(await screen.findByText('v1.2.0')).toBeInTheDocument();
 
-    // 4. Rollback archived release v1.0.0 with confirmation dialog
     const rollbackButtons = screen.getAllByRole('button', { name: 'Rollback' });
-    // Last rollback button corresponds to v1.0.0
     await user.click(rollbackButtons[rollbackButtons.length - 1]);
     expect(
       await screen.findByText('Rollback về dữ liệu v1.0.0?'),
@@ -249,24 +243,20 @@ describe('ReleasesPage', () => {
       </MemoryRouter>,
     );
 
-    // Sidebar shows initial active version v1.1.0
     const sidebar = await screen.findByRole('complementary');
     await waitFor(() => {
       expect(sidebar).toHaveTextContent('v1.1.0');
     });
 
-    // Validate -> R7:1 issue deep-links to /directions?routeId=7&direction=1
     await user.click(screen.getByRole('button', { name: 'Kiểm định dữ liệu' }));
     const openLink = await screen.findByRole('link', { name: 'Mở lộ trình' });
     expect(openLink).toHaveAttribute('href', '/directions?routeId=7&direction=1');
 
-    // Publish -> sidebar updates immediately to v1.2.0
     await user.click(screen.getByRole('button', { name: 'Phát hành phiên bản mới' }));
     await waitFor(() => {
       expect(sidebar).toHaveTextContent('v1.2.0');
     });
 
-    // Rollback to v1.0.0 -> sidebar updates immediately to v1.2.1
     const rollbackButtons = screen.getAllByRole('button', { name: 'Rollback' });
     await user.click(rollbackButtons[rollbackButtons.length - 1]);
     await user.click(await screen.findByRole('button', { name: 'Xác nhận Rollback' }));

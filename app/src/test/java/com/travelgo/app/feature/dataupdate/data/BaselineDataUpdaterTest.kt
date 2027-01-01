@@ -209,7 +209,6 @@ class BaselineDataUpdaterTest {
         assertEquals(nowMillis, store.read().lastCheckedAtEpochMillis)
         assertFalse(repo.storageLayout.pendingDir.exists())
 
-        // Rollback published as monotonically bumped 1.0.2 adopts smoothly
         nowMillis += 1_000L
         currentMetadata = metadataFor(zip102, "1.0.2")
         currentZip = zip102
@@ -362,7 +361,7 @@ class BaselineDataUpdaterTest {
             logs = logs
         )
 
-        assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = false))
+        assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = false))
         assertEquals(1, fetchCalls)
 
         nowMillis += AUTO_CHECK_INTERVAL_MILLIS - 1_000L
@@ -370,17 +369,17 @@ class BaselineDataUpdaterTest {
         assertEquals(1, fetchCalls)
 
         remoteVersion = "0.9.9"
-        assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = true))
+        assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = true))
         assertEquals(2, fetchCalls)
 
         remoteVersion = "not-semver"
-        assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = true))
+        assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = true))
         assertEquals(3, fetchCalls)
         assertTrue(logs.any { it.contains("not-semver") })
 
         nowMillis += AUTO_CHECK_INTERVAL_MILLIS
         remoteVersion = "1.0.0"
-        assertEquals(DataUpdateResult.UpToDate("1.0.0"), updater.checkAndApply(manual = false))
+        assertEquals(DataUpdateResult.UpToDate, updater.checkAndApply(manual = false))
         assertEquals(4, fetchCalls)
     }
 

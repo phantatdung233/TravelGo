@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,12 +24,6 @@ import com.travelgo.app.core.designsystem.components.KeyboardDismissContainer
 import com.travelgo.app.core.designsystem.components.rememberKeyboardDismissController
 import com.travelgo.app.core.model.ThemeMode
 
-/**
- * Khung chính 5 tab theo `DESIGN.md`.
- * Giữ lại 5 tab chính đã khởi tạo lười (lazy-retained) trong cùng một điểm đến `main-tabs`
- * để việc chuyển đổi giữa Trang chủ · Yêu thích · Bản đồ · Tuyến · Cài đặt không huỷ/dựng lại `MapView`
- * hay danh sách, loại bỏ giật khung hình trên UI thread.
- */
 @Composable
 fun MainScaffold(
     modifier: Modifier = Modifier,
@@ -44,9 +34,7 @@ fun MainScaffold(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableStateOf(initialDestination) }
-    var tabSwitchSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val isOnMainTabs = currentRoute == null || currentRoute == NavRoutes.MAIN_TABS
     val selectedTab = when (currentRoute) {
@@ -66,8 +54,6 @@ fun MainScaffold(
     LaunchedEffect(view, lightStatusBars, lightNavBars) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         val controller = WindowInsetsControllerCompat(window, view)
-        // Sáng: nền header xanh đậm → icon trắng (false); Bản đồ nền sáng → icon tối (true).
-        // Tối: nền header xanh mint sáng → icon tối (true); Bản đồ nền tối → icon trắng (false).
         controller.isAppearanceLightStatusBars = lightStatusBars
         controller.isAppearanceLightNavigationBars = lightNavBars
     }
@@ -98,14 +84,12 @@ fun MainScaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0),
             containerColor = MaterialTheme.colorScheme.surface,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 TravelGoBottomBar(
                     selectedDestination = selectedTab,
                     onSelectDestination = { destination ->
                         keyboardDismiss.dismiss(force = true)
                         activeTab = destination
-                        tabSwitchSignal++
                         returnToMainTabs()
                     }
                 )
@@ -117,13 +101,11 @@ fun MainScaffold(
                 navController = navController,
                 currentRoute = currentRoute,
                 activeTab = activeTab,
-                tabSwitchSignal = tabSwitchSignal,
                 onSelectTab = { destination ->
                     keyboardDismiss.dismiss(force = true)
                     activeTab = destination
                     returnToMainTabs()
                 },
-                snackbarHostState = snackbarHostState,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 modifier = Modifier.padding(

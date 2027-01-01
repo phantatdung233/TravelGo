@@ -181,7 +181,6 @@ abstract class MainScaffoldNavigationChecks {
             }
         }
 
-        // Mở Chi tiết tuyến từ tab Tuyến: giữ NavigationBar với tab Tuyến đang chọn
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.waitUntil(30000) { composeRule.onAllNodesWithTag("routes-list").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("Tuyến 01").performClick()
@@ -189,7 +188,6 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNode(navTab("Tuyến")).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithContentDescription("Quay lại").performClick()
 
-        // Mở tab Yêu thích trực tiếp từ thanh điều hướng dưới đáy: có 2 tab Trạm và Tuyến
         composeRule.onNode(navTab("Yêu thích")).performClick()
         composeRule.onNode(navTab("Yêu thích")).assertIsDisplayed().assertIsSelected()
         composeRule.waitUntil(10000) {
@@ -198,7 +196,6 @@ abstract class MainScaffoldNavigationChecks {
         composeRule.onNodeWithTag("favorites-tab-stops").assertIsDisplayed()
         composeRule.onNodeWithTag("favorites-tab-routes").assertIsDisplayed()
 
-        // Chạm tab Trang chủ trực tiếp quay về Trang chủ
         composeRule.onNode(navTab("Trang chủ")).performClick()
         composeRule.onNode(navTab("Trang chủ")).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
@@ -272,12 +269,10 @@ abstract class MainScaffoldNavigationChecks {
             }
         }
 
-        // Mở màn con Lịch sử tìm đường từ tab Cài đặt
         composeRule.onNode(navTab("Cài đặt")).performClick()
         composeRule.onNodeWithText("Lịch sử tìm đường").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Quay lại").assertIsDisplayed()
 
-        // Giả lập bấm đúp nút Quay lại liên tiếp trên cùng frame / trước khi màn con rời cây
         val backNode = composeRule.onNodeWithContentDescription("Quay lại").fetchSemanticsNode()
         val onClickAction = backNode.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
         composeRule.runOnIdle {
@@ -286,10 +281,8 @@ abstract class MainScaffoldNavigationChecks {
         }
         composeRule.waitForIdle()
 
-        // Màn hình Cài đặt vẫn hiển thị đầy đủ (không bị trắng nền / mất NavHost)
         composeRule.onNodeWithText("Giới thiệu TravelGo").assertExists()
 
-        // Chuyển sang các tab khác đều phải hiển thị đầy đủ nội dung, không chỉ hiện background
         composeRule.onNode(navTab("Trang chủ")).performClick()
         composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
 
@@ -312,13 +305,11 @@ abstract class MainScaffoldNavigationChecks {
 
         composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
 
-        // Giả lập back stack bị làm rỗng hoàn toàn
         composeRule.runOnIdle {
             controller.popBackStack()
         }
         composeRule.waitForIdle()
 
-        // Bấm tab khác phải tự khôi phục NavRoutes.MAIN_TABS và hiển thị đầy đủ nội dung
         composeRule.onNode(navTab("Cài đặt")).performClick()
         composeRule.onNodeWithText("Giới thiệu TravelGo").assertExists()
 
@@ -343,7 +334,6 @@ abstract class MainScaffoldNavigationChecks {
             }
         }
 
-        // Chờ Home + Bản đồ + Tuyến đều đã mount
         composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
         composeRule.onNode(navTab("Bản đồ")).performClick()
         composeRule.waitForIdle()
@@ -361,14 +351,11 @@ abstract class MainScaffoldNavigationChecks {
             mapsBeforeDeepScreen.size >= 2
         )
 
-        // Mở màn hình sâu: Chi tiết tuyến 01
         composeRule.onNodeWithText("Tuyến 01").performClick()
         composeRule.waitUntil(30_000) {
             composeRule.onAllNodesWithTag("route-detail").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Chuyển thẳng từ Chi tiết tuyến sang Trang chủ: phải tái sử dụng nguyên các MapView đã mount,
-        // không bị huỷ rồi dựng lại toàn bộ 5 tab trong 1 khung hình gây khựng.
         composeRule.onNode(navTab("Trang chủ")).performClick()
         composeRule.onNodeWithText("Hôm nay bạn đi đâu?").assertIsDisplayed()
 
@@ -381,7 +368,6 @@ abstract class MainScaffoldNavigationChecks {
             mapsBeforeDeepScreen.all { prev -> mapsAfterReturnFromRoute.any { current -> current === prev } }
         )
 
-        // Tiếp tục đi sâu 2 tầng: Tuyến -> Chi tiết tuyến -> Chi tiết trạm -> chuyển thẳng sang Bản đồ
         composeRule.onNode(navTab("Tuyến")).performClick()
         composeRule.onNodeWithText("Tuyến 01").performClick()
         composeRule.waitUntil(30_000) {

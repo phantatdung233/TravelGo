@@ -7,7 +7,11 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { createRequireAdminAuth } from "./auth/adminAuth.js";
 import { LoginRateLimiter } from "./auth/loginRateLimiter.js";
-import { loadConfig, type AppConfig, type TrustProxyConfig } from "./config.js";
+import {
+  resolveConfig,
+  type AppConfig,
+  type TrustProxyConfig,
+} from "./config.js";
 import { openDatabase, type SqlDatabase } from "./db/database.js";
 import { AppError, TooManyRequestsError } from "./errors.js";
 import { registerAdminAuthRoutes } from "./routes/adminAuthRoutes.js";
@@ -29,13 +33,19 @@ import { ValidationService } from "./services/validationService.js";
 import { createReleaseStorage } from "./storage/createReleaseStorage.js";
 import type { ReleaseStorage } from "./storage/releaseStorage.js";
 
-export interface BuildAppOptions {
+interface BuildAppOptions {
   config?: Partial<AppConfig>;
   db?: SqlDatabase;
   releaseStorage?: ReleaseStorage;
   roadRoutingClient?: RoadRoutingClient;
   loginRateLimiter?: LoginRateLimiter;
   logger?: boolean;
+}
+
+interface BootstrapServerResult {
+  app: FastifyInstance;
+  config: AppConfig;
+  seedResult: SeedResult | null;
 }
 
 export function resolveCorsOrigin(corsOrigin: string): boolean | string | string[] {
@@ -81,7 +91,7 @@ function isSpaFallbackRequest(method: string, rawUrl: string): boolean {
   return path.posix.extname(lastSegment) === "";
 }
 
-export function resolveFastifyTrustProxy(
+function resolveFastifyTrustProxy(
   trustProxy: TrustProxyConfig,
 ): boolean | string | ((address: string, hop: number) => boolean) {
   if (typeof trustProxy === "number") {
@@ -93,28 +103,32 @@ export function resolveFastifyTrustProxy(
   return trustProxy;
 }
 
-export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
-  const config = loadConfig(options.config);
-  const ownsDb = !options.db;
-  const db = options.db ?? (await openDatabase(config));
-  const releaseStorage = options.releaseStorage ?? createReleaseStorage(config);
+async function createFastifyApp(params: {
+  config: AppConfig;
+  db: SqlDatabase;
+  ownsDb: boolean;
+  releaseStorage: ReleaseStorage;
+  roadRoutingClient?: RoadRoutingClient;
+  loginRateLimiter?: LoginRateLimiter;
+  logger?: boolean;
+}): Promise<FastifyInstance> {
+  const { config, db, ownsDb, releaseStorage } = params;
   const roadRoutingClient =
-    options.roadRoutingClient ??
+    params.roadRoutingClient ??
     new ValhallaRoadRoutingClient(config.routingSnapUrl);
 
   const validationService = new ValidationService(db);
   const releaseService = new ReleaseService(db, releaseStorage, validationService);
   const transitService = new TransitService(db);
   const routingSnapService = new RoutingSnapService(roadRoutingClient);
-  const loginRateLimiter = options.loginRateLimiter ?? new LoginRateLimiter();
+  const loginRateLimiter = params.loginRateLimiter ?? new LoginRateLimiter();
   const requireAdminAuth = createRequireAdminAuth(config, loginRateLimiter);
 
   const app = Fastify({
-    logger: options.logger ?? false,
+    logger: params.logger ?? false,
     trustProxy: resolveFastifyTrustProxy(config.trustProxy),
   });
 
-  // Allow empty JSON request bodies cleanly (e.g., POST /logout or POST /rollback without payload).
   app.addContentTypeParser(
     "application/json",
     { parseAs: "string" },
@@ -245,15 +259,34 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   return app;
 }
 
-export interface BootstrapServerResult {
-  app: FastifyInstance;
-  seedResult: SeedResult | null;
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const config = resolveConfig(options.config);
+  const ownsDb = !options.db;
+  const db = options.db ?? (await openDatabase(config));
+  const releaseStorage = options.releaseStorage ?? createReleaseStorage(config);
+
+  try {
+    return await createFastifyApp({
+      config,
+      db,
+      ownsDb,
+      releaseStorage,
+      roadRoutingClient: options.roadRoutingClient,
+      loginRateLimiter: options.loginRateLimiter,
+      logger: options.logger,
+    });
+  } catch (error) {
+    if (ownsDb) {
+      await db.close();
+    }
+    throw error;
+  }
 }
 
 export async function bootstrapServer(
   options: BuildAppOptions = {},
 ): Promise<BootstrapServerResult> {
-  const config = loadConfig(options.config);
+  const config = resolveConfig(options.config);
   const ownsDb = !options.db;
   const db = options.db ?? (await openDatabase(config));
   const releaseStorage = options.releaseStorage ?? createReleaseStorage(config);
@@ -264,20 +297,17 @@ export async function bootstrapServer(
       seedResult = await seedBaseline(db, releaseStorage, config.seedRawDir);
     }
 
-    const app = await buildApp({
-      ...options,
+    const app = await createFastifyApp({
       config,
       db,
+      ownsDb,
       releaseStorage,
+      roadRoutingClient: options.roadRoutingClient,
+      loginRateLimiter: options.loginRateLimiter,
+      logger: options.logger,
     });
 
-    if (ownsDb) {
-      app.addHook("onClose", async () => {
-        await db.close();
-      });
-    }
-
-    return { app, seedResult };
+    return { app, config, seedResult };
   } catch (error) {
     if (ownsDb) {
       await db.close();

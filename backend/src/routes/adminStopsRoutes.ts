@@ -18,7 +18,7 @@ const listStopsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional(),
 });
 
-export interface AdminStopsRoutesDeps {
+interface AdminStopsRoutesDeps {
   transitService: TransitService;
   requireAdminAuth: preHandlerHookHandler;
 }
@@ -61,13 +61,7 @@ export async function registerAdminStopsRoutes(
     async (request) => {
       const id = parsePositiveInt(request.params.id, "ID trạm");
       const patch = stopUpdateSchema.parse(request.body ?? {});
-      const existing = await deps.transitService.getStop(id);
-      return deps.transitService.updateStop(id, {
-        name: patch.name ?? existing.name,
-        address: patch.address ?? existing.address,
-        lat: patch.lat ?? existing.lat,
-        lng: patch.lng ?? existing.lng,
-      });
+      return deps.transitService.updateStop(id, patch);
     },
   );
 
